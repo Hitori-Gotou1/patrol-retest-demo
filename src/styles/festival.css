@@ -354,8 +354,37 @@ body:has(.festival-page) .room-companion { display: none; }
 .fest-crank span::before { content: ""; position: absolute; width: 4px; height: 23px; background: #d6ad81; top: 9px; left: 27px; }
 .fest-crank span::after { content: ""; position: absolute; width: 14px; height: 12px; border-radius: 7px; background: #f3c88d; top: 5px; left: 22px; box-shadow: 0 2px 4px #110b12; }
 .fest-static-film { margin-top: 15px; }
-.fest-static-film > div { overflow: auto; }
-.fest-static-film .fest-art { min-width: 580px; }
+.fest-film-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .4rem;
+  padding: .45rem;
+  margin: 0;
+  list-style: none;
+  background: #28212c;
+  border-radius: 4px;
+}
+.fest-film-cell {
+  min-width: 0;
+  padding: .4rem;
+  border-radius: 3px;
+  background: #42303b;
+  color: #fff0d7;
+}
+.fest-film-cell::before {
+  content: "";
+  display: block;
+  height: .25rem;
+  margin-bottom: .35rem;
+  background: repeating-linear-gradient(90deg, transparent 0 2%, #d5ad7e 2% 7.5%, transparent 7.5% 11.111%);
+}
+.fest-film-caption { display: flex; flex-wrap: wrap; gap: .15rem .55rem; align-items: baseline; margin-top: .35rem; font-size: .8125rem; }
+.fest-film-caption strong { font-size: .9375rem; }
+.fest-film-caption span { color: #eacdbd; overflow-wrap: anywhere; }
+.fest-film-caption b { font-family: var(--mono, monospace); font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) {
+  .fest-film-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
 .fest-sound-surface { background: #263036; border-color: #79847c; }
 .fest-sound-pulse { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }

@@ -2,7 +2,7 @@
 import AmbientStreet from './AmbientStreet.vue';
 import { useMediaFocus } from '../../composables/useMediaFocus.js';
 import { recordActivity } from '../../room/activityLog.js';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { ambientLayers, ambientLights, ambientPresets } from '../../data/playroom.js';
 import { validateAmbient } from '../../room/playroom.js';
 import { useLocalDraft } from '../../composables/useLocalDraft.js';
@@ -10,10 +10,22 @@ import { useSoundPreferences } from '../../composables/useSoundPreferences.js';
 import { createAmbientAudioEngine } from '../../audio/ambientAudioEngine.js';
 import { downloadStage } from '../../room/exportImage.js';
 const claimMedia=useMediaFocus('ambient',stop);
-const validate=v=>{if(!v||v.version!==1)throw new Error('invalid ambience');return {version:1,current:validateAmbient(v.current),scenes:(Array.isArray(v.scenes)?v.scenes:[]).slice(0,6).map(validateAmbient)};};
+const maxScenes = 6;
+const validate=v=>{if(!v||v.version!==1)throw new Error('invalid ambience');return {version:1,current:validateAmbient(v.current),scenes:(Array.isArray(v.scenes)?v.scenes:[]).slice(0,maxScenes).map(validateAmbient)};};
 const {state,saved}=useLocalDraft('hitori-room:ambience:v1',{version:1,current:validateAmbient(ambientPresets[0]),scenes:[]},validate);
 const sounds=useSoundPreferences(),ambientVolume=sounds.effective('ambience');
-const playing=ref(false),starting=ref(false),message=ref('按下播放，再让夜晚慢慢响起来。'),stage=ref(null),busy=ref(false),removed=ref(null);
+const playing=ref(false),starting=ref(false),message=ref('按下播放，再让夜晚慢慢响起来。'),stage=ref(null),busy=ref(false);
+const removed = shallowRef(null);
+const lastLoaded = shallowRef(null);
+const lights = Object.fromEntries(ambientLights.map(light => [light.id, light]));
+const percent = level => Math.round(level * 100);
+const matchingScene = computed(() => {
+  const { current, scenes } = state.value;
+  const matches = scene => scene.name === current.name && scene.light === current.light
+    && ambientLayers.every(({ id }) => scene.levels[id] === current.levels[id]);
+  const loaded = lastLoaded.value;
+  return scenes.includes(loaded) && matches(loaded) ? loaded : scenes.find(matches);
+});
 let alive=true,generation=0;
 const engine=createAmbientAudioEngine({createContext:()=>{const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)throw new Error('unavailable');return new Audio();},isHidden:()=>document.hidden});
 const palette=computed(()=>({violet:['#29283e','#b69bc9','#e7c686'],amber:['#3e313c','#d39d9b','#f4ce88'],blue:['#202f45','#8dbbc8','#c1d7cc']}[state.value.current.light]));
@@ -29,14 +41,38 @@ async function play(){
 }
 function stop(){generation++;engine.stop();playing.value=false;starting.value=false;}
 function preset(item){state.value.current=validateAmbient(item);message.value=`换成了「${item.name}」，也可以继续调整。`;}
-function saveScene(){
-  const current=validateAmbient(state.value.current);if(!current.name.trim()){message.value='先给这段氛围起个名字吧。';return;}
-  const index=state.value.scenes.findIndex(s=>s.name===current.name);
-  if(index<0&&state.value.scenes.length>=6){message.value='最多保存六种氛围，移走一张场景卡后再保存。';return;}
-  if(index>=0)state.value.scenes.splice(index,1,current);else state.value.scenes.push(current);
-  message.value=`「${current.name}」已放进本机的声音收藏。`;recordActivity('ambient',current.name,JSON.stringify(current));
+function loadScene(scene) {
+  preset(scene);
+  lastLoaded.value = scene;
 }
-function removeScene(index){removed.value=validateAmbient(state.value.scenes[index]);state.value.scenes.splice(index,1);message.value='已移走这张场景卡，可以撤销。';}
+function saveScene() {
+  const current = validateAmbient(state.value.current);
+  if (!current.name.trim()) { message.value = '先给这段氛围起个名字吧。'; return; }
+
+  const scenes = state.value.scenes;
+  const loadedIndex = lastLoaded.value?.name === current.name ? scenes.indexOf(lastLoaded.value) : -1;
+  const index = loadedIndex >= 0 ? loadedIndex : scenes.findIndex(scene => scene.name === current.name);
+  if (index < 0 && scenes.length >= maxScenes) {
+    message.value = '最多保存六种氛围，移走一张场景卡后再保存。';
+    return;
+  }
+  if (index >= 0) Object.assign(scenes[index], current);
+  else scenes.push(current);
+  message.value = `「${current.name}」已放进本机的声音收藏。`;
+  recordActivity('ambient', current.name, JSON.stringify(current));
+}
+function removeScene(index) {
+  const [scene] = state.value.scenes.splice(index, 1);
+  removed.value = { index, scene };
+  message.value = '已移走这张场景卡，可以撤销。';
+}
+function restoreScene() {
+  if (!removed.value || state.value.scenes.length >= maxScenes) return;
+  const { index, scene } = removed.value;
+  state.value.scenes.splice(index, 0, scene);
+  removed.value = null;
+  message.value = `已恢复「${scene.name}」。`;
+}
 function hidden(){if(document.hidden&&(playing.value||starting.value)){stop();message.value='离开页面时已暂停，回来后可主动继续播放。';}}
 async function card(){busy.value=true;try{await downloadStage(stage.value,'starry-night-sound-card.png');message.value='氛围卡已生成，记录下今晚的声音配方。';}catch(e){message.value=e.message;}finally{busy.value=false;}}
 onMounted(()=>document.addEventListener('visibilitychange',hidden));
@@ -59,7 +95,7 @@ onBeforeUnmount(()=>{alive=false;stop();engine.dispose();document.removeEventLis
         <g v-for="(layer, index) in ambientLayers" :key="layer.id"
           :transform="`translate(${33 + index % 2 * 334},${631 + Math.floor(index / 2) * 83})`">
           <text :fill="palette[2]" font-family="sans-serif" font-size="22" font-weight="700">{{ layer.label }}</text>
-          <text x="294" text-anchor="end" fill="#f8ebdf" font-family="monospace" font-size="22">{{ Math.round(state.current.levels[layer.id] * 100) }}%</text>
+          <text x="294" text-anchor="end" fill="#f8ebdf" font-family="monospace" font-size="22">{{ percent(state.current.levels[layer.id]) }}%</text>
           <path d="M1 19h292" :stroke="palette[1]" opacity=".55" stroke-width="3.5"/>
           <path :d="`M1 19h${292 * state.current.levels[layer.id]}`" :stroke="palette[2]" stroke-width="4.5"/>
         </g>
@@ -67,14 +103,36 @@ onBeforeUnmount(()=>{alive=false;stop();engine.dispose();document.removeEventLis
       <div class="room-actions ambient-transport"><button v-if="!playing" id="ambient-play" type="button" class="primary" :disabled="starting" @click="play">{{starting?'准备声音…':'播放今晚的氛围'}}</button><button v-else id="ambient-stop" type="button" class="primary" @click="stop();message='已暂停，窗外的夜晚留在这里。'">暂停氛围</button><button type="button" :disabled="busy" @click="card">保存氛围卡 ↓</button></div>
     </div><div class="ambient-controls">
       <h3 class="play-subheading">街景的四层声音</h3>
-      <div class="ambient-layer" v-for="layer in ambientLayers" :key="layer.id"><label :for="`ambient-${layer.id}`"><strong>{{layer.label}}</strong><span>{{Math.round(state.current.levels[layer.id]*100)}}%</span></label><input :id="`ambient-${layer.id}`" v-model.number="state.current.levels[layer.id]" class="play-range" type="range" min="0" max="1" step="0.01"><p>{{layer.hint}}</p></div>
+      <div class="ambient-layer" v-for="layer in ambientLayers" :key="layer.id"><label :for="`ambient-${layer.id}`"><strong>{{layer.label}}</strong><span>{{percent(state.current.levels[layer.id])}}%</span></label><input :id="`ambient-${layer.id}`" v-model.number="state.current.levels[layer.id]" class="play-range" type="range" min="0" max="1" step="0.01"><p>{{layer.hint}}</p></div>
       <label class="room-field" for="ambient-volume">音量 {{Math.round(sounds.preferences.ambience*200)}}%<input id="ambient-volume" class="play-range" type="range" min="0" max="0.5" step="0.01" :value="sounds.preferences.ambience" @input="sounds.update({ambience:Number($event.target.value)})"></label>
       <h3 class="play-subheading">灯光，也换一种颜色</h3><div class="play-toolbar"><button v-for="{ id, label } in ambientLights" :key="id" type="button" :aria-pressed="state.current.light===id" @click="state.current.light=id">{{label}}</button></div>
       <h3 class="play-subheading">从一个夜晚开始</h3><div class="play-toolbar"><button v-for="item in ambientPresets" :key="item.id" type="button" @click="preset(item)">{{item.name}}</button></div>
       <label class="room-field" for="ambient-name">这一段氛围的名字<input id="ambient-name" v-model="state.current.name" maxlength="28"></label>
       <button type="button" @click="saveScene">把当前氛围放进收藏 ＋</button><p class="room-status" role="status">{{message}}</p>
     </div></div>
-    <div v-if="state.scenes.length" class="ambient-saved"><h3 class="play-subheading">你留下的声音 · {{state.scenes.length}} / 6</h3><div v-for="(scene,index) in state.scenes" :key="`${scene.name}-${index}`"><button type="button" @click="preset(scene)">{{scene.name}} →</button><button type="button" :aria-label="`移走${scene.name}`" @click="removeScene(index)">移走</button></div></div><button v-if="removed&&state.scenes.length<6" type="button" @click="state.scenes.push(removed);removed=null">撤销移走</button>
+    <section v-if="state.scenes.length || removed" class="ambient-saved" aria-labelledby="ambient-saved-title">
+      <h3 id="ambient-saved-title" class="play-subheading">你留下的声音 · {{ state.scenes.length }} / {{ maxScenes }}</h3>
+      <ul class="ambient-receipts">
+        <li v-for="(scene, index) in state.scenes" :key="`${scene.name}-${index}`" class="ambient-receipt">
+          <button type="button" class="ambient-recipe" :class="{ 'is-current': scene === matchingScene }" @click="loadScene(scene)">
+            <span class="ambient-recipe-header"><strong>{{ scene.name }}</strong><span>载入</span></span>
+            <span class="ambient-recipe-meta">
+              <span class="ambient-recipe-light"><span aria-hidden="true" :style="{ backgroundColor: lights[scene.light].color }"></span>{{ lights[scene.light].label }}</span>
+              <span v-if="scene === matchingScene" class="ambient-recipe-status">当前完全一致</span>
+              <span v-else-if="scene === lastLoaded" class="ambient-recipe-status">上次载入</span>
+            </span>
+            <span class="ambient-recipe-levels">
+              <span v-for="{ id, label } in ambientLayers" :key="id" class="ambient-recipe-level">
+                <span>{{ label }} <b>{{ percent(scene.levels[id]) }}%</b></span>
+                <span class="ambient-recipe-track" aria-hidden="true"><span :style="{ width: `${percent(scene.levels[id])}%` }"></span></span>
+              </span>
+            </span>
+          </button>
+          <button type="button" class="ambient-remove" :aria-label="`移走${scene.name}`" @click="removeScene(index)">移走</button>
+        </li>
+      </ul>
+      <button v-if="removed && state.scenes.length < maxScenes" type="button" @click="restoreScene">撤销移走</button>
+    </section>
     <p class="play-footer-note">{{saved?'配方与收藏自动保存在这台设备。':'浏览器无法保存，可以下载氛围卡记录配方。'}} 全站总静音也能暂停氛围；离开页面或切到后台会停止播放，返回后不会自动响起。</p>
   </section>
 </template>
@@ -92,11 +150,33 @@ onBeforeUnmount(()=>{alive=false;stop();engine.dispose();document.removeEventLis
 .ambient-layer p { font-size:11px; color:#735562; margin:0; }
 .ambient-layer input { margin:1px 0; width:100%; min-height:32px; }
 .ambient-controls .play-toolbar button { min-height:44px; }
-.ambient-saved>div { display:flex; gap:8px; margin-bottom:8px; }
-.ambient-saved>div>button:first-child { flex:1; justify-content:space-between; }
+.ambient-receipts { display:grid; gap:.6rem; list-style:none; margin:0 0 .55rem; padding:0; }
+.ambient-receipt { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.45rem; align-items:center; }
+.ambient-receipt .ambient-recipe {
+  display:grid; gap:.45rem; justify-content:stretch; min-width:0;
+  padding:.55rem .7rem .65rem; text-align:left; background:#fff8ed; color:#51384c;
+}
+.ambient-receipt .ambient-recipe:hover { background:#f8ecde; }
+.ambient-receipt .ambient-recipe.is-current { border-color:#90607a; background:#f8e8e7; }
+.ambient-recipe-header { display:flex; justify-content:space-between; align-items:baseline; gap:.4rem; font-size:.875rem; }
+.ambient-recipe-header strong { font-size:1rem; overflow-wrap:anywhere; }
+.ambient-recipe-header > span { flex:none; color:#704359; text-decoration:underline; text-underline-offset:.16em; }
+.ambient-recipe-meta { display:flex; flex-wrap:wrap; align-items:center; gap:.25rem .7rem; font-size:.8125rem; color:#63475c; }
+.ambient-recipe-light { display:inline-flex; align-items:center; gap:.35rem; }
+.ambient-recipe-light > span { display:block; flex:none; width:.8rem; height:.8rem; border:1px solid #7b5d70; border-radius:50%; }
+.ambient-recipe-status { font-weight:700; color:#73415b; }
+.ambient-recipe-levels { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.45rem 1rem; }
+.ambient-recipe-level { display:grid; gap:.16rem; min-width:0; font-size:.875rem; line-height:1.35; }
+.ambient-recipe-level > span:first-child { display:flex; align-items:baseline; flex-wrap:wrap; justify-content:space-between; gap:0 .3rem; overflow-wrap:anywhere; }
+.ambient-recipe-level b { font-family:var(--mono,monospace); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.ambient-recipe-track, .ambient-recipe-track > span { display:block; height:.21rem; border-radius:2px; }
+.ambient-recipe-track { background:#e7d6d5; }
+.ambient-recipe-track > span { background:#966681; }
+.ambient-receipt .ambient-remove { min-width:44px; min-height:44px; padding:.4rem .6rem; white-space:nowrap; font-size:.875rem; }
 @media(max-width:760px) {
   .ambient-spread { grid-template-columns:minmax(0,1fr); }
   .ambient-preview { padding:5px; }
   .ambient-controls .play-toolbar { flex-wrap:wrap; }
+  .ambient-recipe-levels { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 </style>

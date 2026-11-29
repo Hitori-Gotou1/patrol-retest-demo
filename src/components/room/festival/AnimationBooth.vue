@@ -45,7 +45,6 @@ const picture = computed(() => state.value.phase === 'play'
   }));
 const frameOrder = computed(() => frames.value.map(frame => frame.id).join(' '));
 const framePreviews = computed(() => frames.value.map(frame => poseArt(state.value, frame.pose)));
-const film = computed(() => staticOpen.value ? filmStripArt(state.value) : null);
 const jointStyle = point => ({ left: `${point.x / poseBox.width * 100}%`, top: `${point.y / poseBox.height * 100}%` });
 
 function select(index) {
@@ -335,7 +334,16 @@ onBeforeUnmount(pause);
     </div>
     <section v-if="staticOpen && state.phase === 'play'" class="fest-panel fest-static-film" aria-label="静态逐格页">
       <h2>静态逐格页</h2>
-      <div tabindex="0"><FestivalArt :picture="film" :label="`依编号排列的 ${expanded.length} 格动画`" /></div>
+      <ol class="fest-film-grid" role="list">
+        <li v-for="{ frame, frameIndex, repeat, slot } in expanded" :key="slot" class="fest-film-cell"
+          :data-film-slot="slot" :data-source-frame="frameIndex + 1">
+          <FestivalArt :picture="framePreviews[frameIndex]" />
+          <div class="fest-film-caption">
+            <strong>第 <b>{{ String(slot).padStart(2, '0') }}</b> 格</strong>
+            <span>第 <b>{{ frameIndex + 1 }}</b> 帧 · 停留 <b>{{ repeat + 1 }}/{{ frame.hold }}</b></span>
+          </div>
+        </li>
+      </ol>
     </section>
   </div>
 </template>
