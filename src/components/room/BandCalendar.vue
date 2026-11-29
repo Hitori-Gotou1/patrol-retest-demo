@@ -1,5 +1,6 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
+import CalendarEventDetails from './CalendarEventDetails.vue';
 import CalendarSymbol from './CalendarSymbol.vue';
 import { bandEvents, calendarChecked } from '../../data/calendar.js';
 import { eventsInYear, makeIcal } from '../../room/calendar.js';
@@ -15,6 +16,8 @@ const kind = ref('all');
 const onlyMine = ref(false);
 const message = ref('');
 const chosenDate = ref('');
+const chosenUpcoming = ref('');
+const beginningYear = Math.max(2000, now.getFullYear());
 const following = ref(loadLocal('hitori-room:calendar-follow:v1', [], value => {
   if (!Array.isArray(value)) throw new Error();
   return value.filter(id => bandEvents.some(event => event.id === id));
@@ -38,27 +41,51 @@ const cells = computed(() => {
   });
   return [...Array(first).fill(null), ...days, ...Array((7 - (length + first) % 7) % 7).fill(null)];
 });
-const upcoming = computed(() => [...eventsInYear(bandEvents, now.getFullYear()), ...eventsInYear(bandEvents, now.getFullYear() + 1)]
-  .filter(event => event.date >= today).slice(0, 7));
+const upcoming = computed(() => [beginningYear, beginningYear + 1]
+  .filter(value => value <= 2100)
+  .flatMap(value => eventsInYear(bandEvents, value))
+  .filter(event => event.date >= today && included(event))
+  .slice(0, 7));
+const eventKey = event => `${event.date}-${event.id}`;
+const isChosen = event => event.date === activeDate.value && eventKey(event) === chosenUpcoming.value;
 
 function navigate(delta) {
   const date = new Date(validYear.value ? year.value : now.getFullYear(), month.value - 1 + delta, 1);
   if (date.getFullYear() < 2000 || date.getFullYear() > 2100) return;
   year.value = date.getFullYear();
   month.value = date.getMonth() + 1;
-  chosenDate.value = '';
+  selectDate('');
 }
 function currentMonth() {
   year.value = now.getFullYear();
   month.value = now.getMonth() + 1;
-  chosenDate.value = '';
+  selectDate('');
 }
-function openUpcoming(event) {
+function selectDate(date) {
+  chosenDate.value = date;
+  chosenUpcoming.value = '';
+}
+async function openUpcoming(event, trigger) {
   year.value = Number(event.date.slice(0, 4));
   month.value = Number(event.date.slice(5, 7));
   chosenDate.value = event.date;
+  chosenUpcoming.value = eventKey(event);
+  await nextTick();
+  const row = trigger.closest('li');
+  if (row.querySelector('.calendar-upcoming-detail')?.getClientRects().length) {
+    row.scrollIntoView({ block: 'nearest' });
+  } else {
+    const details = document.getElementById('event-' + event.id);
+    details?.focus({ preventScroll: true });
+    details?.scrollIntoView({ block: 'nearest' });
+  }
+}
+async function showAll() {
   onlyMine.value = false;
   kind.value = 'all';
+  chosenUpcoming.value = '';
+  await nextTick();
+  document.getElementById('calendar-upcoming-title')?.focus({ preventScroll: true });
 }
 function follow(event) {
   const wasFollowing = following.value.includes(event.id);
@@ -102,7 +129,7 @@ function exportCalendar() {
             <span v-if="!cell" class="calendar-cell-empty" aria-hidden="true"></span>
             <button v-else class="calendar-date" type="button" :aria-pressed="activeDate === cell.date"
               :aria-label="`${month} 月 ${cell.day} 日${cell.events.length ? '，' + cell.events.map(e => e.title).join('、') : ''}`"
-              :aria-current="cell.date === today ? 'date' : undefined" @click="chosenDate = cell.date">
+              :aria-current="cell.date === today ? 'date' : undefined" @click="selectDate(cell.date)">
               <strong>{{ cell.day }}</strong>
               <span v-if="cell.events.length" class="calendar-cell-events">
                 <span class="calendar-cell-icon" :data-kind="cell.events[0].kind"><CalendarSymbol :kind="cell.events[0].kind"/></span>
@@ -121,30 +148,45 @@ function exportCalendar() {
       </div>
       <div class="calendar-side">
         <div class="calendar-filters">
-          <label class="room-field">年份<input v-model.number="year" type="number" min="2000" max="2100" @input="chosenDate = ''"></label>
+          <label class="room-field">年份<input v-model.number="year" type="number" min="2000" max="2100" @input="selectDate('')"></label>
           <label class="room-field">类型<select v-model="kind"><option value="all">全部类型</option><option v-for="type in kinds" :key="type">{{ type }}</option></select></label>
           <label class="room-check"><input v-model="onlyMine" type="checkbox">只看我关注的日程</label>
         </div>
         <section v-if="validYear" class="calendar-agenda" aria-labelledby="calendar-agenda-title">
           <h3 id="calendar-agenda-title">{{ month }} 月 {{ Number(activeDate.slice(8)) }} 日的日程</h3>
           <p v-if="!agenda.length" class="calendar-empty" role="status">{{ monthly.length ? '这一天没有收录相应日程。' : '这个月暂时没有收录相应日程。' }}</p>
-          <article v-for="event in agenda" :id="'event-' + event.id" :key="event.id" class="calendar-event">
-            <p class="calendar-event-kind" :data-kind="event.kind"><CalendarSymbol :kind="event.kind"/>{{ event.kind }} <span v-if="event.date < today">· 已过去</span></p>
-            <h4>{{ event.title }}</h4>
-            <p>{{ event.description }}</p>
-            <div class="resource-actions">
-              <button type="button" :aria-pressed="following.includes(event.id)" @click="follow(event)">{{ following.includes(event.id) ? '已关注 ✓' : '关注这一天 ＋' }}</button>
-              <a :href="event.source" target="_blank" rel="noopener noreferrer">官方来源 ↗</a>
-            </div>
-          </article>
+          <CalendarEventDetails v-for="event in agenda" :id="'event-' + event.id" :key="event.id" tabindex="-1"
+            :event="event" :following="following.includes(event.id)" :past="event.date < today" @follow="follow(event)"/>
         </section>
         <div class="room-actions"><button id="calendar-export" type="button" @click="exportCalendar">导出{{ onlyMine ? '关注' : '本年' }}日历 ICS ↓</button></div>
         <p class="room-status" role="status">{{ message }}</p>
       </div>
     </div>
-    <section class="calendar-upcoming">
-      <h3>接下来的日子</h3>
-      <ul><li v-for="event in upcoming" :key="event.id + event.date"><button type="button" @click="openUpcoming(event)">{{ event.date }} · {{ event.title }}</button></li></ul>
+    <section class="calendar-upcoming" aria-labelledby="calendar-upcoming-title">
+      <h3 id="calendar-upcoming-title" tabindex="-1">接下来的日子</h3>
+      <p class="calendar-upcoming-scope">从 <time :datetime="today">{{ today }}</time> 起 · {{ kind === 'all' ? '全部类型' : kind }}<template v-if="onlyMine"> · 仅关注</template></p>
+      <ul v-if="upcoming.length">
+        <li v-for="event in upcoming" :key="eventKey(event)">
+          <button type="button" class="calendar-upcoming-row" :aria-current="isChosen(event) ? 'true' : undefined" @click="openUpcoming(event, $event.currentTarget)">
+            <time class="calendar-upcoming-date" :datetime="event.date">
+              <strong>{{ Number(event.date.slice(5, 7)) }} 月 {{ Number(event.date.slice(8)) }} 日</strong>
+              <small>{{ event.date.slice(0, 4) }}</small>
+            </time>
+            <span class="calendar-upcoming-summary">
+              <span class="calendar-upcoming-kind" :data-kind="event.kind"><CalendarSymbol :kind="event.kind"/>{{ event.kind }}</span>
+              <span>{{ event.title }}</span>
+            </span>
+          </button>
+          <div v-if="isChosen(event)" class="calendar-upcoming-detail">
+            <CalendarEventDetails inline :event="event" :following="following.includes(event.id)" @follow="follow(event)"/>
+          </div>
+        </li>
+      </ul>
+      <div v-else class="calendar-upcoming-empty">
+        <p role="status">近期没有符合条件的日程。</p>
+        <button v-if="onlyMine || kind !== 'all'" type="button" @click="showAll">查看全部日程</button>
+        <button v-else type="button" @click="currentMonth">回到本月</button>
+      </div>
     </section>
   </section>
 </template>
@@ -170,8 +212,9 @@ function exportCalendar() {
 .calendar-count { font-size:11px; font-weight:700; }
 .calendar-bookmark { display:inline-block; width:8px; height:12px; background:#7b435f; clip-path:polygon(0 0,100% 0,100% 100%,50% 75%,0 100%); }
 .calendar-label { font-size:10px; line-height:1.28; width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-[data-kind='生日'] { color:#913f58; } [data-kind='发售'] { color:#42657d; }
-[data-kind='演出'] { color:#85502e; } [data-kind='纪念'] { color:#42694e; }
+[data-kind='生日'] { --calendar-kind-color: #913f58; } [data-kind='发售'] { --calendar-kind-color: #42657d; }
+[data-kind='演出'] { --calendar-kind-color: #85502e; } [data-kind='纪念'] { --calendar-kind-color: #42694e; }
+.calendar-cell-icon, .calendar-legend li, .calendar-upcoming-kind { color: var(--calendar-kind-color, inherit); }
 .calendar-legend { display:flex; flex-wrap:wrap; gap:4px 12px; padding:0; list-style:none; margin:9px 0 0; font-size:11px; }
 .calendar-legend li { display:flex; align-items:center; gap:3px; }
 .calendar-legend .calendar-symbol { width:15px; height:15px; }
@@ -181,15 +224,35 @@ function exportCalendar() {
 .calendar-agenda { background:#fff9eb; border-left:3px solid #99687c; padding:10px 13px 12px; margin-top:8px; }
 .calendar-agenda h3 { font-size:16px; margin:0 0 7px; }
 .calendar-empty,.calendar-invalid { font-size:13px; margin:0; }
-.calendar-agenda .calendar-event { padding:8px 0 0; margin:0; background:none; border:0; border-top:1px solid #d9c5ad; }
-.calendar-event h4 { font-size:17px; margin:5px 0; line-height:1.45; overflow-wrap:anywhere; }
-.calendar-event p { font-size:13px; margin:3px 0; }
-.calendar-event-kind { display:flex; align-items:center; gap:5px; }
-.calendar-event .resource-actions { margin:6px 0 0; }
-.calendar-upcoming { border-top:1px solid #c8b49e; padding:8px 0 0; margin-top:20px; }
-.calendar-upcoming h3 { margin:3px 0 8px; }
-.calendar-upcoming ul { padding:0; list-style:none; display:flex; flex-wrap:wrap; gap:6px; }
-.calendar-upcoming button { min-height:44px; text-align:left; overflow-wrap:anywhere; }
+.calendar-agenda .calendar-event, .calendar-upcoming li { scroll-margin-block: 4.5rem .75rem; }
+.calendar-upcoming { border-top: 1px solid #c8b49e; padding-top: .65rem; margin-top: 1.25rem; }
+.calendar-upcoming h3 { margin: 0; }
+.calendar-upcoming-scope { margin: .25rem 0 .75rem; font-size: .875rem; color: #6d554b; }
+.calendar-upcoming ul { padding: 0; margin: 0; list-style: none; }
+.calendar-upcoming li + li { border-top: 1px solid #d9c5ad; }
+.calendar-upcoming .calendar-upcoming-row {
+  display: grid;
+  grid-template-columns: minmax(0, 5.25rem) minmax(0, 1fr);
+  gap: .75rem;
+  align-items: center;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: .5rem .65rem;
+  text-align: left;
+  background: #fff9eb;
+  border: 1px solid #d9c5ad;
+  overflow-wrap: anywhere;
+}
+.calendar-upcoming .calendar-upcoming-row:hover { background: #f3e7d7; }
+.calendar-upcoming .calendar-upcoming-row[aria-current] { background: #f5e2d1; border-color: #99687c; }
+.calendar-upcoming-date { display: grid; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.calendar-upcoming-date strong { font-size: .9375rem; }
+.calendar-upcoming-date small { font-size: .8125rem; color: #6d554b; }
+.calendar-upcoming-summary { display: grid; gap: .15rem; font-size: 1rem; line-height: 1.4; }
+.calendar-upcoming-kind { display: flex; align-items: center; gap: .25rem; font-size: .875rem; }
+.calendar-upcoming-kind .calendar-symbol { width: 1rem; height: 1rem; }
+.calendar-upcoming-detail { display: none; }
+.calendar-upcoming-empty p { margin: 0 0 .5rem; }
 @media(max-width:760px) {
   .calendar-spread { grid-template-columns:minmax(0,1fr); }
   .calendar-sheet { padding-inline:4px; }
@@ -203,5 +266,7 @@ function exportCalendar() {
   .calendar-legend { gap:3px 7px; justify-content:center; }
   .calendar-side { display:flex; flex-direction:column; }
   .calendar-agenda { order:-1; margin:4px 0 10px; }
+  .calendar-upcoming-detail { display: block; padding: 0 .65rem .6rem; background: #fff9eb; }
+  .calendar-upcoming-detail .calendar-event { border-top: 0; }
 }
 </style>

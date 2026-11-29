@@ -1,5 +1,5 @@
 <script setup>
-import PhotoSet from './PhotoSet.vue';
+import PhotoPaper from './PhotoPaper.vue';
 import EditorWorkspace from '../tools/EditorWorkspace.vue';
 import TemplateLibrary from '../tools/TemplateLibrary.vue';
 import { recordActivity } from '../../room/activityLog.js';
@@ -10,10 +10,10 @@ import { useLocalDraft } from '../../composables/useLocalDraft.js';
 import { useStageEditor } from '../../composables/useStageEditor.js';
 import { downloadStage } from '../../room/exportImage.js';
 const { state, saved, persist } = useLocalDraft('hitori-room:photobooth:v1', defaultPhoto, validatePhoto);
-const stage = ref(null), busy = ref(false), message = ref(''), undo = ref(null);
+const paper = ref(null), busy = ref(false), message = ref(''), undo = ref(null);
 const prints = ref(0);
+const stage = computed(() => paper.value?.svg);
 const objects = computed(() => state.value.objects);
-const theme = computed(() => photoThemes.find(t => t.id === state.value.theme));
 const captionFont = computed(() => photoCaptionFonts.find(font => font.id === state.value.captionFont) || photoCaptionFonts[0]);
 const editor = useStageEditor(stage, objects, { width: 720, height: 900, minY: 140, maxY: 720 });
 const selected = computed(() => objects.value.find(o => o.key === editor.selectedKey.value));
@@ -54,23 +54,7 @@ async function exportPhoto() {
     <EditorWorkspace class="photo-workspace" title="拍贴编辑" :save-label="busy ? '冲洗中…' : '保存合影 PNG'" save-id="photo-export" :saving="busy" toolbar-tools @save="exportPhoto"><template #canvas>
       <div class="room-console photo-preview">
         <div class="photo-paper">
-          <svg ref="stage" class="play-editor-svg" viewBox="0 0 720 900" role="group" aria-label="合影编辑画布" @pointermove="editor.move" @pointerup="editor.up" @pointercancel="editor.up">
-            <defs><clipPath id="photo-window"><rect x="32" y="108" width="656" height="650" rx="13"/></clipPath></defs>
-            <rect width="720" height="900" :fill="theme.paper"/><rect x="14" y="14" width="692" height="872" fill="none" :stroke="theme.ink" stroke-width="2"/>
-            <text x="42" y="58" :fill="theme.ink" font-family="monospace" font-size="13" letter-spacing="3">HITORI ROOM / PHOTO CLUB</text><text x="675" y="58" text-anchor="end" :fill="theme.ink" font-family="monospace" font-size="13">{{ theme.label }}</text>
-            <g clip-path="url(#photo-window)">
-              <PhotoSet :theme="state.theme"/>
-              <g v-for="item in objects" :key="item.key" :transform="`translate(${item.x},${item.y}) rotate(${item.rotation})`" role="button" tabindex="0" :aria-label="`移动${objectLabel(item)}`" :aria-pressed="editor.selectedKey.value === item.key" @pointerdown="editor.down($event,item)" @keydown="editor.key($event,item)" @focus="editor.selectedKey.value = item.key">
-                <rect :x="-item.size/2" :y="-item.size/2" :width="item.size" :height="item.size" fill="transparent"/>
-                <image v-if="character(item)" :href="asset(character(item).image)" :x="-item.size/2" :y="-item.size/2" :width="item.size" :height="item.size" preserveAspectRatio="xMidYMid meet" style="pointer-events:none"/>
-                <text v-else x="0" y="0" text-anchor="middle" dominant-baseline="middle" :fill="sticker(item).color" :font-size="item.size * (sticker(item).text.length > 4 ? .2 : sticker(item).text.length > 1 ? .32 : .8)" font-family="sans-serif" font-weight="800" style="pointer-events:none">{{ sticker(item).text }}</text>
-                <rect v-show="editor.selectedKey.value === item.key" data-editor-only class="play-selected" :x="-item.size/2" :y="-item.size/2" :width="item.size" :height="item.size"/>
-              </g>
-            </g>
-            <text x="360" y="813" text-anchor="middle" :fill="theme.ink" :font-size="state.caption.length > 24 ? 19 : state.caption.length > 17 ? 25 : 31" :font-family="captionFont.family" font-weight="600">{{ state.caption }}</text>
-            <text x="360" y="857" text-anchor="middle" :fill="theme.ink" font-size="11" letter-spacing="3" font-family="monospace">FOUR COLORS, ONE LITTLE MEMORY.</text>
-            <g :fill="theme.accent"><circle v-for="i in 4" :key="i" :cx="326+i*14" cy="82" r="3"/></g>
-          </svg>
+          <PhotoPaper ref="paper" class="play-editor-svg" :photo="state" :editor="editor" label="合影编辑画布"/>
         </div>
         <div class="photo-output" aria-hidden="true">
           <span v-if="prints" :key="prints"></span>
