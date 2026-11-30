@@ -94,6 +94,8 @@ const brightEdges = computed(() => edges(props.hazards.light));
         <path d="M17 16h7v18m-14-13h7" stroke="#f6d9a3" stroke-width="2" fill="none"/>
       </g>
       <g v-else class="maze-player"><image :href="castImage" x="1" y="0" width="38" height="40" preserveAspectRatio="xMidYMax meet"/></g>
+      <path v-if="round.phase === 'rest'" class="maze-rest-corners" d="M3 12V3h9m16 0h9v9M3 28v9h9m16 0h9v-9"
+        fill="none" stroke="#fff3cf" stroke-width="2.3" stroke-linecap="round"/>
     </g>
   </svg>
 </template>
@@ -101,4 +103,5 @@ const brightEdges = computed(() => edges(props.hazards.light));
 <style scoped>
 .maze-art { display:block; width:100%; height:auto; }
 .maze-art .maze-player,.maze-art .maze-player-box { width:auto; height:auto; display:inline; position:static; transform:none; background:none; border:none; }
+.maze-rest-corners { filter:drop-shadow(0 0 1px #2e2230); }
 </style>
