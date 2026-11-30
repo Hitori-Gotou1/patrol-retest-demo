@@ -22,12 +22,12 @@ function imageSrc(image, thumbnail = false) {
   const path = thumbnail ? image.thumbnail || image.src : image.src || image.thumbnail;
   return collectionAsset(path,base);
 }
-function cover(collection) {
+const cards = computed(() => collections.value.map(collection => {
   const entries = orderedCollectionImages(collection,available.value);
-  const image = entries.find(entry => entry.id === collection.cover_image_id) || entries[0];
-  return image ? imageSrc(image,true) : '';
-}
-function count(collection) { return orderedCollectionImages(collection,available.value).length; }
+  const cover = entries.find(entry => entry.id === collection.cover_image_id) || entries[0];
+  const ratio = cover?.width > 0 && cover?.height > 0 ? cover.width / cover.height : 3 / 2;
+  return { collection, cover, ratio, count:entries.length };
+}));
 async function load(){if(!cloudConfigured)return;const revision=++request;busy.value=true;error.value='';try{const rows=await galleryManager.collections();if(!alive||revision!==request)return;collections.value=[...galleryCollectionExamples,...rows];const ids=[...new Set(rows.flatMap(row=>[row.cover_image_id,...row.imageIds]).filter(id=>id?.startsWith('cloud-')))];const results=[];for(let offset=0;offset<ids.length;offset+=4){const batch=await Promise.all(ids.slice(offset,offset+4).map(id=>findCloudGalleryImage(id)));results.push(...batch.filter(Boolean));if(!alive||revision!==request)return;}cloudImages.value=results;}catch(cause){if(alive&&revision===request)error.value='云端合集暂时无法读取。本站策展仍可查看，可以稍后重试。';}finally{if(alive&&revision===request)busy.value=false;}}
 async function share(){const url=selected.value?.static?collectionUrl(selected.value.id):location.href;try{await navigator.clipboard.writeText(url);shareMessage.value='合集链接已复制。';}catch{shareMessage.value=`复制此链接分享：${url}`;}}
 watch(()=>selected.value?.title,title=>{document.title=`${title||'主题合集'} · 一里小屋`;},{immediate:true});
@@ -43,7 +43,20 @@ onMounted(load);onBeforeUnmount(()=>{alive=false;request++;});
         <figcaption><strong>{{ image.title }}</strong><small>{{ [image.credit,image.creator].filter(Boolean).join(' · ') || '沿用站内来源记录' }}</small></figcaption>
       </figure>
     </div><p v-else-if="!busy" class="collection-empty">这册还在慢慢收集。图片可能已下架，或尚未加入，稍后再来看看。</p></template><p v-else-if="!busy" class="collection-empty">这份合集暂时不可用，可能尚未公开或已移除。<RouterLink to="/collections">去看其他合集 ↗</RouterLink></p></template>
-<div v-else class="collection-card-grid"><RouterLink v-for="collection in collections" :key="collection.id" :to="`/collections/${collection.id}`"><img v-if="cover(collection)" :src="cover(collection)" :alt="collection.title" loading="lazy"><div v-else class="collection-cover-empty" aria-hidden="true">✦</div><span>{{collection.static?'本站策展':'站主主题册'}} · {{count(collection)}} 张</span><h2>{{collection.title}}</h2><p>{{collection.description}}</p></RouterLink></div>
+<div v-else class="collection-card-grid">
+  <RouterLink v-for="{ collection, cover, ratio, count } in cards" :key="collection.id"
+    :to="'/collections/' + collection.id" :aria-labelledby="'collection-card-' + collection.id">
+    <div class="collection-cover" :style="{ '--cover-ratio': ratio }">
+      <div v-if="cover" class="collection-mount">
+        <img :src="imageSrc(cover,true)" :alt="cover.alt || cover.title" :width="cover.width" :height="cover.height" loading="lazy">
+      </div>
+      <div v-else class="collection-cover-empty" aria-hidden="true">✦</div>
+    </div>
+    <span>{{ collection.static ? '本站策展' : '站主主题册' }} · {{ count }} 张</span>
+    <h2 :id="'collection-card-' + collection.id">{{ collection.title }}</h2>
+    <p>{{ collection.description }}</p>
+  </RouterLink>
+</div>
 <footer><RouterLink :to="{path:'/',hash:'#gallery'}">回到收藏墙 ↗</RouterLink><RouterLink to="/manage-gallery">站主管理合集</RouterLink></footer></div></main></template>
 <style scoped>
 .collections-page { min-height:100dvh; padding:116px 22px 42px; background:#1d1925; color:#493b47; }
@@ -54,9 +67,25 @@ onMounted(load);onBeforeUnmount(()=>{alive=false;request++;});
 .collections-paper p { font-size:14px; line-height:1.75; overflow-wrap:anywhere; }
 .collections-paper a { color:inherit; }
 .collections-paper footer a { color:#fff8ee; }
-.collection-card-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:16px; margin-top:20px; }
+.collection-card-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin-top:20px; }
 .collection-card-grid>a { display:block; min-width:0; border:1px solid #bca3af; background:#fff8ec; padding:12px; text-decoration:none; }
-.collection-card-grid img,.collection-cover-empty { display:block; width:100%; height:clamp(159px,25vw,290px); object-fit:cover; object-position:center; background:#e6d3dc; }
+.collection-card-grid>a:focus-visible { outline:3px solid #623b60; outline-offset:3px; }
+.collection-cover {
+  --cover-height:300px;
+  display:grid; place-items:center; min-block-size:332px; padding:16px;
+  background:repeating-linear-gradient(0deg,#8c623006 0 1px,transparent 1px 5px),#f3e6c9;
+  border:1px solid #dbc4a3;
+}
+.collection-mount,.collection-cover-empty {
+  position:relative; width:min(100%,calc(var(--cover-ratio) * var(--cover-height)));
+  aspect-ratio:var(--cover-ratio);
+}
+.collection-mount img { position:absolute; inset:0; display:block; width:100%; height:100%; object-fit:contain; }
+.collection-mount::before,.collection-mount::after {
+  content:''; position:absolute; width:13px; height:13px; z-index:1; pointer-events:none;
+}
+.collection-mount::before { inset:-4px auto auto -4px; border-top:4px solid #5c405d; border-left:4px solid #5c405d; }
+.collection-mount::after { inset:auto -4px -4px auto; border-bottom:4px solid #5c405d; border-right:4px solid #5c405d; }
 .collection-cover-empty { display:grid; place-items:center; font-size:34px; color:#825774; }
 .collection-card-grid span { display:block; font-size:12px; color:#6c4e62; margin-top:10px; }
 .collection-card-grid h2 { font-size:clamp(19px,2.7vw,25px); margin:6px 0 4px; }
@@ -70,5 +99,6 @@ onMounted(load);onBeforeUnmount(()=>{alive=false;request++;});
 @media(max-width:720px) {
   .collections-page { padding:111px 12px 24px; }
   .collection-card-grid { grid-template-columns:minmax(0,1fr); gap:10px; }
+  .collection-cover { --cover-height:235px; min-block-size:0; padding:12px; }
 }
 </style>

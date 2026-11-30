@@ -51,9 +51,12 @@ function findTail(bubble, object, faces, firstTipRow) {
 
 export function comicDialogue(panel, captionHeight = 36) {
   const lines = wrapComicText(panel.dialogue, 24);
+  if (!lines.length) return null;
+  const lineHeight = Math.min(23, 170 / lines.length);
+  const fontSize = 20 * lineHeight / 23;
   const longest = Math.max(0, ...lines.map(line => Array.from(line).length));
-  const width = clamp(longest * 20 + 36, 128, 524);
-  const height = 22 + lines.length * 23;
+  const width = clamp(longest * fontSize + 36, 128, 524);
+  const height = 22 + lines.length * lineHeight;
   const speaker = panel.objects.find(object => panel.speaker === object.key);
   const faces = panel.objects.map(faceBox);
   const margin = 16, firstRow = captionHeight + 11, lastRow = 348 - height;
@@ -70,11 +73,12 @@ export function comicDialogue(panel, captionHeight = 36) {
     for (const x of columns) {
       const bubble = { x, y, width, height };
       const tail = speaker ? findTail(bubble, speaker, faces, captionHeight + 2) : null;
-      if (speaker && !tail) continue;
       const faceOverlap = faces.reduce((sum, face) => sum + intersection(bubble, face), 0);
       const score = faceOverlap * 2 + Math.abs(x - preferred) * .5 + (y - firstRow) * .65 + (tail?.score ?? 0);
-      if (!best || score < best.score) best = { ...bubble, tail, score };
+      if (!best || (tail && !best.tail) || (Boolean(tail) === Boolean(best.tail) && score < best.score)) {
+        best = { ...bubble, tail, score };
+      }
     }
   }
-  return { ...best, lines };
+  return { ...best, lines, lineHeight, fontSize };
 }

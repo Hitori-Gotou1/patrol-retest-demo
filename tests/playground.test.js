@@ -72,6 +72,17 @@ test('long comic dialogue can still point to a raised or enlarged speaker', () =
     }
   }
 });
+test('comic dialogue keeps authored line breaks and fits dense dialogue in the panel', () => {
+  const panel = newComic().panels[2];
+  panel.dialogue = '我来数拍子。\n\n一、二！';
+  assert.deepEqual(comicDialogue(panel).lines, ['我来数拍子。', '', '一、二！']);
+  panel.dialogue = '拍\n'.repeat(29) + '好。';
+  const bubble = comicDialogue(panel, 59);
+  assert.equal(bubble.lines.join('\n'), panel.dialogue);
+  assert.ok(bubble.y >= 59 && bubble.y + bubble.height <= 360);
+  panel.dialogue = ' \n ';
+  assert.equal(comicDialogue(panel), null);
+});
 test('relay reveals only the last line until six, preserves a published branch and drops revoked descendants',()=>{
  let ledger={version:1,reviewed:[reviewed(10,1,0,'第一句')]},wall=buildRelayWall(ledger);assert.equal(wall.stories[0].lastLine,'第一句');assert.deepEqual(wall.stories[0].parts,[]);
  ledger.reviewed.push(reviewed(5,1,0,'另一条迟到的分支'));wall=buildRelayWall(ledger,wall);assert.equal(wall.stories[0].lastIssue,10);
