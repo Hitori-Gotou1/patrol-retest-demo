@@ -1,18 +1,21 @@
 <script setup>
+import { useId } from 'vue';
+
 defineProps({ theme: { type: String, required: true } });
+const id = useId();
 </script>
 
 <template>
   <g v-if="theme === 'pink'" aria-hidden="true">
     <defs>
-      <linearGradient id="photo-classroom-wall" x1="0" x2="1" y1="0" y2="1">
+      <linearGradient :id="`${id}-classroom-wall`" x1="0" x2="1" y1="0" y2="1">
         <stop stop-color="#b8879b"/><stop offset=".38" stop-color="#efd4ca"/><stop offset="1" stop-color="#e5aebd"/>
       </linearGradient>
-      <linearGradient id="photo-classroom-sun" x1="0" y1="0" x2=".65" y2="1">
+      <linearGradient :id="`${id}-classroom-sun`" x1="0" y1="0" x2=".65" y2="1">
         <stop stop-color="#fff4b9" stop-opacity=".88"/><stop offset="1" stop-color="#fff1b8" stop-opacity=".04"/>
       </linearGradient>
     </defs>
-    <path d="M32 108h656v650H32z" fill="url(#photo-classroom-wall)"/>
+    <path d="M32 108h656v650H32z" :fill="`url(#${id}-classroom-wall)`"/>
     <path d="M32 581h656v177H32z" fill="#bf8996"/>
     <path d="M32 580h656v14H32z" fill="#a46d80"/>
     <path d="M32 671h656M32 724h656M234 589 135 758m236-169 6 169m146-169 120 169"
@@ -22,18 +25,18 @@ defineProps({ theme: { type: String, required: true } });
     <path d="M36 329q42-41 83-31t117-30v93L35 423Z" fill="#bd9295"/>
     <path d="M32 310 241 258M93 159v244m79-256v230" fill="none" stroke="#fff5db" stroke-width="9"/>
     <path d="m23 435 230-70v14L23 455Z" fill="#f7e4cb"/>
-    <path d="m94 399 81-24 389 277-157 43Zm87-26 57-17 423 266-83 26Z" fill="url(#photo-classroom-sun)"/>
+    <path d="m94 399 81-24 389 277-157 43Zm87-26 57-17 423 266-83 26Z" :fill="`url(#${id}-classroom-sun)`"/>
     <path d="M558 176h140v165H558z" fill="#9c697c" stroke="#eed7bc" stroke-width="8"/>
     <path d="M582 211h85m-85 22h59m-59 31h84" stroke="#f4dce0" stroke-opacity=".66" stroke-width="3"/>
     <path d="M669 628h38v37h-38m-11-5v95m40-95v95M46 653h74v32H46m8 0v73m57-73v73" stroke="#8c5c71" stroke-width="5" fill="#ac7889"/>
   </g>
   <g v-else-if="theme === 'night'" aria-hidden="true">
     <defs>
-      <radialGradient id="photo-stage-glow" cx=".5" cy=".27" r=".66">
+      <radialGradient :id="`${id}-stage-glow`" cx=".5" cy=".27" r=".66">
         <stop stop-color="#625172"/><stop offset=".62" stop-color="#342a4a"/><stop offset="1" stop-color="#211930"/>
       </radialGradient>
     </defs>
-    <path d="M32 108h656v650H32z" fill="url(#photo-stage-glow)"/>
+    <path d="M32 108h656v650H32z" :fill="`url(#${id}-stage-glow)`"/>
     <path d="M32 567h656v191H32z" fill="#43344b"/>
     <path d="M32 617h656m-656 69h656m-463-119-127 191m274-191v191m120-191 136 191" stroke="#76617a" stroke-width="2" opacity=".68" fill="none"/>
     <path d="M165 131 87 578h268L187 131ZM540 123 400 578h254L561 123Z" fill="#efd0dc" opacity=".12"/>

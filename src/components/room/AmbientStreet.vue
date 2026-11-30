@@ -1,12 +1,14 @@
 <script setup>
 import { computed } from 'vue';
+import { ambientLights } from '../../data/playroom.js';
 const props = defineProps({ light: { type: String, required: true }, levels: { type: Object, required: true } });
 const palettes = {
-  violet: { sky:'#3d3552', horizon:'#67506c', far:'#3a334d', front:'#312a3c', stone:'#716078', outline:'#a187a1', window:'#ecd1a0', door:'#dd99b1', rain:'#c9b1d8' },
-  amber: { sky:'#54414b', horizon:'#966a63', far:'#483945', front:'#382b36', stone:'#866354', outline:'#bb8f7c', window:'#ffe1a2', door:'#efb275', rain:'#ebc4b1' },
-  blue: { sky:'#2e435f', horizon:'#577780', far:'#324962', front:'#27364b', stone:'#607f88', outline:'#83a3aa', window:'#d8e8c5', door:'#8cbeca', rain:'#b0dce7' }
+  violet: { sky:'#3d3552', horizon:'#67506c', far:'#3a334d', front:'#312a3c', stone:'#716078', outline:'#a187a1', window:'#ecd1a0', rain:'#c9b1d8' },
+  amber: { sky:'#54414b', horizon:'#966a63', far:'#483945', front:'#382b36', stone:'#866354', outline:'#bb8f7c', window:'#ffe1a2', rain:'#ebc4b1' },
+  blue: { sky:'#2e435f', horizon:'#577780', far:'#324962', front:'#27364b', stone:'#607f88', outline:'#83a3aa', window:'#d8e8c5', rain:'#b0dce7' }
 };
 const palette = computed(() => palettes[props.light]);
+const lamp = computed(() => ambientLights.find(light => light.id === props.light).color);
 const windowLight = computed(() => .15 + props.levels.street * .85);
 const doorWidth = computed(() => 11 + props.levels.tuning * 92);
 const windows = [[97, 288], [125, 288], [173, 251], [199, 251], [259, 305], [285, 305], [312, 305]];
@@ -25,7 +27,7 @@ const people = [
         <stop :stop-color="palette.sky"/><stop offset="1" :stop-color="palette.horizon"/>
       </linearGradient>
       <linearGradient id="ambient-door-spill" x2="0" y2="1">
-        <stop :stop-color="palette.door" stop-opacity=".62"/><stop offset="1" :stop-color="palette.door" stop-opacity="0"/>
+        <stop :stop-color="lamp" stop-opacity=".62"/><stop offset="1" :stop-color="lamp" stop-opacity="0"/>
       </linearGradient>
     </defs>
     <g clip-path="url(#ambient-street-frame)">
@@ -53,7 +55,7 @@ const people = [
       <text x="477" y="291" text-anchor="middle" :fill="palette.window" font-family="sans-serif" font-size="18" font-weight="800" letter-spacing="3">STARRY</text>
       <path d="M417 303h117v168H417Z" fill="#211b2a" :stroke="palette.outline" stroke-width="3"/>
       <g data-layer="tuning">
-        <rect :x="525 - doorWidth" y="305" :width="doorWidth" height="167" :fill="palette.door" :opacity=".11 + levels.tuning * .83"/>
+        <rect :x="525 - doorWidth" y="305" :width="doorWidth" height="167" :fill="lamp" :opacity=".11 + levels.tuning * .83"/>
         <g v-if="levels.tuning > 0" clip-path="url(#ambient-side-door)" :opacity=".56 + levels.tuning * .44">
           <path d="m420 458 101-110 8 7-104 112Z" fill="#3c293f"/>
           <path d="m441 437 79-85m-71 85 76-81m-70 67 12 10m-3-20 11 11m-1-22 10 11m0-21 9 11m0-20 10 9" stroke="#fce1bc" stroke-width="2" fill="none"/>
@@ -63,7 +65,7 @@ const people = [
           fill="url(#ambient-door-spill)" :opacity="levels.tuning"/>
       </g>
       <path d="M551 292h106v177H551Z" fill="#241d2b" :stroke="palette.outline" stroke-width="4"/>
-      <path d="M560 301h88v168h-88Z" :fill="palette.door" opacity=".32"/>
+      <path d="M560 301h88v168h-88Z" :fill="lamp" opacity=".32"/>
       <path d="M549 291h110m-108 179h105m-104 6h105" :stroke="palette.outline" stroke-width="4"/>
       <rect x="580" y="315" width="48" height="18" rx="2" :fill="palette.window"/>
       <text x="604" y="328" text-anchor="middle" fill="#433142" font-family="sans-serif" font-size="10" font-weight="800">EXIT</text>

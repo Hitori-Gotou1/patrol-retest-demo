@@ -73,7 +73,9 @@ export const concertEvents = [
 ];
 export const ambientLayers = [{ id: 'rain', label: '屋檐雨声', hint: '细密的雨，落在门外' }, { id: 'street', label: '远处街道', hint: '晚风和城市的低鸣' }, { id: 'tuning', label: '台上的试音', hint: '隔一会儿，轻轻拨一根弦' }, { id: 'crowd', label: '散场的人群', hint: '像隔着一扇门的模糊声响' }];
 export const ambientLights = [
-  { id: 'violet', label: '紫色深夜' }, { id: 'amber', label: '暖色门灯' }, { id: 'blue', label: '蓝色晚风' }
+  { id: 'violet', label: '紫色深夜', color: '#dd99b1' },
+  { id: 'amber', label: '暖色门灯', color: '#efb275' },
+  { id: 'blue', label: '蓝色晚风', color: '#8cbeca' }
 ];
 export const ambientPresets = [
   { id: 'rainy', name: '雨夜的 STARRY', light: 'violet', levels: { rain: .65, street: .18, tuning: .3, crowd: .1 } },
