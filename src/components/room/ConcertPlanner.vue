@@ -1,7 +1,8 @@
 <script setup>
+import ConcertPoster from './ConcertPoster.vue';
 import { recordActivity } from '../../room/activityLog.js';
 import { computed, ref } from 'vue';
-import { cast, concertEvents, concertOptions, concertSetlists } from '../../data/playroom.js';
+import { concertEvents, concertOptions, concertSetlists } from '../../data/playroom.js';
 import { concertBudget, concertCost, defaultConcert, resolveConcert, shuffled, validateConcertDraft } from '../../room/playroom.js';
 import { useLocalDraft } from '../../composables/useLocalDraft.js';
 import { downloadStage } from '../../room/exportImage.js';
@@ -15,12 +16,10 @@ const lines = computed(() => Object.entries(concertOptions).map(([key, group]) =
 })));
 const event=computed(()=>concertEvents.find(e=>e.id===state.value.eventId));
 const result=computed(()=>state.value.phase==='result'?resolveConcert(state.value.plan,state.value.eventId,state.value.choiceId):null);
-const palette=computed(()=>state.value.plan.lights==='warm'?['#3f3443','#f0cf89','#dfb2ba']:state.value.plan.lights==='colors'?['#352e49','#e4aac5','#a2c9d7']:['#242b45','#afbeda','#d5bd8c']);
-const asset=path=>`${import.meta.env.BASE_URL}${path}`;
 function launch(){if(!state.value.plan.name.trim()){message.value='先给今晚的演出取个名字吧。';return;}state.value.eventId=shuffled(concertEvents,Date.now())[0].id;state.value.phase='event';state.value.choiceId='';message.value='开演之前，还需要你做一个决定。';}
 function decide(choice){if(state.value.phase !== 'event') return;try{const outcome=resolveConcert(state.value.plan,state.value.eventId,choice.id);state.value.choiceId=choice.id;state.value.phase='result';state.value.history.unshift({name:outcome.name,grade:outcome.grade,audience:outcome.audience,quality:outcome.quality});state.value.history=state.value.history.slice(0,5);message.value=outcome.ending;recordActivity('concert',outcome.name,JSON.stringify(outcome));}catch(e){message.value=e.message;}}
 function again(){state.value.phase='plan';state.value.choiceId='';message.value='下一场，想试试怎样的安排？上次的海报记录还留着。';}
-async function poster(){busy.value=true;try{await downloadStage(stage.value,'our-starry-live-poster.png');message.value='今晚的演出海报已生成。';}catch(e){message.value=e.message;}finally{busy.value=false;}}
+async function poster(){busy.value=true;try{await downloadStage(stage.value?.$el,'our-starry-live-poster.png');message.value='今晚的演出海报已生成。';}catch(e){message.value=e.message;}finally{busy.value=false;}}
 </script>
 <template>
   <section class="room-panel concert-room" aria-labelledby="concert-title">
@@ -67,16 +66,7 @@ async function poster(){busy.value=true;try{await downloadStage(stage.value,'our
       </div>
     </div>
     <div v-if="result" class="concert-result">
-      <svg ref="stage" viewBox="0 0 720 920" role="img" aria-label="今晚演出的纪念海报">
-        <rect width="720" height="920" :fill="palette[0]"/><rect x="24" y="24" width="672" height="872" fill="none" :stroke="palette[1]"/>
-        <text x="52" y="69" :fill="palette[1]" font-family="monospace" font-size="13" letter-spacing="4">HITORI ROOM PRESENTS</text><text x="52" y="171" :fill="palette[1]" font-family="sans-serif" font-size="88" font-weight="800">ONE NIGHT.</text><text x="52" y="256" :fill="palette[2]" font-family="sans-serif" font-size="75" font-weight="800">FOUR COLORS.</text>
-        <circle cx="360" cy="485" r="204" fill="none" :stroke="palette[2]" opacity=".4"/><circle cx="360" cy="485" r="174" fill="none" :stroke="palette[1]" opacity=".3"/>
-        <path d="M50 320 250 666M670 320 470 666" :stroke="palette[1]" stroke-width="100" opacity=".07"/>
-        <image v-for="(person,index) in cast" :key="person.id" :href="asset(person.image)" :x="40+index*159" :y="385+(index%2)*22" width="165" height="230" preserveAspectRatio="xMidYMid meet"/>
-        <text x="360" y="706" text-anchor="middle" :fill="palette[1]" font-family="sans-serif" :font-size="result.name.length>18?23:31" font-weight="700">{{result.name}}</text>
-        <text x="360" y="755" text-anchor="middle" :fill="palette[2]" font-family="sans-serif" font-size="23">{{result.grade}}</text><path d="M52 794h616" :stroke="palette[1]"/>
-        <text x="52" y="836" :fill="palette[1]" font-family="monospace" font-size="14">STARRY / ORIGINAL FAN EXPERIENCE</text><text x="52" y="867" :fill="palette[2]" font-family="sans-serif" font-size="15">{{result.audience}} 位虚拟观众 · 舞台完成度 {{result.quality}} / 100</text>
-      </svg>
+      <ConcertPoster ref="stage" :result="result"/>
       <div class="concert-settlement">
         <span class="concert-urgent-label">散场 · 结算联</span><h3>{{ result.grade }}</h3><p>{{ result.ending }}</p>
         <dl>
@@ -123,8 +113,8 @@ async function poster(){busy.value=true;try{await downloadStage(stage.value,'our
 .concert-event-choices { display:grid; gap:5px; margin:8px 0; }
 .concert-event-choices small { grid-column:1/-1; color:#71414b; font-size:11px; }
 .concert-event-choices button:disabled { opacity:1; background:#e0cfc4; color:#5e5054; border-style:dashed; }
-.concert-result { margin-top:19px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.23fr); gap:clamp(10px,3vw,28px); align-items:start; }
-.concert-result>svg { display:block; width:min(100%,380px); height:auto; }
+.concert-result { margin-top:19px; display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:clamp(10px,3vw,28px); align-items:start; }
+.concert-result>svg { display:block; width:min(100%,470px); height:auto; justify-self:center; }
 .concert-settlement { background:#fff6df; border:1px solid #b69a80; padding:clamp(10px,2vw,26px); }
 .concert-settlement h3 { margin:6px 0; }
 .concert-settlement dl>div { display:flex; justify-content:space-between; gap:5px; padding:6px 0; border-bottom:1px solid #d7bf9d; }

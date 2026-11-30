@@ -1,6 +1,7 @@
 import { mazeLevels } from '../data/adventures.js';
 const point=(x,y)=>`${x},${y}`;
 export const mazeDirections={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
+export const mazeRestNote = '你可以从本关起点再来，已解锁的关卡会保留。';
 export function mazeTiles(level){const data=mazeLevels[level];if(!data)throw new Error('无效的关卡');return data.rows.flatMap((row,y)=>[...row].map((tile,x)=>({x,y,tile})));}
 export function newMaze(level=0){const tiles=mazeTiles(level),start=tiles.find(t=>t.tile==='S');return {level,x:start.x,y:start.y,boxes:tiles.filter(t=>t.tile==='B').map(({x,y})=>({x,y})),turn:0,steps:0,energy:100,hasKey:false,hidden:false,phase:'playing'};}
 const tileAt=(level,x,y)=>mazeLevels[level]?.rows[y]?.[x]||'#';
@@ -41,7 +42,7 @@ export function moveMaze(input,action){
   const hazards=mazeHazards(state),exposed=hazards.light.has(point(state.x,state.y))||hazards.crowds.some(c=>c.x===state.x&&c.y===state.y);
   state.energy=Math.max(0,Math.min(100,state.energy+(state.hidden?12:exposed?-22:0)));
   if(exposed&&!state.hidden)message='有点紧张，社交电量减少了。试着等一拍、绕开灯光，或去纸箱旁休息。';
-  if(state.energy===0){state.phase='rest';message='先休息一下。你可以从本关起点再来，已解锁的关卡会保留。';}
+  if(state.energy===0){state.phase='rest';message='先休息一下。'+mazeRestNote;}
   else if(tileAt(state.level,state.x,state.y)==='E'&&state.hasKey){state.phase='won';message='抵达舞台！这条路，是你自己走过来的。';}
   return {state,message};
 }

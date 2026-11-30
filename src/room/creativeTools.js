@@ -38,7 +38,15 @@ export function validateComic(value) {
   }
   return { version:1, title:value.title.slice(0,40), layout:value.layout === 'vertical' ? 'vertical' : 'grid', panels:value.panels.map(validateComicPanel) };
 }
-export function wrapComicText(text,width=19){const chars=Array.from(String(text).replace(/\s+/g,' '));return Array.from({length:Math.ceil(chars.length/width)},(_,i)=>chars.slice(i*width,(i+1)*width).join('')).slice(0,4);}
+export function wrapComicText(text, width = 19) {
+  const content = String(text).trim().replace(/\r\n?/g, '\n');
+  if (!content) return [];
+  return content.split('\n').flatMap(line => {
+    const characters = Array.from(line.trim().replace(/\s+/g, ' '));
+    return Array.from({ length:Math.max(1, Math.ceil(characters.length / width)) }, (_, i) =>
+      characters.slice(i * width, (i + 1) * width).join(''));
+  });
+}
 export function newGraffiti(){return {version:1,format:'wall',paper:'#f4e8da',layers:Array.from({length:3},(_,i)=>({name:`图层 ${i+1}`,visible:true,strokes:[]}))};}
 export function validateGraffiti(v){if(!v||v.version!==1||!Array.isArray(v.layers)||v.layers.length!==3||!validColor(v.paper))throw new Error('涂鸦数据无效。');let count=0;return {version:1,format:v.format==='poster'?'poster':'wall',paper:v.paper,layers:v.layers.map((l,i)=>({name:`图层 ${i+1}`,visible:l.visible!==false,strokes:(Array.isArray(l.strokes)?l.strokes:[]).slice(-300).map(s=>{if(++count>300||!['pen','eraser','stamp'].includes(s.tool)||!validColor(s.color)||!Array.isArray(s.points)||s.points.length>2000)throw new Error('涂鸦内容过多。');return {tool:s.tool,color:s.color,size:number(s.size,1,80,8),stamp:ids.includes(s.stamp)?s.stamp:['✦','♪','LIVE!','♥'].includes(s.stamp)?s.stamp:'✦',points:s.points.map(p=>{if(!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite))throw new Error('无效的笔迹。');return p.map(n=>clamp(n,0,1));})};})}))};}
 export function mixScore(challenge,channels){const axis=challenge.focus,range={volume:1,pan:2,tone:24}[axis];const difference=challenge.target.reduce((sum,t,i)=>sum+Math.abs(t[axis]-channels[i][axis])/range,0)/4;return Math.round(clamp(100-difference*200,0,100));}

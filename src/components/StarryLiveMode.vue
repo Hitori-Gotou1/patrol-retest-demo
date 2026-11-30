@@ -16,6 +16,7 @@ const reduced = ref(false);
 const compactEffects = ref(false);
 const announcement = ref('灯光准备中，欢迎来到 STARRY。');
 const selectedMember = computed(() => members.find(member => member.id === selected.value));
+const spotlight = computed(() => phase.value === 'ready' && lighting.value === 'spotlight');
 const lightModes = [
   { id: 'warm', label: '暖场', note: 'Warm Up' },
   { id: 'colors', label: '四色合奏', note: 'Kessoku Colors' },
@@ -36,8 +37,10 @@ function settleStage() {
   gsap.set(all('.starry-member, .starry-sign, .starry-ready-line, .starry-beam'), { clearProps: 'transform,opacity,visibility' });
   gsap.set(all('.starry-curtain, .starry-prelude'), { clearProps: 'opacity,visibility' });
   phase.value = 'ready';
-  if (wasOpening) lighting.value = 'colors';
-  announcement.value = '四个人的声音，在这里相遇。点击成员，或轻敲一下节拍。';
+  if (wasOpening) {
+    lighting.value = 'colors';
+    announcement.value = '四个人的声音，在这里相遇。点击成员，或轻敲一下节拍。';
+  }
   if (restoreFocus) nextTick(() => dialog.value?.querySelector('#starry-replay')?.focus({ preventScroll: true }));
 }
 
@@ -74,11 +77,11 @@ function skipEntrance() {
 function selectMember(id) {
   if (phase.value !== 'ready') return;
   selected.value = id;
-  lighting.value = 'spotlight';
-  announcement.value = `${selectedMember.value.name}，${selectedMember.value.shortRole}。这一束光，属于你。`;
+  setLighting('spotlight');
 }
 function setLighting(mode) {
   if (phase.value !== 'ready') return;
+  if (mode === 'spotlight' && lighting.value !== mode) announcement.value = '';
   lighting.value = mode;
 }
 function beat() {
@@ -89,7 +92,7 @@ function beat() {
   play('kick');
   beatTween?.kill();
   const pulse = all('.starry-beat-ring');
-  if (!reduced.value) {
+  if (!reduced.value && !spotlight.value) {
     beatTween = gsap.fromTo(pulse, { opacity: .38, scale: .8 }, { opacity: 0, scale: 1.18, duration: .55, ease: 'power2.out' });
   }
   announcement.value = '咚。你的节拍，也加入了这场演出。';
@@ -149,7 +152,10 @@ onBeforeUnmount(() => {
 
 <template>
   <Teleport to="body">
-    <dialog id="starry-live-dialog" ref="dialog" class="starry-live" :data-phase="phase" :data-lighting="lighting" :data-selected-member="selected" :data-lite="compactEffects" :data-reduced="reduced" :style="{ '--spot-color': selectedMember.theme.primary }" aria-labelledby="starry-title" aria-describedby="starry-instruction" @keydown.capture="onDialogKey" @cancel.prevent="close" @close="close">
+    <dialog id="starry-live-dialog" ref="dialog" class="starry-live" :data-phase="phase" :data-lighting="lighting"
+      :data-spotlight="spotlight || undefined" :data-selected-member="selected" :data-lite="compactEffects" :data-reduced="reduced"
+      :style="{ '--spot-color': selectedMember.theme.primary }" aria-labelledby="starry-title" aria-describedby="starry-instruction"
+      @keydown.capture="onDialogKey" @cancel.prevent="close" @close="close">
       <header class="starry-topbar">
         <span class="starry-venue"><i aria-hidden="true"></i> SHIMOKITAZAWA <b>LIVE HOUSE</b></span>
         <div class="starry-top-actions"><InteractionSoundControl compact /><button id="starry-exit" type="button" @click="close">离开舞台 <span aria-hidden="true">↗</span></button></div>
@@ -158,17 +164,31 @@ onBeforeUnmount(() => {
         <div class="starry-stage" :aria-busy="phase === 'intro'">
           <div class="starry-truss" aria-hidden="true"></div>
           <div class="starry-lights" aria-hidden="true">
-            <div v-for="member in members" :key="member.id" class="starry-light" :class="{ 'is-spot': selected === member.id }" :style="{ '--member-color': member.theme.primary }">
+            <div v-for="member in members" :key="member.id" class="starry-light" :style="{ '--member-color': member.theme.primary }">
               <span class="starry-lamp"></span><span class="starry-beam" :data-beam="member.id"></span>
             </div>
           </div>
           <div class="starry-sign"><span>TONIGHT, WE ARE</span><h2 id="starry-title">STARRY<span aria-hidden="true">✦</span></h2><p>結束バンド <i></i> KESSOKU BAND</p></div>
           <div class="starry-haze" aria-hidden="true"></div>
           <div class="starry-speaker starry-speaker-left" aria-hidden="true"><i></i><i></i><b>ST.</b></div><div class="starry-speaker starry-speaker-right" aria-hidden="true"><i></i><i></i><b>ST.</b></div>
+          <template v-if="spotlight">
+            <div class="starry-solo-copy" aria-live="polite" aria-atomic="true">
+              <h3>{{ selectedMember.name }}</h3><p>{{ selectedMember.shortRole }}</p>
+            </div>
+            <div :key="selectedMember.id" class="starry-solo">
+              <div class="starry-solo-lamp starry-lamp" aria-hidden="true"></div>
+              <div class="starry-solo-beam" aria-hidden="true"></div>
+              <div class="starry-solo-pool" aria-hidden="true"></div>
+              <img class="starry-solo-portrait" :src="asset(selectedMember.portrait)" :alt="selectedMember.portraitAlt"
+                :width="selectedMember.portraitSize.width" :height="selectedMember.portraitSize.height">
+            </div>
+          </template>
           <div class="starry-band">
-            <button v-for="member in members" :key="member.id" type="button" class="starry-member" :data-stage-member="member.id" :aria-label="`为${member.name}点亮聚光灯`" :aria-pressed="selected === member.id && lighting === 'spotlight'" :disabled="phase === 'intro'" :style="{ '--member-color': member.theme.primary }" @click="selectMember(member.id)">
-              <span class="starry-member-art"><img :src="asset(member.portrait)" :alt="member.portraitAlt" :width="member.portraitSize.width" :height="member.portraitSize.height" :style="{ '--stage-scale': member.portraitLayout.scale, '--stage-x': `${member.portraitLayout.x}%`, '--stage-y': `${member.portraitLayout.y}%` }" decoding="async"></span>
-              <span class="starry-member-name"><b>{{ member.name }}</b><small>{{ member.instrument }}</small></span>
+            <button v-for="member in members" :key="member.id" type="button" class="starry-member" :data-stage-member="member.id"
+              :aria-label="'为' + member.name + '点亮聚光灯'" :aria-pressed="spotlight && selected === member.id"
+              :disabled="phase === 'intro'" :style="{ '--member-color': member.theme.primary }" @click="selectMember(member.id)">
+              <span v-show="!spotlight" class="starry-member-art"><img :src="asset(member.portrait)" :alt="member.portraitAlt" :width="member.portraitSize.width" :height="member.portraitSize.height" :style="{ '--stage-scale': member.portraitLayout.scale, '--stage-x': `${member.portraitLayout.x}%`, '--stage-y': `${member.portraitLayout.y}%` }" decoding="async"></span>
+              <span class="starry-member-name"><b>{{ member.name }}</b><small v-if="!spotlight">{{ member.instrument }}</small></span>
             </button>
           </div>
           <div class="starry-floor" aria-hidden="true"><span></span></div><div class="starry-beat-ring" aria-hidden="true"></div>
@@ -215,12 +235,9 @@ onBeforeUnmount(() => {
 .starry-beam::before { opacity:1; background:linear-gradient(#efc27545,#efc2750c 90%,transparent); }
 .starry-beam::after { opacity:0; background:linear-gradient(color-mix(in srgb,var(--member-color) 47%,transparent),color-mix(in srgb,var(--member-color) 14%,transparent) 81%,transparent); }
 [data-lighting='colors'] .starry-beam { opacity:.72; }
-[data-lighting='colors'] .starry-beam::before,[data-lighting='spotlight'] .starry-beam::before,[data-phase='intro'] .starry-beam::before { opacity:0; }
-[data-lighting='colors'] .starry-beam::after,[data-lighting='spotlight'] .starry-beam::after,[data-phase='intro'] .starry-beam::after { opacity:1; }
+[data-lighting='colors'] .starry-beam::before,[data-phase='intro'] .starry-beam::before { opacity:0; }
+[data-lighting='colors'] .starry-beam::after,[data-phase='intro'] .starry-beam::after { opacity:1; }
 [data-phase='intro'] .starry-beam,[data-phase='intro'] .starry-beam::before,[data-phase='intro'] .starry-beam::after { transition:none; }
-[data-lighting='spotlight'] .starry-beam { opacity:.08; }
-[data-lighting='spotlight'] .starry-light.is-spot .starry-beam { opacity:1; }
-[data-lighting='spotlight'] .starry-light.is-spot .starry-lamp { border-bottom-color:var(--member-color); box-shadow:0 4px 9px color-mix(in srgb,var(--member-color) 42%,transparent); }
 .starry-sign { position:absolute; top:24px; left:50%; transform:translateX(-50%); width:80%; text-align:center; z-index:1; }
 .starry-sign > span { font:9px var(--mono); letter-spacing:5px; color:#c7b8bd; }
 .starry-sign h2 { margin:5px 0 0; font:900 clamp(50px,7.5vw,108px)/.9 Arial,sans-serif; letter-spacing:-.07em; color:#fff8ec; text-shadow:3px 3px 0 #e9667055; }
@@ -235,14 +252,12 @@ onBeforeUnmount(() => {
 .starry-member-name { position:relative; margin-top:9px; border-top:1px solid color-mix(in srgb,var(--member-color) 60%,transparent); padding-top:8px; display:flex; align-items:center; justify-content:center; gap:10px; }
 .starry-member-name b { font-size:.875rem; font-weight:600; }
 .starry-member-name small { color:color-mix(in srgb,var(--member-color) 75%,#fff8ec); font:.6875rem var(--mono); }
-[data-lighting='spotlight'] .starry-member:not([aria-pressed='true']) img { --portrait-brightness:.56; }
-[data-lighting='spotlight'] .starry-member:is(:hover,:focus-visible):not([aria-pressed='true']) img { --portrait-brightness:.76; }
 .starry-member[aria-pressed='true'] { z-index:1; }
 .starry-member[aria-pressed='true'] .starry-member-art::before { opacity:1; }
 .starry-member[aria-pressed='true'] .starry-member-name { border-color:var(--member-color); }
 .starry-floor { position:absolute; left:0; right:0; height:28%; bottom:0; border-top:1px solid #fff8ec1c; background:linear-gradient(#2b242a65,#171319),repeating-linear-gradient(90deg,transparent 0 15%,#fff8ec09 15% 15.1%); transform:perspective(600px) rotateX(28deg) scaleX(1.2); transform-origin:50% 100%; }
 .starry-floor span { position:absolute; inset:0; opacity:.2; background:radial-gradient(ellipse at 20% 40%,#f48fb1,transparent 25%),radial-gradient(ellipse at 40% 40%,#f6c945,transparent 25%),radial-gradient(ellipse at 60% 40%,#76b9e8,transparent 25%),radial-gradient(ellipse at 80% 40%,#e96670,transparent 25%); }
-[data-lighting='spotlight'] .starry-floor span { opacity:.05; }
+[data-spotlight='true'] .starry-floor span { opacity:.05; }
 .starry-haze { position:absolute; inset:50% -15% -20%; background:radial-gradient(ellipse at 45% 50%,#bd9eb218,transparent 65%); pointer-events:none; }
 .starry-speaker { position:absolute; bottom:40px; width:8%; max-width:90px; height:46%; max-height:240px; background:repeating-linear-gradient(0deg,#fff8ec06 0 1px,transparent 1px 4px),#17141a; border:2px solid #3b313d; box-shadow:8px 10px 0 #09080a; display:flex; flex-direction:column; align-items:center; justify-content:space-evenly; }
 .starry-speaker-left { left:3%; transform:rotate(2deg); }
@@ -275,7 +290,7 @@ onBeforeUnmount(() => {
 #starry-beat:active { transform:scale(.97); }
 #starry-skip,#starry-replay { background:transparent; border:0; border-bottom:1px solid #fff8ec45; font-size:11px; min-height:44px; padding:10px 0; color:#e1d3de; white-space:nowrap; }
 .starry-light-controls button:disabled,#starry-beat:disabled { opacity:.4; }
-.starry-status { grid-column:1/-1; color:#b9a8b6; font-size:10px; margin:0; line-height:1.5; min-height:15px; }
+.starry-status { grid-column:1/-1; color:#e3d5e0; font-size:.8125rem; margin:0; line-height:1.5; min-height:20px; }
 @media (min-width:1400px) { .starry-stage { --stage-inset:21%; } }
 @media (max-width:900px) { .starry-console { gap:14px; padding-inline:22px; } .starry-control-label { display:none; } .starry-ready-line span:last-child { display:none; } .starry-stage { --stage-inset:11%; } .starry-topbar { padding-inline:22px; } .starry-venue b { display:none; } .starry-light-controls button { padding-inline:10px; } }
 @media (max-width:600px) {
@@ -295,7 +310,6 @@ onBeforeUnmount(() => {
   .starry-member-name b { font-size:.75rem; white-space:nowrap; }
   .starry-member-name small { font-size:.6875rem; }
   .starry-member img { max-height:55vw; filter:brightness(var(--portrait-brightness,1)) drop-shadow(0 5px 3px #0008); }
-  .starry-member[aria-pressed='true'] img { max-height:76vw; }
   .starry-speaker { display:none; }
   .starry-ready-line { padding:11px 16px; text-align:center; justify-content:center; }
   .starry-ready-line span { display:none; }
@@ -306,7 +320,7 @@ onBeforeUnmount(() => {
   .starry-light-controls button b { font-size:.8125rem; white-space:nowrap; }
   .starry-performance-controls { justify-content:space-between; }
   #starry-beat { flex:1; margin-right:15px; }
-  .starry-status { font-size:9px; line-height:1.6; min-height:28px; }
+  .starry-status { font-size:.75rem; line-height:1.6; min-height:22px; }
   .starry-dust i:nth-child(even) { display:none; }
 }
 @media (max-width:370px) { .starry-venue { font-size:0; gap:0; letter-spacing:0; } .starry-venue i { margin-right:5px; } .starry-venue::after { content:'STARRY'; font:9px var(--mono); letter-spacing:1px; } }
@@ -314,4 +328,69 @@ onBeforeUnmount(() => {
 [data-reduced='true'] .starry-beam,[data-reduced='true'] .starry-beam::before,[data-reduced='true'] .starry-beam::after,
 [data-reduced='true'] .starry-member img,[data-reduced='true'] .starry-member-art::before { transition:none; }
 [data-reduced='true'] #starry-beat:active { transform:none; }
+
+[data-spotlight='true'] .starry-house { flex:1 0 auto; min-height:0; }
+[data-spotlight='true'] .starry-stage {
+  --solo-inset:clamp(22px,11vw,170px);
+  --solo-focus:69%;
+  --solo-floor:84px;
+}
+[data-spotlight='true'] .starry-stage :is(.starry-lights,.starry-speaker,.starry-sign > span,.starry-sign p,.starry-beat-ring) { display:none; }
+[data-spotlight='true'] .starry-sign {
+  inset:clamp(32px,6vh,65px) auto auto var(--solo-inset); width:auto; transform:none; text-align:left;
+}
+[data-spotlight='true'] .starry-sign h2 { font-size:clamp(2rem,4.6vw,4.2rem); }
+.starry-solo-copy {
+  position:absolute; inset:37% auto auto var(--solo-inset); max-width:39%; z-index:3;
+}
+.starry-solo-copy h3 {
+  color:#fff8ec; margin:0; font-size:clamp(1.55rem,5vw,4.3rem); font-weight:750; line-height:1.18;
+  overflow-wrap:anywhere;
+}
+.starry-solo-copy p {
+  color:var(--spot-color); margin:9px 0 0; font-size:clamp(.95rem,2.15vw,1.55rem);
+}
+.starry-solo { position:absolute; inset:0; z-index:2; pointer-events:none; }
+.starry-solo-lamp {
+  left:var(--solo-focus); top:12px; width:23px; height:15px;
+  border-bottom-color:var(--spot-color); box-shadow:0 4px 13px color-mix(in srgb,var(--spot-color) 58%,transparent);
+}
+.starry-solo-beam,.starry-solo-pool,.starry-solo-portrait { position:absolute; left:var(--solo-focus); transform:translateX(-50%); }
+.starry-solo-beam {
+  inset-block:24px var(--solo-floor); width:min(47%,630px);
+  clip-path:polygon(calc(50% - 9px) 0,calc(50% + 9px) 0,100% 100%,0 100%);
+  background:linear-gradient(color-mix(in srgb,var(--spot-color) 50%,transparent),
+    color-mix(in srgb,var(--spot-color) 16%,transparent) 78%,color-mix(in srgb,var(--spot-color) 4%,transparent));
+}
+.starry-solo-pool {
+  bottom:calc(var(--solo-floor) - 19px); width:min(36%,465px); height:38px;
+  background:radial-gradient(ellipse,color-mix(in srgb,var(--spot-color) 34%,transparent),transparent 72%);
+}
+.starry-solo-portrait {
+  bottom:var(--solo-floor); width:min(41%,550px); height:calc(100% - 41px - var(--solo-floor));
+  object-fit:contain; object-position:center bottom; filter:drop-shadow(0 7px 8px #080608bb);
+}
+[data-spotlight='true'] .starry-band { inset: auto clamp(22px,15vw,230px) 17px; gap:8px; }
+[data-spotlight='true'] .starry-member {
+  min-height:44px; display:grid; background:#201823; align-items:stretch; transition:none;
+}
+[data-spotlight='true'] .starry-member:active { transform:none; }
+[data-spotlight='true'] .starry-member-name {
+  min-height:44px; margin:0; border-top:2px solid var(--member-color); padding:6px 3px; justify-content:center;
+}
+[data-spotlight='true'] .starry-member-name b { white-space:normal; }
+[data-spotlight='true'] .starry-member[aria-pressed='true'] {
+  background:color-mix(in srgb,var(--member-color) 17%,#201823);
+}
+[data-spotlight='true'] .starry-member[aria-pressed='true'] b { text-decoration:underline 2px; text-underline-offset:5px; }
+[data-reduced='false'] .starry-solo { animation:starry-solo-in 140ms ease-out both; }
+@keyframes starry-solo-in { from { opacity:.7; } to { opacity:1; } }
+@media (max-width:600px) {
+  [data-spotlight='true'] .starry-stage { --solo-inset:20px; --solo-focus:72%; --solo-floor:74px; min-height:360px; }
+  [data-spotlight='true'] .starry-sign { top:36px; }
+  .starry-solo-copy { inset-block-start:38%; max-width:42%; }
+  .starry-solo-beam { width:55%; }
+  .starry-solo-portrait { width:49%; }
+  [data-spotlight='true'] .starry-band { inset-inline:16px; gap:5px; }
+}
 </style>
