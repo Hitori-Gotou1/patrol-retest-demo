@@ -72,7 +72,7 @@ onMounted(load);onBeforeUnmount(()=>{alive=false;request++;});
 .collection-card-grid>a:focus-visible { outline:3px solid #623b60; outline-offset:3px; }
 .collection-cover {
   --cover-height:300px;
-  display:grid; place-items:center; min-block-size:332px; padding:16px;
+  display:grid; place-items:center; min-block-size:334px; padding:16px;
   background:repeating-linear-gradient(0deg,#8c623006 0 1px,transparent 1px 5px),#f3e6c9;
   border:1px solid #dbc4a3;
 }

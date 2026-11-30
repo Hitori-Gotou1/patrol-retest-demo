@@ -20,7 +20,8 @@ const asset = path => import.meta.env.BASE_URL + path;
 </script>
 
 <template>
-  <svg viewBox="0 0 720 920" role="img" :aria-label="'散场海报 · ' + result.name" :font-family="font">
+  <svg viewBox="0 0 720 920" lang="zh-CN" xml:lang="zh-CN" role="img"
+    :aria-label="'散场海报 · ' + result.name" :font-family="font">
     <desc>{{ result.grade }}，{{ result.audience }} 位虚拟观众，舞台完成度 {{ result.quality }} / 100。</desc>
     <defs>
       <radialGradient :id="backdrop" cx="50%" cy="69%" r="62%">
