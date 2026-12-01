@@ -1,5 +1,15 @@
 <script setup>
+import { useRoute } from 'vue-router';
 import { listeningSelections, officialAlbum, officialListening } from '../data/editorial.js';
+import { rememberSongCard, songCardId, songNoteLocation } from '../services/listeningNavigation.js';
+
+const route = useRoute();
+function openNote(event, song, navigate) {
+  if (!event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+    rememberSongCard(song, route);
+  }
+  return navigate(event);
+}
 </script>
 
 <template>
@@ -9,14 +19,16 @@ import { listeningSelections, officialAlbum, officialListening } from '../data/e
       <a :href="officialListening" target="_blank" rel="noopener noreferrer">去官方平台收听</a>
     </div>
     <div class="listening-grid">
-      <article v-for="(song,index) in listeningSelections" :key="song.title" :style="{ '--song-color': song.color }">
-        <div class="listening-number" :aria-label="`第 ${index+1} 曲`">{{ String(index+1).padStart(2,'0') }}</div>
+      <article v-for="song in listeningSelections" :id="songCardId(song)" :key="song.id" :style="{ '--song-color': song.color }">
+        <div class="listening-number" :aria-label="`导听第 ${song.number} 首`">{{ song.number }}</div>
         <div>
           <p class="listening-caption">{{ song.caption }}</p>
           <h4>{{ song.title }}</h4>
           <p class="listening-focus">这一遍，听听{{ song.focus }}</p>
           <p class="listening-description">{{ song.text }}</p>
-          <RouterLink :to="`/room/notes/${song.article}`">读完整听歌札记</RouterLink>
+          <RouterLink :to="songNoteLocation(song)" custom v-slot="{ href, navigate }">
+            <a :href="href" @click="openNote($event, song, navigate)">读完整听歌札记</a>
+          </RouterLink>
         </div>
       </article>
     </div>

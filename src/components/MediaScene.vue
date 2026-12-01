@@ -6,6 +6,7 @@ import FluidPanel from './motion/FluidPanel.vue';
 import CinemaAtmosphere from './motion/CinemaAtmosphere.vue';
 import { useSceneMotion } from '../composables/useSceneMotion.js';
 import { cinemaMoods, cinemaMoodKey, readCinemaMood, saveCinemaMood } from '../room/cinemaMood.js';
+import { songForCard } from '../services/listeningNavigation.js';
 import MusicGuide from './MusicGuide.vue';
 import { site, assetUrl } from '../data/site.js';
 const root = ref(null), moodPrefs = ref(readCinemaMood()), moodNotice = ref('');
@@ -36,8 +37,9 @@ function pauseVideo() { video.value?.pause(); }
 function hidden() { if (document.hidden) pauseVideo(); }
 watch(mode, (value) => { if(value==='music')musicOpened.value=true; if (value !== 'video') pauseVideo(); if (value !== 'music') music.value?.pause(); });
 const route = useRoute();
-watch(() => [route.query.listen,route.hash], ([listen,hash]) => {
-  if (listen==='demo' && hash==='#video') mode.value='music';
+watch(() => route.fullPath, () => {
+  if (songForCard(route)) mode.value='guide';
+  else if (route.query.listen==='demo' && route.hash==='#video') mode.value='music';
 }, { immediate:true });
 onMounted(() => { window.addEventListener('storage', syncMood); document.addEventListener('visibilitychange', hidden); window.addEventListener('pagehide', pauseVideo); });
 onUnmounted(() => { window.removeEventListener('storage', syncMood); pauseVideo(); if (objectUrl) URL.revokeObjectURL(objectUrl); document.removeEventListener('visibilitychange', hidden); window.removeEventListener('pagehide', pauseVideo); });

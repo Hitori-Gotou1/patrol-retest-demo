@@ -3,11 +3,11 @@ export const officialListening = 'https://anxmusic.lnk.to/upWg8g';
 const albumSource = { label: '结束乐队官方专辑曲目页', url: officialAlbum };
 
 export const listeningSelections = [
-  { title: '青春コンプレックス', caption: '让第一拍替自己开口', color: '#e9a7c4', focus: '吉他的推进与鼓点', text: '先听吉他怎样把节奏推向前方，再把注意力交给鼓。明亮的速度里，那一点紧绷也很动人。', article: 'four-songs-one-evening' },
-  { title: 'ギターと孤独と蒼い惑星', caption: '给拥挤的心事找一个出口', color: '#91b8d3', focus: '人声与乐器的交接', text: '留意一句唱完之后，乐器怎样接住空隙。第二遍可以只跟着低音走，听听整首歌的重心。', article: 'listen-between-the-notes' },
-  { title: 'あのバンド', caption: '从声音里认出一支乐队', color: '#dcc588', focus: '开头、停顿与再进入', text: '开头先别急着等人声。记住最初的音色，再听全体进入时，声音的空间发生了什么变化。', article: 'listen-between-the-notes' },
-  { title: '星座になれたら', caption: '把不同的光连在一起', color: '#b7a4d2', focus: '旋律与合奏的呼应', text: '听一遍旋律，再听一次伴奏。想象每种声音都在给别的声音留位置，适合放在今晚歌单的最后。', article: 'four-songs-one-evening' }
-];
+  { id: 'seishun-complex', title: '青春コンプレックス', caption: '让第一拍替自己开口', color: '#e9a7c4', focus: '吉他的推进与鼓点', text: '先听吉他怎样把节奏推向前方，再把注意力交给鼓。明亮的速度里，那一点紧绷也很动人。', article: 'four-songs-one-evening', section: 'first-listen' },
+  { id: 'guitar-loneliness-blue-planet', title: 'ギターと孤独と蒼い惑星', caption: '给拥挤的心事找一个出口', color: '#91b8d3', focus: '人声与乐器的交接', text: '留意一句唱完之后，乐器怎样接住空隙。第二遍可以只跟着低音走，听听整首歌的重心。', article: 'listen-between-the-notes', section: 'follow-one-sound' },
+  { id: 'that-band', title: 'あのバンド', caption: '从声音里认出一支乐队', color: '#dcc588', focus: '开头、停顿与再进入', text: '开头先别急着等人声。记住最初的音色，再听全体进入时，声音的空间发生了什么变化。', article: 'listen-between-the-notes', section: 'follow-one-sound' },
+  { id: 'if-i-could-be-a-constellation', title: '星座になれたら', caption: '把不同的光连在一起', color: '#b7a4d2', focus: '旋律与合奏的呼应', text: '听一遍旋律，再听一次伴奏。想象每种声音都在给别的声音留位置，适合放在今晚歌单的最后。', article: 'four-songs-one-evening', section: 'last-song' }
+].map((song, index) => ({ ...song, number: String(index + 1).padStart(2, '0') }));
 
 export const editorialNotes = [
   { slug: 'hitori-one-small-step', title: '一里的勇气，是带着紧张走出去', date: '2026-11-11', category: '角色小记', author: '小屋编辑室', readingLabel: '约 2 分钟',
@@ -20,9 +20,9 @@ export const editorialNotes = [
   { slug: 'four-songs-one-evening', title: '从四首歌开始，听见结束乐队', date: '2026-11-11', category: '听歌札记', author: '小屋编辑室', readingLabel: '一份晚间歌单',
     summary: '从《青春コンプレックス》到《星座になれたら》，给第一次认真听整首歌的你，一条轻松的路线。', sources: [albumSource], related: ['listen-between-the-notes', 'hitori-one-small-step'], activity: 'ambient',
     sections: [
-      { heading: '先从熟悉的入口开始', text: '这四首歌都收录在《結束バンド》专辑中。顺序是小屋为这篇札记安排的听歌路线，不是专辑原始曲序，也不代表故事的唯一读法。先打开官方收听入口，完整听过一遍，再挑最喜欢的一首重听就好。\n第一首选《青春コンプレックス》。试着先听它怎样开始：吉他、鼓与人声先后给出的信息，会让你对整首歌的步速产生直觉。暂时不用记术语，只问自己，是哪个声音先让你想跟着动起来。' },
+      { id: 'first-listen', heading: '先从熟悉的入口开始', text: '这四首歌都收录在《結束バンド》专辑中。顺序是小屋为这篇札记安排的听歌路线，不是专辑原始曲序，也不代表故事的唯一读法。先打开官方收听入口，完整听过一遍，再挑最喜欢的一首重听就好。\n第一首选《青春コンプレックス》。试着先听它怎样开始：吉他、鼓与人声先后给出的信息，会让你对整首歌的步速产生直觉。暂时不用记术语，只问自己，是哪个声音先让你想跟着动起来。' },
       { heading: '让心事有一段响亮的形状', text: '接着是《ギターと孤独と蒼い惑星》。这一遍可以留意一句人声结束后，乐器怎样继续把情绪带下去。声音的存在感并不只来自音量，也来自它进入的时机。\n第三首是《あのバンド》。试着记住开头留下的印象，再对照乐队一起进入之后的听感。你可以把感受写成非常普通的话：更近了、更满了，或是忽然有一种站到现场的感觉。这些词都是有效的聆听记录。' },
-      { heading: '用一首歌收起今晚的灯光', text: '最后放《星座になれたら》。听完前面几首之后，再留意旋律和伴奏怎样互相呼应。第二遍不妨暂时不追着主唱走，选择一个能辨认的声音，一直陪它走到结尾。\n如果只选一首留下来，选你愿意明天再听的那首就好。喜欢不需要一次变成知识清单。小屋音乐区保留了官方收听入口；本站的短 Demo 则仍然作为单独的原创练习音频，两者各有自己的位置。' }
+      { id: 'last-song', heading: '用一首歌收起今晚的灯光', text: '最后放《星座になれたら》。听完前面几首之后，再留意旋律和伴奏怎样互相呼应。第二遍不妨暂时不追着主唱走，选择一个能辨认的声音，一直陪它走到结尾。\n如果只选一首留下来，选你愿意明天再听的那首就好。喜欢不需要一次变成知识清单。小屋音乐区保留了官方收听入口；本站的短 Demo 则仍然作为单独的原创练习音频，两者各有自己的位置。' }
     ] },
   { slug: 'four-colors-same-stage', title: '四种颜色，为什么能站在同一座舞台', date: '2026-11-11', category: '观后随笔', author: '小屋编辑室', readingLabel: '约 2 分钟',
     summary: '有人先伸出手，有人保留棱角，有人认真追赶。关系的温度，藏在这些不同的步调里。', notice: '本站原创观后解读，含动画第一季轻微情节讨论。', related: ['ryo-leaves-some-space', 'kita-practices-too'], activity: 'comic',
@@ -56,7 +56,7 @@ export const editorialNotes = [
     summary: '先听整体，再挑一个声音。几个不需要乐理基础的小练习，让熟悉的歌重新有新鲜感。', sources: [albumSource], related: ['four-songs-one-evening', 'ryo-leaves-some-space'], activity: 'mix',
     sections: [
       { heading: '第一遍，只问自己想不想再听', text: '第一次听歌，不必同时辨认所有乐器，也不用急着写下“正确”的感想。完整听一遍，记住一个愿意回去找的瞬间：可能是开头、一个停顿，或者最后一段忽然出现的明亮感。这个瞬间，就是第二遍的入口。\n如果想做记录，只写一句普通的话就够了。比如“人声停下来之后，后面那个声音很好听”。先准确地记住自己的注意力，术语可以留到真的想知道的时候再查。' },
-      { heading: '每一遍，只跟一个声音走', text: '第二遍可以选鼓，观察哪些落点一直在；第三遍选低音，听它在段落转换时怎样移动；再下一遍才跟着吉他，听一句演奏如何开始、如何收住。分不清时就回到整体，不必强迫自己。\n《あのバンド》的开头，或《ギターと孤独と蒼い惑星》里人声与伴奏交接的地方，都可以成为这样的观察入口。这里给出的是本站的听歌练习建议，不是对作品的唯一分析。' },
+      { id: 'follow-one-sound', heading: '每一遍，只跟一个声音走', text: '第二遍可以选鼓，观察哪些落点一直在；第三遍选低音，听它在段落转换时怎样移动；再下一遍才跟着吉他，听一句演奏如何开始、如何收住。分不清时就回到整体，不必强迫自己。\n《あのバンド》的开头，或《ギターと孤独と蒼い惑星》里人声与伴奏交接的地方，都可以成为这样的观察入口。这里给出的是本站的听歌练习建议，不是对作品的唯一分析。' },
       { heading: '空隙也在参与合奏', text: '声音并不是越多越满就越好。某个乐器稍微退后，另一个声音才可能变得清楚。注意一段音乐里“谁暂时没有出现”，有时会比一直追问“谁最突出”带来更多发现。\n在混音修复里，可以把某一轨暂时静音再打开，比较前后的空间变化；在十六步编曲里，则可以故意空出几格。做完之后，为这个版本取一个容易认出的名字，留待下一次重新听。' }
     ] },
   { slug: 'three-things-on-the-wall', title: '收藏墙的一次小策展：房间、噪音和下一场演出', date: '2026-11-11', category: '收藏专题', author: '小屋编辑室', readingLabel: '三件作品，慢慢看',
