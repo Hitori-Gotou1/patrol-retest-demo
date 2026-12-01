@@ -1,4 +1,5 @@
-import { settledSceneAnchor } from './services/sceneAnchor.js';
+import { settledDocumentPosition, settledListeningGuide, settledSceneAnchor } from './services/sceneAnchor.js';
+import { journalStartId, songCardId, songForCard, songForNote, songSectionId } from './services/listeningNavigation.js';
 import { festivalPath } from './data/festival.js';
 import {motionPreference as createMotionQuery} from './room/preferences.js';
 import { createRouter, createWebHashHistory } from 'vue-router';
@@ -9,6 +10,14 @@ if (legacyScenes.has(location.hash)) {
 }
 let scrollGeneration = 0;
 let festivalDeskScroll = 0;
+
+function readingPosition(element, focus = element) {
+  const header = document.querySelector('.site-navigation-header');
+  const offset = Math.max(0, header?.getBoundingClientRect().bottom ?? 0) + 12;
+  window.scrollTo({ top: window.scrollY + element.getBoundingClientRect().top - offset, behavior: 'instant' });
+  focus?.focus({ preventScroll: true });
+}
+
 const router = createRouter({
   history: createWebHashHistory(import.meta.env.BASE_URL),
   routes: [
@@ -74,6 +83,24 @@ const router = createRouter({
     if (from.matched.length && to.path === '/' && from.path === '/'
       && (to.query.image != null || from.query.image != null)
       && (to.hash === from.hash || (to.query.image != null && from.query.image == null && !from.hash && to.hash === '#gallery'))) return false;
+    const card = songForCard(to);
+    const song = songForNote(to);
+    if (card || song) {
+      let element;
+      if (card) {
+        await settledListeningGuide();
+        element = document.getElementById(songCardId(card));
+      } else {
+        const id = to.hash === `#${journalStartId}` ? journalStartId : songSectionId(song.section);
+        element = document.getElementById(id);
+        if (element) await settledDocumentPosition(element);
+      }
+      if (generation !== scrollGeneration || router.currentRoute.value.fullPath !== to.fullPath) return false;
+      if (element) {
+        readingPosition(element, card ? element.querySelector('a') : element);
+        return false;
+      }
+    }
     if (savedPosition) return savedPosition;
     if (to.path === '/' && to.hash) await settledSceneAnchor(to.hash);
     if (generation !== scrollGeneration) return false;

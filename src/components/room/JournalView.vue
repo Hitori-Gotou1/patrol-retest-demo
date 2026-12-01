@@ -1,13 +1,24 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { journalNotes } from '../../data/journal.js';
 import { articleCover, articleUrl } from '../../services/articlePage.js';
+import { journalStartId, songCardLocation, songForNote, songNoteLocation, songSectionId } from '../../services/listeningNavigation.js';
 import { loadLocal, saveLocal } from '../../room/storage.js';
 import '../../styles/journal-reading.css';
 const share=ref('');
-async function shareArticle(){if(!article.value)return;share.value=articleUrl(article.value.slug);try{await navigator.clipboard.writeText(share.value);message.value='文章分享链接已复制，打开后可直接阅读全文。';}catch{message.value='请复制下面的文章地址。';}}
-const route = useRoute(), query = ref(''), category = ref('all'), message = ref('');
+const route = useRoute(), router = useRouter(), query = ref(''), category = ref('all'), message = ref('');
+const song = computed(() => songForNote(route));
+async function shareArticle() {
+  if (!article.value) return;
+  share.value = song.value ? new URL(router.resolve(songNoteLocation(song.value)).href, location.href).href : articleUrl(article.value.slug);
+  try {
+    await navigator.clipboard.writeText(share.value);
+    message.value = song.value ? '这首歌的札记链接已复制。' : '文章分享链接已复制，打开后可直接阅读全文。';
+  } catch {
+    message.value = '请复制下面的文章地址。';
+  }
+}
 const read = ref(loadLocal('hitori-room:journal-read:v1', [], value => {
   if (!Array.isArray(value)) throw new Error();
   return value.filter(slug => journalNotes.some(note => note.slug === slug));
@@ -56,9 +67,9 @@ function markRead() {
   <section v-else-if="article" class="journal-reading">
     <article class="journal-sheet">
       <RouterLink to="/room/notes" class="journal-back">← 返回手记列表</RouterLink>
-      <header>
+      <header :id="journalStartId" tabindex="-1" aria-labelledby="journal-headline">
         <p class="journal-byline">{{ article.category }} · <time :datetime="article.date">{{ article.date }}</time> · {{ article.author }}</p>
-        <h2 class="journal-headline">{{ article.title }}</h2>
+        <h2 id="journal-headline" class="journal-headline">{{ article.title }}</h2>
         <p class="journal-lede">{{ article.summary }}</p>
       </header>
       <figure v-if="cover" class="journal-cover">
@@ -66,8 +77,19 @@ function markRead() {
         <figcaption>《{{ cover.title }}》 · {{ cover.credit }}</figcaption>
       </figure>
       <p v-if="article.notice" class="journal-notice">{{ article.notice }}</p>
-      <section v-for="section in article.sections" :key="section.heading">
-        <h3 class="journal-section-heading">{{ section.heading }}</h3>
+      <section v-for="section in article.sections" :id="section.id && songSectionId(section.id)" :key="section.heading"
+        :tabindex="song && song.section === section.id ? -1 : undefined" :aria-labelledby="section.id && songSectionId(section.id) + '-heading'">
+        <div v-if="song && song.section === section.id" class="journal-song-insert" :style="{ '--song-color': song.color }">
+          <nav aria-label="听歌札记导航">
+            <RouterLink :to="songCardLocation(song)">← 回到第 {{ song.number }} 张歌卡</RouterLink>
+            <RouterLink :to="{ ...songNoteLocation(song), hash: '#' + journalStartId }">读全文开头 ↑</RouterLink>
+          </nav>
+          <div class="journal-song-label">
+            <span class="journal-song-number" :aria-label="`导听第 ${song.number} 首`">{{ song.number }}</span>
+            <div><strong lang="ja">{{ song.title }}</strong><p>这一遍，听听{{ song.focus }}</p></div>
+          </div>
+        </div>
+        <h3 :id="section.id && songSectionId(section.id) + '-heading'" class="journal-section-heading">{{ section.heading }}</h3>
         <p class="journal-text">{{ section.text }}</p>
       </section>
       <section v-if="article.sources?.length" class="journal-reference">
@@ -119,6 +141,15 @@ function markRead() {
 .journal-empty { color:#634652; background:#fff9eb; padding:16px; border:1px solid #c9b6a1; }
 .journal-actions button { min-height:44px; }
 .journal-sheet>input { width:100%; }
+.journal-song-insert { margin-top:1.35em; }
+.journal-song-insert nav { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0 10px; }
+.journal-song-insert nav a { display:inline-flex; align-items:center; min-height:44px; font-size:.88em; text-decoration:underline; }
+.journal-song-label { display:grid; grid-template-columns:auto minmax(0,1fr); gap:.75em; align-items:center; padding:.7em .85em; border:1px solid #b5a199; border-inline-start:5px solid var(--song-color); background:#f7ecdb; color:#382d35; }
+.journal-song-number { display:grid; place-items:center; min-inline-size:2.45em; min-block-size:2em; background:var(--song-color); color:#302333; font:750 1.08em var(--mono,monospace); }
+.journal-song-label strong { font-size:1.05em; overflow-wrap:anywhere; }
+.journal-song-label p { margin:.2em 0 0; font-size:.88em; line-height:1.5; }
+.journal-song-insert + .journal-section-heading { margin-top:.72em; }
+.journal-sheet [tabindex='-1']:focus-visible { outline:2px solid #914c71; outline-offset:4px; }
 @media(max-width:760px) {
   .journal-filters { display:grid; grid-template-columns:1.2fr minmax(112px,1fr); }
   .journal-filters .room-field { margin:0; }

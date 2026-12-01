@@ -13,16 +13,16 @@ const initial=()=>({version:1,task:0,channels:mixChallenges[0].initial.map(c=>({
 const {state,saved}=useLocalDraft('hitori-room:mix:v1',initial(),validateMix),audio=useInteractionAudio('mix'),playing=ref(false),reference=ref(false),busy=ref(false),message=ref('先听自己的版本，再切到参考。每关只需修复一类问题，达到 85 分即可完成。');
 const task = computed(() => mixChallenges[state.value.task]);
 const score = ref(null), hints = ref([]);
-const panPercent = pan => (pan + 1) * 50;
-const tonePercent = tone => (tone + 12) * 100 / 24;
-const percent = volume => Math.round(volume * 100);
-const panLabel = pan => pan === 0 ? '中 0' : `${pan < 0 ? '左' : '右'} ${Math.abs(pan).toFixed(2)}`;
+const volumeAxis = { id:'volume', label:'音量', min:0, max:1, step:.01, format:value => `${Math.round(value * 100)}%` };
+const panAxis = { id:'pan', label:'声像', min:-1, max:1, step:.05, format:value => value === 0 ? '中 0' : `${value < 0 ? '左' : '右'} ${Math.abs(value).toFixed(2)}` };
+const toneAxis = { id:'tone', label:'高频', min:-12, max:12, step:.5, format:value => `${value > 0 ? '+' : ''}${value} dB` };
+const axes = [volumeAxis, panAxis, toneAxis];
+const axisAttribute = id => `data-mix-${id}`;
+const axisPosition = (axis, value) => `${(value - axis.min) / (axis.max - axis.min) * 100}%`;
+const revealed = computed(() => task.value?.target.map((target, i) => hints.value.includes(i) ? target : null) || []);
 const soloed = computed(() => channels.value.some(channel => channel.solo));
-const toneLabel = tone => `${tone > 0 ? '+' : ''}${tone} dB`;
-function setHint(index, taskId, event) {
-  if (task.value?.id !== taskId) return;
-  hints.value = hints.value.filter(i => i !== index);
-  if (event.currentTarget.open) hints.value.push(index);
+function toggleHint(i) {
+  hints.value = hints.value.includes(i) ? hints.value.filter(index => index !== i) : [...hints.value, i];
 }
 function jumpToTrack(index) {
   const track = document.getElementById('mix-track-' + index);
@@ -71,27 +71,36 @@ watch(channels,()=>{if(playing.value)engine.update(channels.value);},{deep:true}
           <div class="mix-pan">
             <span class="mix-mini-label">声像</span>
             <div class="mix-pan-rail" aria-hidden="true">
-              <i class="mix-pan-dot" :style="{ left: panPercent(channels[i].pan) + '%' }"></i>
-              <i v-if="task && hints.includes(i)" class="mix-reference-dot" :style="{ left: panPercent(task.target[i].pan) + '%' }"></i>
+              <i class="mix-pan-dot" :style="{ left: axisPosition(panAxis, channels[i].pan) }"></i>
+              <i v-if="revealed[i]" class="mix-reference-dot" :style="{ left: axisPosition(panAxis, revealed[i].pan) }"></i>
             </div>
-            <span>{{ panLabel(channels[i].pan) }}</span>
+            <span>{{ panAxis.format(channels[i].pan) }}</span>
+            <span v-if="revealed[i]" class="mix-stage-target">参考 {{ panAxis.format(revealed[i].pan) }}</span>
           </div>
           <div class="mix-meter">
             <span class="mix-mini-label">音量</span>
-            <span class="mix-volume-rail" aria-hidden="true"><i :style="{ width: percent(channels[i].volume) + '%' }"></i></span>
-            <span>{{ percent(channels[i].volume) }}%</span>
+            <span class="mix-volume-rail" aria-hidden="true">
+              <i class="mix-volume-fill" :style="{ width: axisPosition(volumeAxis, channels[i].volume) }"></i>
+              <i v-if="revealed[i]" class="mix-reference-mark" :style="{ left: axisPosition(volumeAxis, revealed[i].volume) }"></i>
+            </span>
+            <span>{{ volumeAxis.format(channels[i].volume) }}</span>
+            <span v-if="revealed[i]" class="mix-stage-target">参考 {{ volumeAxis.format(revealed[i].volume) }}</span>
           </div>
           <div class="mix-meter mix-treble">
             <span class="mix-mini-label">高频</span>
-            <span class="mix-treble-rail" aria-hidden="true"><i :style="{ left: tonePercent(channels[i].tone) + '%' }"></i></span>
-            <span>{{ toneLabel(channels[i].tone) }}</span>
+            <span class="mix-treble-rail" aria-hidden="true">
+              <i class="mix-treble-dot" :style="{ left: axisPosition(toneAxis, channels[i].tone) }"></i>
+              <i v-if="revealed[i]" class="mix-reference-mark" :style="{ left: axisPosition(toneAxis, revealed[i].tone) }"></i>
+            </span>
+            <span>{{ toneAxis.format(channels[i].tone) }}</span>
+            <span v-if="revealed[i]" class="mix-stage-target">参考 {{ toneAxis.format(revealed[i].tone) }}</span>
           </div>
           <div v-if="channels[i].mute || channels[i].solo || (soloed && !channels[i].solo)" class="mix-track-state">
             <span v-if="channels[i].mute" class="mix-mute">静音</span><span v-if="channels[i].solo" class="mix-solo">独奏</span>
             <span v-else-if="!channels[i].mute" class="mix-dim">因独奏静音</span>
           </div>
         </div>
-        <p v-if="task && hints.length" class="mix-reference-legend">○ 空心点是已展开音轨的参考声像</p>
+        <p v-if="task && hints.length" class="mix-reference-legend">○ 参考声像 · │ 音量与高频的参考刻线</p>
         <div class="pg-toolbar mix-transport">
           <button id="mix-play" class="primary" :disabled="playing" @click="play">循环试听 ▶</button>
           <button :disabled="!playing" @click="stop">停止</button>
@@ -104,19 +113,31 @@ watch(channels,()=>{if(playing.value)engine.update(channels.value);},{deep:true}
           <p>{{ task?.text || '调整四条音轨，导出自己喜欢的版本。' }}</p>
         </section>
         <div class="mix-console">
-          <fieldset v-for="(track, i) in mixTracks" :id="'mix-track-' + i" :key="track.id" :disabled="reference" tabindex="-1" :style="{ '--track-color': track.color }">
+          <fieldset v-for="(track, i) in mixTracks" :id="'mix-track-' + i" :key="track.id" :class="{ 'has-reference': revealed[i] }" tabindex="-1" :style="{ '--track-color': track.color }">
             <legend>{{ track.label }}</legend>
-            <label>音量 · {{ percent(channels[i].volume) }}%<input :value="channels[i].volume" :data-mix-volume="i" type="range" min="0" max="1" step=".01" @input="state.channels[i].volume = $event.target.valueAsNumber"></label>
-            <label>声像 · {{ panLabel(channels[i].pan) }}<input :value="channels[i].pan" :data-mix-pan="i" type="range" min="-1" max="1" step=".05" @input="state.channels[i].pan = $event.target.valueAsNumber"></label>
-            <label>高频 · {{ toneLabel(channels[i].tone) }}<input :value="channels[i].tone" :data-mix-tone="i" type="range" min="-12" max="12" step=".5" @input="state.channels[i].tone = $event.target.valueAsNumber"></label>
-            <div class="pg-checks">
-              <label><input :checked="channels[i].mute" type="checkbox" @change="state.channels[i].mute = $event.target.checked">静音</label>
-              <label><input :checked="channels[i].solo" type="checkbox" @change="state.channels[i].solo = $event.target.checked">独奏</label>
+            <div v-for="axis in axes" :key="axis.id" class="mix-axis">
+              <div class="mix-axis-values">
+                <label :for="`mix-${i}-${axis.id}`">{{ axis.label }} <span aria-hidden="true">· {{ axis.format(channels[i][axis.id]) }}</span></label>
+                <span v-if="revealed[i]" :id="`mix-${i}-${axis.id}-target`" class="mix-axis-target">参考 {{ axis.format(revealed[i][axis.id]) }}</span>
+              </div>
+              <div class="mix-fader">
+                <input :id="`mix-${i}-${axis.id}`" :[axisAttribute(axis.id)]="i" type="range"
+                  :min="axis.min" :max="axis.max" :step="axis.step" :value="channels[i][axis.id]" :disabled="reference"
+                  :aria-valuetext="axis.format(channels[i][axis.id])" :aria-describedby="revealed[i] ? `mix-${i}-${axis.id}-target` : undefined"
+                  @input="state.channels[i][axis.id] = $event.target.valueAsNumber">
+                <span v-if="revealed[i]" class="mix-fader-marks" aria-hidden="true">
+                  <i :style="{ left: axisPosition(axis, revealed[i][axis.id]) }"></i>
+                </span>
+              </div>
             </div>
-            <details v-if="task" :key="task.id" @toggle="setHint(i, task.id, $event)">
-              <summary>看一眼参考刻度</summary>
-              <div>音量 {{ percent(task.target[i].volume) }}%<br>声像 {{ panLabel(task.target[i].pan) }}<br>高频 {{ toneLabel(task.target[i].tone) }}</div>
-            </details>
+            <p v-if="revealed[i]" class="mix-fader-legend">■ 推子显示当前值 · ▾ 倒三角标出参考值</p>
+            <div class="pg-checks">
+              <label><input :checked="channels[i].mute" :disabled="reference" type="checkbox" @change="state.channels[i].mute = $event.target.checked">静音</label>
+              <label><input :checked="channels[i].solo" :disabled="reference" type="checkbox" @change="state.channels[i].solo = $event.target.checked">独奏</label>
+            </div>
+            <button v-if="task" type="button" class="mix-hint-toggle" :aria-expanded="Boolean(revealed[i])" @click="toggleHint(i)">
+              {{ revealed[i] ? '收起参考刻度' : '看一眼参考刻度' }}
+            </button>
           </fieldset>
         </div>
       </div>
@@ -150,11 +171,14 @@ watch(channels,()=>{if(playing.value)engine.update(channels.value);},{deep:true}
 .mix-pan-rail,.mix-volume-rail,.mix-treble-rail { position:relative; display:block; height:8px; margin-inline:5px; background:#514452; border:1px solid #a08a99; }
 .mix-pan-rail { background:linear-gradient(90deg,#594354,#3d3446 48%,#68596f 49%,#68596f 51%,#3d3446 52%,#594354); }
 .mix-pan-rail::before,.mix-treble-rail::before { content:""; position:absolute; left:50%; top:-3px; bottom:-3px; border-left:1px solid #cab1bf; }
-.mix-pan-dot,.mix-reference-dot,.mix-treble-rail i { position:absolute; top:50%; transform:translate(-50%,-50%); border-radius:50%; }
+.mix-pan-dot,.mix-reference-dot,.mix-treble-dot,.mix-reference-mark { position:absolute; top:50%; transform:translate(-50%,-50%); }
+.mix-pan-dot,.mix-reference-dot { border-radius:50%; }
 .mix-pan-dot { height:10px; width:10px; background:var(--track-color); box-shadow:0 0 0 1px #38283b; }
-.mix-reference-dot { width:17px; height:17px; border:1px dashed #fff0db; box-shadow:0 0 0 1px #38283b; }
-.mix-volume-rail i { display:block; height:100%; background:var(--track-color); }
-.mix-treble-rail i { width:6px; height:11px; border-radius:0; background:#f4d3a5; }
+.mix-reference-dot { width:17px; height:17px; border:1px solid #f6d78f; box-shadow:0 0 0 1px #38283b; }
+.mix-volume-fill { display:block; height:100%; background:var(--track-color); }
+.mix-treble-dot { width:6px; height:11px; background:var(--track-color); }
+.mix-reference-mark { width:2px; height:14px; background:#f6d78f; box-shadow:0 0 0 1px #38283b; }
+.mix-stage-target { color:#f6d78f; line-height:1.35; overflow-wrap:anywhere; }
 .mix-meter .mix-volume-rail,.mix-meter .mix-treble-rail { margin-inline:3px; }
 .mix-track-state { grid-column:2/-1; font-size:10px; }
 .mix-track-state span { display:inline-block; border:1px solid #927d89; border-radius:3px; padding:1px 5px; margin-right:4px; }
@@ -168,13 +192,26 @@ watch(channels,()=>{if(playing.value)engine.update(channels.value);},{deep:true}
 .mix-task h3 { margin:0; font-size:17px; }
 .mix-task p { margin:2px 0; font-size:12px; }
 .mix-console { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
-.mix-console fieldset { min-width:0; border:1px solid #a3818e; border-top:4px solid var(--track-color); padding:7px; display:grid; gap:5px; background:#f5e8dc; }
+.mix-console fieldset { min-width:0; align-self:start; margin:0; border:1px solid #a3818e; border-top:4px solid var(--track-color); padding:7px; display:grid; gap:5px; background:#f5e8dc; }
 .mix-console legend { padding:1px 4px; font-size:12px; font-weight:700; }
-.mix-console fieldset>label { display:grid; font-size:11px; }
-.mix-console input[type=range] { width:100%; padding:0; border:0; min-height:32px; accent-color:#8a5673; }
+.mix-axis-values { display:flex; align-items:baseline; flex-wrap:wrap; gap:0 6px; justify-content:space-between; font-size:.75rem; font-variant-numeric:tabular-nums; }
+.mix-console .mix-fader input { display:block; width:100%; margin:0; padding:0; border:0; min-height:32px; accent-color:#8a5673; }
 .mix-console .pg-checks label { display:flex; min-height:32px; align-items:center; gap:3px; font-size:11px; }
-.mix-console details { font-size:11px; line-height:1.75; }
-.mix-console summary { cursor:pointer; min-height:36px; padding:7px 0; }
+.mix-console .mix-hint-toggle { justify-self:start; min-height:44px; padding:6px 3px; border:0; background:none; color:inherit; font-size:.75rem; text-decoration:underline; text-underline-offset:.22em; }
+.mix-console .has-reference { border-color:#685667; border-top-color:var(--track-color); background:#302637; color:#fff1e4; }
+.has-reference legend { background:#302637; color:#fff1e4; }
+.mix-console .has-reference label { color:inherit; }
+.mix-axis-target,.mix-fader-legend { color:#f6d78f; }
+.mix-fader-legend { margin:0; font-size:.6875rem; }
+.mix-fader { position:relative; }
+.mix-console .has-reference .mix-fader input { appearance:none; min-height:44px; border-radius:0; background:transparent; }
+.has-reference input[type=range]::-webkit-slider-runnable-track { height:6px; border-radius:3px; background:#857486; }
+.has-reference input[type=range]::-moz-range-track { height:6px; border-radius:3px; background:#857486; }
+.has-reference input[type=range]::-webkit-slider-thumb { appearance:none; width:16px; height:16px; margin-top:-5px; border:1px solid #39283c; border-radius:3px; background:#fff1e4; }
+.has-reference input[type=range]::-moz-range-thumb { width:14px; height:14px; border:1px solid #39283c; border-radius:3px; background:#fff1e4; }
+.mix-fader-marks { position:absolute; inset:0 8px; pointer-events:none; }
+.mix-fader-marks i { position:absolute; top:calc(50% - 16px); width:10px; height:7px; transform:translateX(-50%); background:#f6d78f; clip-path:polygon(0 0, 100% 0, 50% 100%); }
+.mix-console .has-reference :focus-visible { outline-color:#f6d78f; }
 .mix-results { margin-top:13px; }
 @media(max-width:950px) { .mix-spread { grid-template-columns:minmax(0,1fr); } .mix-stage { position:static; } }
 @media(max-width:600px) {
@@ -183,5 +220,6 @@ watch(channels,()=>{if(playing.value)engine.update(channels.value);},{deep:true}
   .mix-challenges { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; }
   .mix-challenges button { font-size:12px; padding:5px; }
   .mix-console fieldset { padding:5px 7px; }
+  .mix-console .has-reference { grid-column:1 / -1; }
 }
 </style>

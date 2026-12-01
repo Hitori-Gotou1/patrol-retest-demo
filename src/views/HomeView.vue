@@ -1,8 +1,9 @@
 <script setup>
 import { computed, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
+import { songForCard } from '../services/listeningNavigation.js';
 const route = useRoute();
-const targetIndex = computed(() => ['#home','#about','#theater','#gallery','#video'].indexOf(route.hash));
+const targetIndex = computed(() => songForCard(route) ? 4 : ['#home','#about','#theater','#gallery','#video'].indexOf(route.hash));
 import HeroScene from '../components/HeroScene.vue';
 import LazyScene from '../components/LazyScene.vue';
 const character = () => import('../components/CharacterScene.vue');
