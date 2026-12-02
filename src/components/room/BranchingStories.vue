@@ -10,24 +10,43 @@ const empty = validateStoryProgress({ version: 1, progress: {} }, roomStories);
 const saved = ref(loadLocal(key, empty, value => validateStoryProgress(value, roomStories)));
 const selected = ref(saved.value.lastStory), note = ref(''), heading = ref(null);
 const newEnding = ref(false), saveFailed = ref(false);
+const showReturningBookmarks = ref(false);
 const saveFailure = '当前浏览器无法保存，进度仅本次有效。';
 const story = computed(() => roomStories.find(item => item.id === selected.value));
 const progress = computed(() => saved.value.progress[story.value.id]);
 const node = computed(() => storyNode(story.value, progress.value.path));
+const choices = computed(() => node.value.choices?.map((choice, index) => {
+  const seen = progress.value.footprints.some(step => step.from === node.value.id && step.index === index);
+  return { ...choice, seen: seen ? story.value.nodes[choice.next] : null };
+}));
 const total = computed(() => roomStories.reduce((sum, story) => sum + storyEndings(story).length, 0));
 const unlocked = computed(() => Object.values(saved.value.progress).reduce((sum, item) => sum + item.endings.length, 0));
-async function update(path) {
+async function update(path, { footprints = progress.value.footprints, returning = false } = {}) {
   const current = storyNode(story.value, path);
+  showReturningBookmarks.value = returning;
   newEnding.value = !!current.ending && !progress.value.endings.includes(current.ending);
   const endings = [...new Set([...progress.value.endings, ...(current.ending ? [current.ending] : [])])];
-  saved.value = { version: 1, lastStory: selected.value, progress: { ...saved.value.progress, [story.value.id]: { path, endings } } };
+  saved.value = { version: 1, lastStory: selected.value, progress: { ...saved.value.progress, [story.value.id]: { path, endings, footprints } } };
   saveFailed.value = !saveLocal(key, saved.value);
   if (saveFailed.value) note.value = newEnding.value ? `本次已读到新结局。${saveFailure}` : saveFailure;
   else note.value = newEnding.value ? '已解锁这个结局，进度已保存。' : '剧情进度已保存。';
   await nextTick(); heading.value?.focus({ preventScroll: true });
 }
+
+function choose(index) {
+  const choice = choices.value[index];
+  const footprints = choice.seen ? progress.value.footprints
+    : [...progress.value.footprints, { from: node.value.id, index, to: choice.next }];
+  return update([...progress.value.path, index], { footprints });
+}
+
+function previous() {
+  return update(progress.value.path.slice(0, -1), { returning: true });
+}
+
 watch(selected, () => {
   newEnding.value = false;
+  showReturningBookmarks.value = false;
   saved.value.lastStory = selected.value;
   saveFailed.value = !saveLocal(key, saved.value);
   note.value = saveFailed.value ? saveFailure : '';
@@ -46,16 +65,26 @@ watch(selected, () => {
         </div>
         <h3 ref="heading" tabindex="-1">{{ node.ending || story.title }}</h3>
         <p class="room-prose">{{ node.text }}</p>
-        <div v-if="node.choices" class="story-choices">
-          <button v-for="(choice,index) in node.choices" :key="choice.next" type="button" @click="update([...progress.path,index])">{{ choice.text }} <span aria-hidden="true">↗</span></button>
+        <div v-if="choices" :key="node.id" class="story-choices" :class="{ 'is-returning': showReturningBookmarks }">
+          <button v-for="(choice, index) in choices" :key="index" type="button" class="story-choice"
+            :class="{ 'has-bookmark': choice.seen }" @click="choose(index)">
+            <span class="story-choice-line"><span>{{ choice.text }}</span><span aria-hidden="true">↗</span></span>
+            <span v-if="choice.seen" class="story-bookmark">
+              <StoryFrame :story="story.id" :node="choice.next" decorative />
+              <span class="story-bookmark-copy">
+                <span class="story-bookmark-status"><span aria-hidden="true">✓</span> 已走过</span>
+                <strong v-if="choice.seen.ending">{{ choice.seen.ending }}</strong>
+              </span>
+            </span>
+          </button>
         </div>
         <div v-else class="room-actions story-ending-actions">
-          <button type="button" @click="update(progress.path.slice(0,-1))">回到上一幕</button>
+          <button type="button" @click="previous">回到上一幕</button>
           <button type="button" @click="update([])">从头再读</button>
         </div>
       </div>
     </article>
-    <div v-if="node.choices" class="room-actions"><button type="button" :disabled="!progress.path.length" @click="update(progress.path.slice(0,-1))">回到上一幕</button><button type="button" @click="update([])">从头再读</button></div>
+    <div v-if="choices" class="room-actions"><button type="button" :disabled="!progress.path.length" @click="previous">回到上一幕</button><button type="button" @click="update([])">从头再读</button></div>
     <div class="story-endings">
       <h3>这一篇的结局手帐</h3>
       <ul>
@@ -82,7 +111,13 @@ watch(selected, () => {
 .story-copy > .room-prose { margin-top:8px; padding-bottom:9px; line-height:var(--reader-line, 2.1); }
 .is-ending .story-copy > .room-prose { padding-bottom:0; }
 .story-choices { display:grid; align-content:end; gap:6px; }
-.story-choices button { display:flex; align-items:center; justify-content:space-between; gap:8px; text-align:left; white-space:normal; }
+.story-choices .story-choice { display:grid; grid-template-columns:minmax(0,1fr); align-content:center; min-width:0; text-align:left; white-space:normal; font-size:calc(.8125rem * var(--reader-scale,1)); }
+.story-choice-line { display:flex; justify-content:space-between; align-items:baseline; gap:8px; overflow-wrap:anywhere; }
+.story-choice.has-bookmark { padding-block:10px; border-color:#ab828a; background:#fcf3e7; }
+.story-bookmark { display:grid; grid-template-columns:minmax(0, clamp(72px,35%,122px)) minmax(0,1fr); align-items:center; gap:10px; margin-top:8px; padding-top:8px; border-top:1px dashed #b89995; }
+.story-bookmark .story-frame { border-width:2px; align-self:center; }
+.story-bookmark-copy { display:grid; gap:2px; color:#603b52; line-height:1.45; overflow-wrap:anywhere; }
+.story-bookmark-status { font-size:.92em; color:#6b495c; }
 .story-ending-stamp { padding:2px 7px; margin-bottom:4px; border:1px solid #9f7887; border-radius:2px; color:#714e63; font-size:.75rem; font-weight:700; }
 .story-ending-stamp.is-new { border-color:#945579; color:#773b60; background:#f2d9e5; }
 .story-ending-actions { margin:12px 0 0; gap:6px 8px; }
@@ -95,4 +130,8 @@ watch(selected, () => {
   .story-stage { grid-template-columns:minmax(0,1fr); padding:7px; }
   .story-copy { padding:3px 4px; grid-template-rows:auto auto minmax(127px,auto) minmax(100px,auto); }
 }
+@media (min-width:751px) and (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  .is-returning .story-bookmark { animation:show-bookmark .16s ease-out; }
+}
+@keyframes show-bookmark { from { opacity:.55; } to { opacity:1; } }
 </style>

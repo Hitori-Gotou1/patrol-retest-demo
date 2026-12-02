@@ -16,6 +16,15 @@ test('saved artwork rejects foreign objects, bounds coordinates, and does not mu
 test('walk stamps are unique and limited to the six locations',()=>{
   assert.deepEqual(validateWalk({visited:['station','station','nowhere','starry'],selected:'missing'}),{visited:['station','starry'],selected:'station'});
 });
+
+test('walk keeps first-visit order and preserves membership-only stamps without numbering them', () => {
+  assert.deepEqual(validateWalk({ visited: ['park', 'station', 'park', 'lost', 'starry'], selected: 'starry' }),
+    { visited: ['park', 'station', 'starry'], selected: 'starry' });
+  const legacy = validateWalk({ visited: { park: true, shop: false, starry: true, lost: true }, selected: 'park' });
+  assert.deepEqual(legacy, { visited: ['park', 'starry'], selected: 'park', unorderedCount: 2 });
+  legacy.visited.push('station');
+  assert.deepEqual(validateWalk(JSON.parse(JSON.stringify(legacy))), legacy);
+});
 test('search rounds are reproducible, varied, and always solvable',()=>{
   const signatures=new Set();
   for(let seed=1;seed<70;seed++){

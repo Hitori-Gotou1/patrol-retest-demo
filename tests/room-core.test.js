@@ -146,6 +146,24 @@ test('every story choice reaches a real node, all endings are reachable, and sav
   assert.equal(recovered.progress[roomStories[0].id].endings.length,1);
 });
 
+test('story bookmarks restore explicit choices without attributing the same ending to other entrances', () => {
+  const story = roomStories[0];
+  const ending = '把节拍交给伙伴';
+  const progressFor = saved => validateStoryProgress({ version: 1, progress: { [story.id]: saved } }, roomStories).progress[story.id];
+  assert.deepEqual(progressFor({ path: [], endings: [ending] }).footprints, []);
+  assert.deepEqual(progressFor({ path: [0], endings: [ending] }).footprints,
+    [{ from: 'door', index: 0, to: 'knock' }]);
+  const walked = progressFor({ path: [0, 0], endings: [ending] }).footprints;
+  assert.deepEqual(walked, [{ from: 'door', index: 0, to: 'knock' }, { from: 'knock', index: 0, to: 'slow' }]);
+  const restored = progressFor({ path: [1], endings: [ending], footprints: [
+    ...walked,
+    { from: 'hall', index: 0, to: 'slow' },
+    { from: 'knock', index: 0, to: 'slow' }
+  ] });
+  assert.deepEqual(restored.footprints, [...walked, { from: 'door', index: 1, to: 'hall' }]);
+  assert.deepEqual(restored.endings, [ending]);
+});
+
 test('journal articles have unique shareable slugs, valid dates, and readable original content', () => {
   const slugs = new Set(); assert.ok(journalNotes.length > 0);
   for (const note of journalNotes) {
