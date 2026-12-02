@@ -37,8 +37,19 @@ export function validateRoom(v) {
   return { version: 1, light: allowed(v.light, ['warm', 'pink', 'night'], 'warm'), objects: validateObjects(v.objects, 'room') };
 }
 export function validateWalk(v) {
-  const visited = [...new Set((v?.visited || []).filter(id => walkPlaces.some(p => p.id === id)))];
-  return { visited, selected: allowed(v?.selected, walkPlaces.map(p => p.id), 'station') };
+  const ids = walkPlaces.map(place => place.id);
+  const uniquePlaces = visits => [...new Set(visits.filter(id => ids.includes(id)))];
+  const selected = allowed(v?.selected, ids, 'station');
+  const stored = v?.visited;
+  if (Array.isArray(stored)) {
+    const visited = uniquePlaces(stored);
+    const unorderedCount = Number.isInteger(v.unorderedCount) && v.unorderedCount > 0
+      ? uniquePlaces(stored.slice(0, v.unorderedCount)).length : 0;
+    return { visited, selected, ...(unorderedCount ? { unorderedCount } : {}) };
+  }
+  // A membership-only record has no route. Keep those stamps ahead of later, numbered visits.
+  const visited = ids.filter(id => stored instanceof Set ? stored.has(id) : stored?.[id] === true);
+  return { visited, selected, ...(visited.length ? { unorderedCount: visited.length } : {}) };
 }
 export function shuffled(items, seed) {
   const result = [...items]; let state = Number(seed) >>> 0;

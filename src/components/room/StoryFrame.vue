@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import { cast } from '../../data/playroom.js';
 import { assetUrl } from '../../data/site.js';
 
-const props = defineProps({ node:{ type:String,required:true }, story:{ type:String,required:true } });
+const props = defineProps({ node:{ type:String,required:true }, story:{ type:String,required:true }, decorative:Boolean });
 const descriptions = {
   door:'走廊暗处，门把手下面漏出一道暖光。',
   knock:'虹夏摊开的掌心上搭着两根鼓棒。',
@@ -30,8 +30,8 @@ const character = id => assetUrl(cast.find(member => member.id===id).image);
 </script>
 
 <template>
-  <figure class="story-frame" :data-node="node">
-    <svg viewBox="0 0 760 306" role="img" :aria-label="descriptions[node]">
+  <component :is="decorative ? 'span' : 'figure'" class="story-frame" :data-node="node" :aria-hidden="decorative ? 'true' : undefined">
+    <svg viewBox="0 0 760 306" :role="decorative ? undefined : 'img'" :aria-label="decorative ? undefined : descriptions[node]">
       <rect width="760" height="306" :fill="ground"/>
       <g v-if="node==='door'">
         <path d="M62 0h70v306H62Z" fill="#3e3649"/><path d="M143 0h400l37 284-437-8Z" fill="#71566a" stroke="#956e7d" stroke-width="5"/>
@@ -171,10 +171,10 @@ const character = id => assetUrl(cast.find(member => member.id===id).image);
         <path d="m601 211 69-16m-60 21 40-10" stroke="#94718a" stroke-width="2"/>
       </g>
     </svg>
-  </figure>
+  </component>
 </template>
 
 <style scoped>
-.story-frame { margin:0; align-self:start; min-width:0; overflow:hidden; background:#49384b; border:4px solid #48384b; }
+.story-frame { display:block; margin:0; align-self:start; min-width:0; overflow:hidden; background:#49384b; border:4px solid #48384b; }
 .story-frame svg { display:block; width:100%; height:auto; }
 </style>
