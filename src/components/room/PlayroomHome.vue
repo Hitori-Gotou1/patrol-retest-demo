@@ -35,10 +35,11 @@ watch([query, category, duration, difficulty, order], () => {
   returnedCard.value = '';
   clearDirectoryEntry(route);
 });
-function openDirectoryCard(event, id) {
+function openDirectoryCard(event, id, navigate) {
   rememberDirectoryCard(event, route, id, {
     query: query.value, category: category.value, duration: duration.value, difficulty: difficulty.value, order: order.value
   });
+  navigate(event);
 }
 function clearCardHighlight(id) {
   if (returnedCard.value && returnedCard.value !== id) returnedCard.value = '';
@@ -46,7 +47,7 @@ function clearCardHighlight(id) {
 </script>
 <template>
   <section aria-labelledby="playroom-title" class="discovery-home"
-    @click.capture="clearCardHighlight()" @focusin="clearCardHighlight($event.target.closest('[data-activity-id]')?.dataset.activityId)">
+    @click="clearCardHighlight()" @focusin="clearCardHighlight($event.target.closest('[data-activity-id]')?.dataset.activityId)">
     <h2 id="playroom-title" class="visually-hidden">放学以后，小屋还亮着灯。</h2>
     <nav v-if="favoriteCards.length" class="room-pinned-shortcuts" aria-label="常用活动快捷入口"><span>★ 常去的角落</span><RouterLink v-for="card in favoriteCards.slice(0,4)" :key="card.id" :to="card.path">{{card.short}} ↗</RouterLink></nav>
     <div class="room-featured-topics">
@@ -93,13 +94,15 @@ function clearCardHighlight(id) {
       </header>
       <div v-if="cards.length" class="activity-cards">
         <article v-for="card in cards" :key="card.id" class="activity-card-wrap" :data-activity-id="card.id" @pointermove="clearCardHighlight(card.id)">
-          <RouterLink :id="directoryCardLinkId(card.id)" :to="card.path" class="activity-card" :class="{ 'is-returned': returnedCard === card.id }"
-            :aria-labelledby="`activity-${card.id}-title`" :aria-describedby="`activity-${card.id}-description activity-${card.id}-meta`"
-            @click.capture="openDirectoryCard($event, card.id)">
-            <span class="activity-icon" :style="{ background: card.color }" aria-hidden="true">{{ card.icon }}</span>
-            <h3 :id="`activity-${card.id}-title`">{{ card.title }}</h3>
-            <p :id="`activity-${card.id}-description`">{{ card.description }}</p>
-            <small :id="`activity-${card.id}-meta`">{{ card.minutes ? `约${card.minutes}分钟` : '随时坐坐' }} · {{ card.difficulty === 'challenge' ? '来点挑战' : '轻松体验' }}<span v-if="returnedCard === card.id" class="activity-return-label"> · 刚才打开</span></small>
+          <RouterLink :to="card.path" custom v-slot="{ href, navigate }">
+            <a :id="directoryCardLinkId(card.id)" :href="href" class="activity-card" :class="{ 'is-returned': returnedCard === card.id }"
+              :aria-labelledby="`activity-${card.id}-title`" :aria-describedby="`activity-${card.id}-description activity-${card.id}-meta`"
+              @click="openDirectoryCard($event, card.id, navigate)">
+              <span class="activity-icon" :style="{ background: card.color }" aria-hidden="true">{{ card.icon }}</span>
+              <h3 :id="`activity-${card.id}-title`">{{ card.title }}</h3>
+              <p :id="`activity-${card.id}-description`">{{ card.description }}</p>
+              <small :id="`activity-${card.id}-meta`">{{ card.minutes ? `约${card.minutes}分钟` : '随时坐坐' }} · {{ card.difficulty === 'challenge' ? '来点挑战' : '轻松体验' }}<span v-if="returnedCard === card.id" class="activity-return-label"> · 刚才打开</span></small>
+            </a>
           </RouterLink>
           <button type="button" class="activity-favorite-toggle" :aria-pressed="favorites.includes(card.id)"
             :aria-label="`常用活动：${card.title}`" :title="favorites.includes(card.id) ? '取消常用' : '加入常用'" @click="toggle(card.id)">
