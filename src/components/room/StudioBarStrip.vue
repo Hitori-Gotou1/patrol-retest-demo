@@ -125,6 +125,7 @@ function scoreLabel(bar) {
 @media (prefers-reduced-motion: no-preference) {
   .studio-overview-bars .is-extension.range-end::after { animation: extend-loop .12s ease-out both; }
 }
+:global(html[data-motion=reduce]) .studio-overview-bars .is-extension.range-end::after { animation: none; }
 @keyframes extend-loop {
   from { clip-path: inset(0 100% 0 0); }
   to { clip-path: inset(0); }

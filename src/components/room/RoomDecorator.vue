@@ -4,7 +4,7 @@ import {readWorks} from '../../room/workshelf.js';
 import { recordActivity } from '../../room/activityLog.js';
 import { computed, ref } from 'vue';
 import { cast, roomLights, roomProps } from '../../data/playroom.js';
-import { defaultRoom, validateRoom } from '../../room/playroom.js';
+import { defaultRoom, validateRoom, roomSize, roomViewBox, roomObjectBounds, roomPlacement } from '../../room/playroom.js';
 import { useLocalDraft } from '../../composables/useLocalDraft.js';
 import { useStageEditor } from '../../composables/useStageEditor.js';
 import { downloadStage } from '../../room/exportImage.js';
@@ -23,7 +23,6 @@ const propsByLayer = computed(() => {
   for (const item of objects.value) groups[layerOf(item)].push(item);
   return groups;
 });
-const placement = item => `translate(${item.x},${item.y}) rotate(${item.rotation}) scale(${item.size})`;
 const hiding = computed(() => objects.value.some(o => o.key === boxedKey.value));
 const contactPoints = { guitar: [5, 54, 19], amp: [0, 52, 54], box: [0, 41, 62], plant: [0, 49, 23], lamp: [0, 65, 30], chair: [0, 52, 36] };
 const prop = item => roomProps.find(p => p.id === item.id);
@@ -43,7 +42,7 @@ function front() {
   selected.value.layer = 'front';
   objects.value.push(...objects.value.splice(index, 1));
 }
-const editor = useStageEditor(stage, objects, { width: 960, height: 620, minY: 100, maxY: 550, onClick: interact });
+const editor = useStageEditor(stage, objects, { ...roomSize, minY: 100, maxY: 550, onClick: interact });
 const selected = computed(() => objects.value.find(o => o.key === editor.selectedKey.value));
 function interact(item) {
   if (item.id === 'box') {
@@ -72,14 +71,14 @@ async function exportRoom(){if(busy.value)return;busy.value=true;persist();try{a
       <p class="room-intro">拖动物品，挂上自己的作品，看看窗光落在哪里。</p>
     </header>
     <EditorWorkspace title="房间布置" save-label="保存房间照片" @save="exportRoom"><template #canvas><div class="play-preview">
-      <svg ref="stage" class="play-editor-svg" viewBox="0 0 960 620" role="group" aria-label="一里的房间布置画布" @pointermove="editor.move" @pointerup="editor.up" @pointercancel="editor.up">
+      <svg ref="stage" class="play-editor-svg" :viewBox="roomViewBox" role="group" aria-label="一里的房间布置画布" @pointermove="editor.move" @pointerup="editor.up" @pointercancel="editor.up">
         <RoomLightScene :light="state.light"/>
         <template v-for="layer in layers" :key="layer.id">
           <g :data-prop-layer="layer.id">
             <template v-for="item in propsByLayer[layer.id]" :key="item.key">
               <ellipse v-if="!onWall(item)" v-bind="contactShadow(item)" fill="url(#room-floor-contact)" :data-contact="item.key" pointer-events="none"/>
-              <g :data-object="item.key" :transform="placement(item)" role="button" tabindex="0" :aria-label="`移动或轻点${prop(item).name}`" @pointerdown="editor.down($event,item)" @keydown="editor.key($event,item)" @focus="editor.selectedKey.value=item.key">
-                <rect :x="-prop(item).w/2-8" :y="-prop(item).h/2-8" :width="prop(item).w+16" :height="prop(item).h+16" fill="transparent"/>
+              <g :data-object="item.key" :transform="roomPlacement(item)" role="button" tabindex="0" :aria-label="`移动或轻点${prop(item).name}`" @pointerdown="editor.down($event,item)" @keydown="editor.key($event,item)" @focus="editor.selectedKey.value=item.key">
+                <rect v-bind="roomObjectBounds(item)" fill="transparent"/>
                 <rect v-if="onWall(item)" :x="item.artwork ? -62 : -prop(item).w/2+2" :y="item.artwork ? -45 : -prop(item).h/2+3"
                   :width="item.artwork ? 128 : prop(item).w+2" :height="item.artwork ? 96 : prop(item).h+2" fill="#2a1a2b" opacity=".33" stroke="none"/>
                 <RoomProp v-if="!item.artwork" :kind="item.id" :lit="item.id==='amp' ? ampOn : true" :edge="edges"/>
@@ -96,7 +95,7 @@ async function exportRoom(){if(busy.value)return;busy.value=true;persist();try{a
           <image v-if="layer.id === 'behind' && !hiding" class="room-character" :href="asset(cast[0].image)" x="420" y="300" width="175" height="215" preserveAspectRatio="xMidYMid meet"/>
         </template>
         <rect x="18" y="18" width="924" height="584" fill="none" :stroke="state.light==='night' ? '#aaa0b5' : '#9a7666'" stroke-width="1.5"/><text x="32" y="588" font-family="monospace" font-size="12" letter-spacing="3" :fill="state.light==='night' ? '#f0d5db' : '#4b333b'">HITORI ROOM</text>
-        <rect v-if="selected" data-editor-only class="play-selected" :transform="placement(selected)" :x="-prop(selected).w/2-8" :y="-prop(selected).h/2-8" :width="prop(selected).w+16" :height="prop(selected).h+16" pointer-events="none"/>
+        <rect v-if="selected" data-editor-only class="play-selected" :transform="roomPlacement(selected)" v-bind="roomObjectBounds(selected)" pointer-events="none"/>
       </svg>
     </div></template><template #tools>
     <div class="room-actions play-sticky-actions room-light-options"><button type="button" class="primary" :disabled="busy" @click="exportRoom">{{busy?'保存中…':'保存房间照片 ↓'}}</button><button v-for="{ id, label } in roomLights" :key="id" type="button" :aria-pressed="state.light===id" @click="state.light=id">{{label}}</button></div>

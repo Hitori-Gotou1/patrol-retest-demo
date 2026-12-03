@@ -1,8 +1,10 @@
 <script setup>
-import {computed,nextTick,onBeforeUnmount,onMounted,ref} from 'vue';
+import {computed,nextTick,onBeforeUnmount,onMounted,ref,watch} from 'vue';
 import {useRoute,useRouter} from 'vue-router';
 import {readWorks,readDrafts,workTypes,removeWork,restoreWork,exportWorks,importWorks,maxWorks,updateWork,compareWorks,comparisonLabel,comparisonOption,comparisonValue} from '../../room/workshelf.js';
 import WorkCover from './WorkCover.vue';
+import RoomVersionLocator from './RoomVersionLocator.vue';
+import { compareRoomVersions } from '../../room/roomVersions.js';
 import {downloadJson} from '../../room/storage.js';
 const router=useRouter(),route=useRoute(),works=ref([]),drafts=ref([]),filter=ref('all'),query=ref(''),order=ref('new'),message=ref(''),removed=ref(null),fileInput=ref(null),busy=ref(false),editing=ref(''),editTitle=ref(''),editTags=ref(''),selected=ref([]);
 let alive=true;
@@ -17,15 +19,26 @@ const compareSlots = computed(() => compared.value.map((work, index) => ({
 const differences = computed(() => {
   const [first, second] = compared.value;
   if (!second || first.kind !== second.kind) return [];
-  return compareWorks(first, second).map(change => ({
-    path: change.path,
-    label: comparisonLabel(change.path, first.kind),
+  const changes = first.kind === 'decorate' ? compareRoomVersions(first.snapshot, second.snapshot) : compareWorks(first, second);
+  return changes.map(change => ({
+    ...change,
+    label: change.label || comparisonLabel(change.path, first.kind),
     values: compareSlots.value.map(({ letter, valueKey }) => ({
       letter,
       text: comparisonValue(change[valueKey], change.path, first.kind),
       swatch: comparisonOption(change[valueKey], change.path, first.kind)?.background
     }))
   }));
+});
+const locations = computed(() => differences.value.filter(change => change.objects));
+const compareView = ref('location'), activeVersion = ref('B'), selectedLocation = ref(''), previewFailed = ref(false);
+const currentLocation = computed(() => locations.value.find(change => change.path === selectedLocation.value) || locations.value[0]);
+const canLocate = computed(() => Boolean(currentLocation.value && !previewFailed.value && compared.value.every(work => work.preview)));
+watch(() => selected.value.join(':'), () => {
+  compareView.value = 'location';
+  activeVersion.value = 'B';
+  selectedLocation.value = '';
+  previewFailed.value = false;
 });
 const formatDate=at=>new Date(at).toLocaleString('zh-CN',{month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'});
 async function open(work){try{await router.push(restoreWork(work.id));}catch(e){message.value=e.message;}}
@@ -86,8 +99,19 @@ onBeforeUnmount(()=>{alive=false;window.removeEventListener('storage',refresh);w
     <p class="room-status works-notice" role="status">{{ message }}</p>
     <button v-if="removed" type="button" @click="undo">撤销移出</button>
     <section v-if="selected.length" class="work-compare-panel" aria-labelledby="compare-title">
-      <div class="room-actions compare-heading"><h3 id="compare-title">版本对比 · {{ selected.length }} / 2</h3><button type="button" @click="selected = []">清空对比选择</button></div>
+      <div class="room-actions compare-heading">
+        <h3 id="compare-title">版本对比 · {{ selected.length }} / 2</h3>
+        <div class="compare-controls">
+          <button v-if="canLocate" type="button" @click="compareView = compareView === 'location' ? 'side-by-side' : 'location'">
+            {{ compareView === 'location' ? '并排看两版' : '返回房间定位' }}
+          </button>
+          <button type="button" @click="selected = []">清空对比选择</button>
+        </div>
+      </div>
       <p v-if="selected.length === 1">再选择一个同类型版本，可以并排看预览与修改。</p>
+      <RoomVersionLocator v-else-if="canLocate && compareView === 'location'" :versions="compareSlots" :changes="locations"
+        :version="activeVersion" :change="currentLocation" :format-date="formatDate" @select-change="selectedLocation = $event"
+        @select-version="activeVersion = $event" @preview-error="previewFailed = true"/>
       <template v-else>
         <div class="compare-grid">
           <div v-for="{ work, letter } in compareSlots" :key="work.id" class="compare-version">
@@ -205,6 +229,8 @@ onBeforeUnmount(()=>{alive=false;window.removeEventListener('storage',refresh);w
 .compare-heading { margin:0 0 8px; justify-content:space-between; gap:4px 10px; }
 .compare-heading h3 { margin:0; font-size: clamp(1rem, 3.8vw, 1.25rem); }
 .compare-heading button { min-height:44px; }
+.compare-controls { display:flex; flex-wrap:wrap; gap:4px 7px; }
+.compare-controls button { transition:none; }
 .compare-grid,.compare-table tbody tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:var(--compare-gap); }
 .compare-version {
   display:grid; grid-row:span 2; grid-template-rows:subgrid; row-gap:0;

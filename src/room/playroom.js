@@ -32,6 +32,13 @@ export function validatePhoto(v) {
   return photo;
 }
 export const defaultRoom = { version: 1, light: 'warm', objects: [{ key: 'guitar', id: 'guitar', x: 145, y: 440, size: 1, rotation: -8 }, { key: 'amp', id: 'amp', x: 265, y: 470, size: 1, rotation: 0 }, { key: 'box', id: 'box', x: 625, y: 475, size: 1, rotation: 0 }, { key: 'poster', id: 'poster', x: 730, y: 220, size: 1, rotation: -4 }, { key: 'plant', id: 'plant', x: 840, y: 430, size: 1, rotation: 0 }] };
+export const roomSize = { width: 960, height: 620 };
+export const roomViewBox = `0 0 ${roomSize.width} ${roomSize.height}`;
+export const roomPlacement = item => `translate(${item.x},${item.y}) rotate(${item.rotation}) scale(${item.size})`;
+export function roomObjectBounds(item) {
+  const { w, h } = roomProps.find(prop => prop.id === item.id);
+  return { x: -w / 2 - 8, y: -h / 2 - 8, width: w + 16, height: h + 16 };
+}
 export function validateRoom(v) {
   if (!v || v.version !== 1 || !Array.isArray(v.objects)) throw new Error('invalid room');
   return { version: 1, light: allowed(v.light, ['warm', 'pink', 'night'], 'warm'), objects: validateObjects(v.objects, 'room') };
@@ -62,7 +69,10 @@ export function newSearch(seed = Date.now()) {
 }
 export function validateSearch(v) {
   if (!v || v.version !== 1 || !Number.isSafeInteger(v.seed) || !Array.isArray(v.targets) || v.targets.length !== 6 || new Set(v.targets).size !== 6 || !v.targets.every(id => searchObjects.some(p => p.id === id))) throw new Error('invalid round');
-  return { version: 1, seed: v.seed, targets: [...v.targets], found: [...new Set((v.found || []).filter(id => v.targets.includes(id)))], mistakes: Math.floor(clamp(v.mistakes, 0, 9999)), hints: Math.floor(clamp(v.hints, 0, 9999)) };
+  const found = [...new Set((v.found || []).filter(id => v.targets.includes(id)))];
+  return { version: 1, seed: v.seed, targets: [...v.targets], found, mistakes: Math.floor(clamp(v.mistakes, 0, 9999)),
+    hints: Math.floor(clamp(v.hints, 0, 9999)),
+    ...(v.targets.includes(v.hinted) && !found.includes(v.hinted) ? { hinted: v.hinted } : {}) };
 }
 export const concertBudget = 1800;
 export const defaultConcert = { name: '房间之外，舞台之上', sound: 'balanced', promo: 'posters', lights: 'colors', setlist: 'together' };

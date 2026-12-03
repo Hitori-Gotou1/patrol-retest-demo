@@ -35,6 +35,10 @@ test('search rounds are reproducible, varied, and always solvable',()=>{
   }
   assert.ok(signatures.size>40);
   const round=newSearch(5);assert.throws(()=>validateSearch({...round,targets:[...round.targets,round.targets[0]]}));
+  const hinted = round.targets[0];
+  assert.equal(validateSearch({ ...round, hinted }).hinted, hinted);
+  assert.equal(validateSearch({ ...round, hinted, found: [hinted] }).hinted, undefined);
+  assert.equal(validateSearch({ ...round, hinted: 'wrong' }).hinted, undefined);
 });
 test('every concert budget has a free response and results stay within bounds',()=>{
   for(const sound of concertOptions.sound.choices)for(const promo of concertOptions.promo.choices)for(const lights of concertOptions.lights.choices){

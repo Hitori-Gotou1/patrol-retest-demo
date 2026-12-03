@@ -1,5 +1,6 @@
 import { settledDocumentPosition, settledListeningGuide, settledSceneAnchor } from './services/sceneAnchor.js';
 import { journalStartId, songCardId, songForCard, songForNote, songSectionId } from './services/listeningNavigation.js';
+import { activityDirectoryEntry, restoreDirectoryCard } from './services/activityDirectoryHistory.js';
 import { festivalPath } from './data/festival.js';
 import {motionPreference as createMotionQuery} from './room/preferences.js';
 import { createRouter, createWebHashHistory } from 'vue-router';
@@ -101,6 +102,8 @@ const router = createRouter({
         return false;
       }
     }
+    const directory = activityDirectoryEntry(to);
+    if (directory && restoreDirectoryCard(directory)) return false;
     if (savedPosition) return savedPosition;
     if (to.path === '/' && to.hash) await settledSceneAnchor(to.hash);
     if (generation !== scrollGeneration) return false;
