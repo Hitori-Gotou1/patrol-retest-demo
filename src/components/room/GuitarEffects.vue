@@ -1,5 +1,5 @@
 <script setup>
-import { nextTick,onBeforeUnmount,onMounted,ref,watch } from 'vue';
+import { computed,nextTick,onBeforeUnmount,onMounted,ref,watch } from 'vue';
 import { onBeforeRouteLeave } from 'vue-router';
 import { useInteractionAudio } from '../../composables/useInteractionAudio.js';
 import { useLocalDraft } from '../../composables/useLocalDraft.js';
@@ -7,16 +7,42 @@ import { defaultTone,tonePresets,effectNames,validateTone,moveEffect,guitarToneK
 import { createGuitarEffectsEngine,renderToneWav } from '../../audio/guitarEffectsEngine.js';
 import { saveLocal,downloadJson } from '../../room/storage.js';
 import { recordActivity } from '../../room/activityLog.js';
-const {state,saved}=useLocalDraft('hitori-room:effects-draft:v1',defaultTone,validateTone),audio=useInteractionAudio('guitar-effects');
+import EffectWaveform from './EffectWaveform.vue';
+
+const parameters = ['drive', 'delayTime', 'feedback', 'delayMix', 'reverbMix'];
+function sameSettings(tone, preset) {
+  return tone.order.every((id, index) => id === preset.order[index] && tone.enabled[id] === preset.enabled[id])
+    && parameters.every(key => tone[key] === preset[key]);
+}
+function validateDraft(value) {
+  const tone = validateTone(value);
+  const reference = tonePresets.find(preset => preset.name === value.presetName)
+    || tonePresets.find(preset => sameSettings(tone, preset));
+  return { ...tone, presetName: reference?.name || '' };
+}
+const {state,saved}=useLocalDraft('hitori-room:effects-draft:v1',validateDraft(defaultTone),validateDraft),audio=useInteractionAudio('guitar-effects');
+const activePreset = computed(() => tonePresets.find(preset => preset.name === state.value.presetName));
+const adjusted = computed(() => activePreset.value && !sameSettings(state.value, activePreset.value));
+const drivePercent = computed(() => Math.round(state.value.drive * 100));
+const delayMs = computed(() => Math.round(state.value.delayTime * 1000));
+const reverbPercent = computed(() => Math.round(state.value.reverbMix * 100));
+const signalParameters = computed(() => ({
+  drive: `强度 ${drivePercent.value}%`, delay: `回声 ${delayMs.value} ms`, reverb: `空间 ${reverbPercent.value}%`
+}));
 const active=ref(-1),ready=ref(false),busy=ref(false),exporting=ref(false),message=ref('先拨一根弦，再慢慢找到自己的声音。'),dragged=ref(''),fileInput=ref(null);
 let alive=true,generation=0,flashTimer,importRevision=0;
 const engine=createGuitarEffectsEngine({createContext:()=>{const Audio=window.AudioContext||window.webkitAudioContext;return new Audio();},isHidden:()=>document.hidden});
 const strings=[{name:'E₂',hz:82.41},{name:'A₂',hz:110},{name:'D₃',hz:146.83},{name:'G₃',hz:196},{name:'B₃',hz:246.94},{name:'E₄',hz:329.63}];
 watch(state,value=>engine.setPreset(value),{deep:true,immediate:true});watch(audio.volume,value=>engine.setVolume(value),{immediate:true});watch(audio.enabled,value=>{if(!value)stop();});
 function stop(){generation++;ready.value=false;busy.value=false;engine.stop();active.value=-1;clearTimeout(flashTimer);}
+function stopAudition() { stop(); message.value = '试音已停止。'; }
+function selectPreset(preset) {
+  stop();
+  state.value = { ...validateTone(preset), presetName: preset.name };
+}
 async function sound(index=-1){if(busy.value)return;const token=generation;if(!ready.value){busy.value=true;const [enabled,unlocked]=await Promise.all([audio.setEnabled(true),engine.unlock()]);if(!alive||token!==generation)return;busy.value=false;ready.value=enabled&&unlocked;}if(!ready.value){message.value='声音暂时没有准备好，请再试一次。';return;}if(index<0)strings.forEach((s,i)=>engine.play(s.hz,i*.022));else engine.play(strings[index].hz);active.value=index;clearTimeout(flashTimer);flashTimer=setTimeout(()=>active.value=-1,250);message.value=index<0?'六根弦，一起响起。':`拨响了 ${strings[index].name}，可以边听边调整旋钮。`;}
 function shift(id, offset) {
-  state.value = moveEffect(state.value, id, offset);
+  state.value.order = moveEffect(state.value, id, offset).order;
   nextTick(() => {
     const pedal = document.querySelector(`.effect-pedal[data-effect="${id}"]`);
     (pedal?.querySelector(`[data-move="${offset}"]:enabled`) || pedal?.querySelector('[data-move]:enabled'))?.focus({ preventScroll: true });
@@ -24,7 +50,7 @@ function shift(id, offset) {
 }
 function drop(id){if(!dragged.value||dragged.value===id)return;const order=[...state.value.order],from=order.indexOf(dragged.value),to=order.indexOf(id);order.splice(to,0,...order.splice(from,1));state.value.order=order;dragged.value='';}
 function save(){if(!state.value.name.trim()){message.value='先给这个音色起个名字吧。';return;}const tone=validateTone(state.value);message.value=saveLocal(guitarToneKey,tone)?'音色已保存。编曲台勾选「使用我的吉他音色」即可试听。':'浏览器无法保存，可导出音色 JSON 备份。';recordActivity('effects',tone.name,JSON.stringify(tone));}
-async function importTone(event){const file=event.target.files?.[0];if(!file)return;const revision=++importRevision;try{if(file.size>16384)throw new Error('音色文件不能超过 16 KiB。');const tone=parseToneFile(await file.text());if(!alive||revision!==importRevision)return;stop();state.value=tone;message.value='已打开导入的音色。点击保存后才会用于编曲台。';}catch(e){if(alive&&revision===importRevision)message.value=e.message;}finally{if(alive)event.target.value='';}}
+async function importTone(event){const file=event.target.files?.[0];if(!file)return;const revision=++importRevision;try{if(file.size>16384)throw new Error('音色文件不能超过 16 KiB。');const tone=parseToneFile(await file.text());if(!alive||revision!==importRevision)return;stop();state.value=validateDraft(tone);message.value='已打开导入的音色。点击保存后才会用于编曲台。';}catch(e){if(alive&&revision===importRevision)message.value=e.message;}finally{if(alive)event.target.value='';}}
 async function wav(){if(exporting.value)return;exporting.value=true;message.value='正在生成六秒试听，不会自动播放。';try{const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;if(!Offline)throw new Error('当前浏览器不支持离线生成，可以先导出音色 JSON。');const blob=await renderToneWav(state.value,Offline);if(!alive)return;const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='hitori-guitar-tone.wav';link.click();setTimeout(()=>URL.revokeObjectURL(url),10000);message.value='六秒 WAV 试听已生成。';}catch(e){if(alive)message.value=e.message;}finally{if(alive)exporting.value=false;}}
 function keyboard(event){if(event.repeat||event.ctrlKey||event.metaKey||/INPUT|SELECT|TEXTAREA/.test(event.target.tagName)||event.target.isContentEditable||event.target.closest?.('.room-companion'))return;const index=Number(event.key)-1;if(index>=0&&index<6){event.preventDefault();sound(index);}}
 function hidden(){if(document.hidden){stop();message.value='离开页面时已停止试音，返回后可重新拨弦。';}}
@@ -48,7 +74,7 @@ onMounted(()=>{window.addEventListener('keydown',keyboard);window.addEventListen
         </div>
         <div class="effect-transport">
           <button id="effects-strum" type="button" class="primary" :disabled="busy" @click="sound()">{{ busy ? '准备音效…' : '扫一下六根弦' }}</button>
-          <button type="button" @click="stop(); message = '试音已停止。'">停止试音</button>
+          <button type="button" @click="stopAudition">停止试音</button>
           <span>键盘 1–6 拨弦</span>
         </div>
       </div>
@@ -67,27 +93,24 @@ onMounted(()=>{window.addEventListener('keydown',keyboard);window.addEventListen
               </header>
               <div class="effect-signal" aria-hidden="true">
                 <span class="effect-jack-label">输入</span>
-                <svg viewBox="0 0 118 26" preserveAspectRatio="none" fill="none">
-                  <path v-if="state.enabled[id]" d="M0 13h32l12-10 14 20 14-20 13 10h33" stroke="currentColor" stroke-width="2"/>
-                  <path v-else d="M0 13h110m-9-5 9 5-9 5" stroke="currentColor" stroke-width="2"/>
-                </svg>
+                <EffectWaveform :enabled="state.enabled[id]"/>
                 <span class="effect-jack-label">输出</span>
               </div>
               <span class="effect-jack jack-in" data-port="输入" aria-hidden="true"></span>
               <span class="effect-jack jack-out" data-port="输出" aria-hidden="true"></span>
               <div class="effect-parameters">
                 <label v-if="id === 'drive'" class="effect-knob">
-                  <span>失真强度 <b>{{ Math.round(state.drive * 100) }}%</b></span>
+                  <span>失真强度 <b>{{ drivePercent }}%</b></span>
                   <span class="effect-dial" aria-hidden="true" :style="{ '--dial-angle': `${-130 + state.drive * 260}deg` }"><i></i></span>
                   <input id="tone-drive" v-model.number="state.drive" class="play-range" type="range" min="0" max="1" step="0.01">
                 </label>
                 <template v-if="id === 'delay'">
-                  <label><span>回声间隔 <b>{{ Math.round(state.delayTime * 1000) }} ms</b></span><input v-model.number="state.delayTime" aria-label="回声间隔" class="play-range" type="range" min="0.08" max="0.65" step="0.01"></label>
+                  <label><span>回声间隔 <b>{{ delayMs }} ms</b></span><input v-model.number="state.delayTime" aria-label="回声间隔" class="play-range" type="range" min="0.08" max="0.65" step="0.01"></label>
                   <label><span>反馈 <b>{{ Math.round(state.feedback * 100) }}%</b></span><input v-model.number="state.feedback" class="play-range" type="range" min="0" max="0.65" step="0.01"></label>
                   <label><span>混合 <b>{{ Math.round(state.delayMix * 100) }}%</b></span><input v-model.number="state.delayMix" class="play-range" type="range" min="0" max="0.65" step="0.01"></label>
                 </template>
                 <label v-if="id === 'reverb'" class="effect-knob">
-                  <span>空间感 <b>{{ Math.round(state.reverbMix * 100) }}%</b></span>
+                  <span>空间感 <b>{{ reverbPercent }}%</b></span>
                   <span class="effect-dial" aria-hidden="true" :style="{ '--dial-angle': `${-130 + state.reverbMix / .75 * 260}deg` }"><i></i></span>
                   <input v-model.number="state.reverbMix" class="play-range" type="range" min="0" max="0.75" step="0.01">
                 </label>
@@ -109,7 +132,31 @@ onMounted(()=>{window.addEventListener('keydown',keyboard);window.addEventListen
     </div>
     <p class="room-status" role="status">{{ message }}</p>
     <p class="adventure-hint">踏板前移、后移也可用键盘。桌面可拖动踏板标题。旁通与重新接线会清掉旧的余音。</p>
-    <div class="play-toolbar" aria-label="音色预设"><button v-for="preset in tonePresets" :key="preset.name" type="button" @click="state = validateTone(preset)">{{ preset.name }}</button></div>
+    <section class="preset-audition" aria-labelledby="tone-presets">
+      <h3 id="tone-presets">音色预设</h3>
+      <div class="preset-choices" role="group" aria-labelledby="tone-presets">
+        <button v-for="(preset, index) in tonePresets" :key="preset.name" type="button" :aria-pressed="activePreset === preset"
+          :aria-label="preset.name" :aria-describedby="activePreset === preset && adjusted ? `preset-adjusted-${index}` : undefined"
+          @click="selectPreset(preset)">
+          <span class="preset-dot" aria-hidden="true"></span>
+          <span>{{ preset.name }}</span>
+          <span :id="`preset-adjusted-${index}`" class="preset-adjusted">{{ activePreset === preset && adjusted ? '已调整' : '' }}</span>
+        </button>
+      </div>
+      <div class="preset-signal-board">
+        <ol class="preset-signal" aria-label="当前音色的踏板顺序">
+          <li v-for="id in state.order" :key="id" :data-effect="id" :data-active="state.enabled[id]">
+            <EffectWaveform :enabled="state.enabled[id]"/>
+            <strong>{{ effectNames[id] }}</strong>
+            <span>{{ state.enabled[id] ? signalParameters[id] : '已旁通' }}</span>
+          </li>
+        </ol>
+        <div class="preset-transport" role="group" aria-label="预设试听">
+          <button type="button" class="primary" :disabled="busy" @click="sound()">{{ busy ? '准备音效…' : '扫一下六根弦' }}</button>
+          <button type="button" @click="stopAudition">停止试音</button>
+        </div>
+      </div>
+    </section>
     <label class="room-field" for="tone-name">给这个音色命名<input id="tone-name" v-model="state.name" maxlength="32"></label>
     <div class="room-actions">
       <button id="tone-save" type="button" class="primary" @click="save">保存音色供编曲使用</button>
@@ -140,8 +187,8 @@ onMounted(()=>{window.addEventListener('keydown',keyboard);window.addEventListen
 .effect-pedals { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--pedal-gap); align-items:stretch; }
 .effect-slot { position:relative; min-width:0; }
 .effect-pedal { --pedal:#d9a5b6; position:relative; display:flex; flex-direction:column; height:100%; min-width:0; padding:12px 11px 11px; border:2px solid #e6c2ae; border-radius:5px; background:linear-gradient(175deg,#fff3d72b,transparent 32%),var(--pedal); box-shadow:inset 0 -6px #34253628,0 5px 0 #1e1923; color:#352836; }
-.effect-pedal[data-effect=delay] { --pedal:#b6cbd9; }
-.effect-pedal[data-effect=reverb] { --pedal:#debf8e; }
+:is(.effect-pedal,.preset-signal li)[data-effect=delay] { --pedal:#b6cbd9; }
+:is(.effect-pedal,.preset-signal li)[data-effect=reverb] { --pedal:#debf8e; }
 .effect-pedal header { cursor:grab; touch-action:pan-y; height:60px; }
 .effect-pedal header:active { cursor:grabbing; }
 .effect-pedal header>span { font:700 10px var(--mono,monospace); letter-spacing:.07em; }
@@ -167,6 +214,45 @@ onMounted(()=>{window.addEventListener('keydown',keyboard);window.addEventListen
 .is-on .effect-footswitch { background:#ffdfaa; box-shadow:0 0 0 2px #584555; }
 .effect-reorder { display:grid; grid-template-columns:1fr 1fr; gap:5px; margin-top:6px; }
 .effect-reorder button { min-width:0; min-height:44px; padding:4px 3px; font-size:12px; }
+.preset-audition { margin:12px 0; border:1px solid #967886; background:#f9eddd; }
+.preset-audition h3 { margin:.55rem .65rem .35rem; color:#56374e; font-size:.875rem; }
+.preset-choices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.3rem; padding:0 .55rem .55rem; }
+.preset-choices button {
+  display:grid; grid-template-columns:auto minmax(0,1fr); align-content:center; align-items:baseline; gap:0 .35rem;
+  min-width:0; min-height:66px; padding:.35rem .33rem; border:2px solid #ccb1a4;
+  background:#fff8ed; color:#553a4f; font-size:.875rem; line-height:1.3; text-align:left; transition:none;
+}
+.preset-choices button[aria-pressed='true'] { border-color:#86536e; background:#f3d9e1; color:#503146; font-weight:750; }
+.preset-dot { width:7px; height:7px; border:1px solid #94697e; border-radius:50%; }
+.preset-choices button[aria-pressed='true'] .preset-dot { background:#78415d; }
+.preset-adjusted { grid-column:2; min-height:1em; color:#77445e; font-size:.6875rem; }
+.preset-signal-board {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:.65rem 1rem;
+  padding:clamp(.55rem, 1.3vw, .8rem); background:#2e2833; border-top:1px solid #967886;
+}
+.preset-signal {
+  --mini-lead:clamp(8px, 1.25vw, 20px); display:grid; grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:var(--mini-lead); margin:0; padding:0; list-style:none;
+}
+.preset-signal li {
+  --pedal:#d9a5b6; position:relative; display:grid; justify-items:center; align-content:center; gap:.12rem;
+  min-width:0; padding:.3rem .15rem .43rem; border:1px solid #e6c2ae; border-radius:3px;
+  color:#392737; background:var(--pedal); font-size:.75rem; text-align:center;
+}
+.preset-signal li[data-active='false'] { color:#f6e4d7; background:#443847; border-style:dashed; }
+.preset-signal li+li::before {
+  content:''; position:absolute; height:2px; width:var(--mini-lead); right:100%; top:50%; background:#d5b998;
+}
+.preset-signal strong { font-size:.875rem; }
+.preset-signal span { line-height:1.25; font-variant-numeric:tabular-nums; }
+.preset-signal svg { width:min(100%, 3.8rem); height:14px; }
+.preset-transport { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.4rem; }
+.preset-transport button { min-height:44px; padding:.4rem .7rem; transition:none; }
+.preset-transport button:focus-visible { outline-color:#f3d5a7; }
+@media (max-width:720px) {
+  .preset-signal-board { grid-template-columns:minmax(0,1fr); }
+  .preset-choices button { font-size:.8125rem; }
+}
 @media(max-width:920px) { .effects-board { grid-template-columns:minmax(0,1fr); gap:12px; } .effects-input { padding-top:0; } .tone-strings { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1px 10px; } }
 @media(max-width:650px) {
   .effects-board { --pedal-gap:14px; padding:10px; }

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { saveWork, readWorks, readDrafts, restoreWork, removeWork, exportWorks, importWorks, worksKey, draftKey, maxWorks, compareWorks, comparisonValue } from '../src/room/workshelf.js';
-import { defaultPhoto } from '../src/room/playroom.js';
+import { defaultPhoto, defaultRoom } from '../src/room/playroom.js';
+import { compareRoomVersions } from '../src/room/roomVersions.js';
 import { photoThemes } from '../src/data/playroom.js';
 import { defaultPattern } from '../src/room/pattern.js';
 
@@ -28,6 +29,20 @@ test('comparison keeps the selected direction and uses editor labels only for op
   assert.equal(comparisonValue('night', 'caption', 'photobooth'), 'night');
   const written = '这几行都由读者填写。\n'.repeat(15);
   assert.equal(comparisonValue(written, 'panels[1].dialogue', 'comic'), written);
+});
+test('room locations follow instance IDs even when identical props change stacking order', () => {
+  const [guitar] = defaultRoom.objects;
+  const secondGuitar = { ...guitar, key: 'guitar-extra', x: 320 };
+  const a = { ...defaultRoom, objects: [guitar, secondGuitar] };
+  const b = { ...defaultRoom, objects: [secondGuitar, { ...guitar, x: 225 }] };
+  const [move, stack] = compareRoomVersions(a, b);
+  assert.equal(move.label, '电吉他 · 横向位置');
+  assert.equal(move.movement, '向右移动 80');
+  assert.deepEqual(move.objects.map(item => [item.key, item.x]), [['guitar', 145], ['guitar', 225]]);
+  assert.equal(stack.label, '物品叠放顺序');
+  assert.equal(compareRoomVersions(b, a)[0].movement, '向左移动 80');
+  const c = { ...a, objects: [{ ...guitar, key: 'new-guitar', x: 225 }] };
+  assert(!compareRoomVersions(a, c).some(change => change.objects));
 });
 test('restoring an older version first preserves the different active draft', () => {
   const s=storage(),one=saveWork('studio',defaultPattern,'',s),current={...defaultPattern,name:'尚未收好的新编曲',bpm:120};

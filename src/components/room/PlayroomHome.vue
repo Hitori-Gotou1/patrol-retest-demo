@@ -4,8 +4,10 @@ import FestivalEntry from './festival/FestivalEntry.vue';
 import TopicSketch from './TopicSketch.vue';
 import { useActivityFavorites } from '../../composables/useActivityFavorites.js';
 import { siteSections } from '../../data/siteSections.js';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import { activityCatalog, activityGroups, featuredActivities, filterActivities } from '../../data/activityCatalog.js';
+import { activityDirectoryEntry, clearDirectoryEntry, directoryCardLinkId, rememberDirectoryCard } from '../../services/activityDirectoryHistory.js';
 import { recentActivities } from '../../room/recentVisits.js';
 import { readWorks } from '../../room/workshelf.js';
 import { journalNotes } from '../../data/journal.js';
@@ -15,7 +17,11 @@ const {favorites,notice,toggle,move}=useActivityFavorites();
 const favoriteCards=computed(()=>favorites.value.map(id=>activityCatalog.find(c=>c.id===id)).filter(Boolean));
 const tourDone=readTour().done;
 import { assetUrl } from '../../data/site.js';
-const category = ref('all'), query = ref(''), duration = ref('all'), difficulty = ref('all'), order = ref('catalog');
+const route = useRoute();
+const entry = activityDirectoryEntry(route);
+const category = ref(entry?.filters?.category ?? 'all'), query = ref(entry?.filters?.query ?? '');
+const duration = ref(entry?.filters?.duration ?? 'all'), difficulty = ref(entry?.filters?.difficulty ?? 'all'), order = ref(entry?.filters?.order ?? 'catalog');
+const returnedCard = ref(entry?.cardId ?? '');
 const recent = recentActivities().filter(card=>!['notes','guestbook'].includes(card.id)).slice(0, 3);
 const works = readWorks();
 const aftershow = activityCatalog.find(card => card.id === 'aftershow');
@@ -25,9 +31,23 @@ const cards = computed(() => {
   return matches;
 });
 const editorial = journalNotes.filter(note=>note.category!=='小屋更新').slice(0, 3);
+watch([query, category, duration, difficulty, order], () => {
+  returnedCard.value = '';
+  clearDirectoryEntry(route);
+});
+function openDirectoryCard(event, id, navigate) {
+  rememberDirectoryCard(event, route, id, {
+    query: query.value, category: category.value, duration: duration.value, difficulty: difficulty.value, order: order.value
+  });
+  navigate(event);
+}
+function clearCardHighlight(id) {
+  if (returnedCard.value && returnedCard.value !== id) returnedCard.value = '';
+}
 </script>
 <template>
-  <section aria-labelledby="playroom-title" class="discovery-home">
+  <section aria-labelledby="playroom-title" class="discovery-home"
+    @click="clearCardHighlight()" @focusin="clearCardHighlight($event.target.closest('[data-activity-id]')?.dataset.activityId)">
     <h2 id="playroom-title" class="visually-hidden">放学以后，小屋还亮着灯。</h2>
     <nav v-if="favoriteCards.length" class="room-pinned-shortcuts" aria-label="常用活动快捷入口"><span>★ 常去的角落</span><RouterLink v-for="card in favoriteCards.slice(0,4)" :key="card.id" :to="card.path">{{card.short}} ↗</RouterLink></nav>
     <div class="room-featured-topics">
@@ -59,7 +79,7 @@ const editorial = journalNotes.filter(note=>note.category!=='小屋更新').slic
     <section class="room-editorial" aria-labelledby="room-editorial-title"><div class="discovery-section-heading"><div><p class="room-kicker">给喜欢，多留一页</p><h2 id="room-editorial-title">小屋正在读</h2></div><RouterLink to="/room/notes">全部手记 ↗</RouterLink></div><div class="editorial-cards"><RouterLink v-for="note in editorial" :key="note.slug" :to="`/room/notes/${note.slug}`"><small>{{note.category}} · {{note.readingLabel||'慢慢读'}}</small><h3>{{note.title}}</h3><p>{{note.summary}}</p><span>翻开这一页 →</span></RouterLink></div></section>
     <section id="activity-directory" class="activity-browser" aria-labelledby="activity-browser-title">
       <header class="activity-browser-head">
-        <h2 id="activity-browser-title">找到今天想做的事</h2>
+        <h2 id="activity-browser-title" tabindex="-1">找到今天想做的事</h2>
         <div class="activity-filters" role="group" aria-label="活动分类">
           <button type="button" :aria-pressed="category === 'all'" @click="category = 'all'">全部活动</button>
           <button v-for="group in activityGroups" :key="group.id" type="button" :aria-pressed="category === group.id" @click="category = group.id">{{ group.title }}</button>
@@ -73,12 +93,16 @@ const editorial = journalNotes.filter(note=>note.category!=='小屋更新').slic
         <p class="activity-results" role="status">{{ cards.length }} 项活动</p>
       </header>
       <div v-if="cards.length" class="activity-cards">
-        <article v-for="card in cards" :key="card.id" class="activity-card-wrap">
-          <RouterLink :to="card.path" class="activity-card" :aria-labelledby="`activity-${card.id}-title`" :aria-describedby="`activity-${card.id}-description activity-${card.id}-meta`">
-            <span class="activity-icon" :style="{ background: card.color }" aria-hidden="true">{{ card.icon }}</span>
-            <h3 :id="`activity-${card.id}-title`">{{ card.title }}</h3>
-            <p :id="`activity-${card.id}-description`">{{ card.description }}</p>
-            <small :id="`activity-${card.id}-meta`">{{ card.minutes ? `约${card.minutes}分钟` : '随时坐坐' }} · {{ card.difficulty === 'challenge' ? '来点挑战' : '轻松体验' }}</small>
+        <article v-for="card in cards" :key="card.id" class="activity-card-wrap" :data-activity-id="card.id" @pointermove="clearCardHighlight(card.id)">
+          <RouterLink :to="card.path" custom v-slot="{ href, navigate }">
+            <a :id="directoryCardLinkId(card.id)" :href="href" class="activity-card" :class="{ 'is-returned': returnedCard === card.id }"
+              :aria-labelledby="`activity-${card.id}-title`" :aria-describedby="`activity-${card.id}-description activity-${card.id}-meta`"
+              @click="openDirectoryCard($event, card.id, navigate)">
+              <span class="activity-icon" :style="{ background: card.color }" aria-hidden="true">{{ card.icon }}</span>
+              <h3 :id="`activity-${card.id}-title`">{{ card.title }}</h3>
+              <p :id="`activity-${card.id}-description`">{{ card.description }}</p>
+              <small :id="`activity-${card.id}-meta`">{{ card.minutes ? `约${card.minutes}分钟` : '随时坐坐' }} · {{ card.difficulty === 'challenge' ? '来点挑战' : '轻松体验' }}<span v-if="returnedCard === card.id" class="activity-return-label"> · 刚才打开</span></small>
+            </a>
           </RouterLink>
           <button type="button" class="activity-favorite-toggle" :aria-pressed="favorites.includes(card.id)"
             :aria-label="`常用活动：${card.title}`" :title="favorites.includes(card.id) ? '取消常用' : '加入常用'" @click="toggle(card.id)">

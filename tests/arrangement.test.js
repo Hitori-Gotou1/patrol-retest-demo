@@ -38,6 +38,24 @@ test('bar editing copies independently, keeps valid ranges and enforces existing
   assert.throws(() => validatePattern({ ...toArrangement(defaultPattern), bars: [] }));
 });
 
+test('copying keeps loop boundaries attached to their bars and extends a copied end', () => {
+  const pattern = validatePattern({
+    version: 2, name: '排练', bpm: 96,
+    bars: ['prelude', 'verse', 'chorus', 'outro'].map(id => ({ id, name: id, masks: defaultPattern.masks })),
+    loop: { start: 1, end: 2 }
+  });
+  const copyEnd = editPatternBar(pattern, 'copy', 2);
+  assert.deepEqual(copyEnd.loop, { start: 1, end: 3 });
+  assert.equal(arrangementDuration(copyEnd, 1), 7.5);
+  assert.deepEqual([0, 2500, 5000, 7500].map(time => arrangementPosition(time, copyEnd).bar), [1, 2, 3, 1]);
+  assert.deepEqual(editPatternBar(pattern, 'copy', 0).loop, { start: 2, end: 3 });
+  assert.deepEqual(editPatternBar(pattern, 'copy', 3).loop, { start: 1, end: 2 });
+  assert.deepEqual(editPatternBar(pattern, 'copy', 1).loop, { start: 1, end: 3 });
+  assert.deepEqual(editPatternBar({ ...pattern, loop: { start: 2, end: 2 } }, 'copy', 2).loop, { start: 2, end: 3 });
+  assert.deepEqual(editPatternBar({ ...pattern, loop: { start: 0, end: 3 } }, 'copy', 3).loop, { start: 0, end: 4 });
+  assert.deepEqual(pattern.loop, { start: 1, end: 2 });
+});
+
 test('project clock covers all selected bars and legacy projects still complete on their old schedule', () => {
   const project = validateProject({ ...defaultProject, pattern: editPatternBar(defaultPattern, 'copy', 0), cycles: 2 });
   assert.equal(projectPosition(2500, project).bar, 1);

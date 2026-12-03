@@ -64,6 +64,9 @@
 .activity-card p { color: var(--room-ink-muted); font-size: calc(.875rem * var(--reader-scale, 1)); line-height: 1.5; }
 .activity-card small { color: var(--room-ink-muted); font-size: .75rem; line-height: 1.45; }
 .activity-card:is(:hover, :focus-visible) h3 { text-decoration: underline; text-underline-offset: .2em; }
+.activity-card.is-returned { box-shadow: inset 0 0 0 1px var(--room-berry); }
+.activity-card.is-returned h3 { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .2em; }
+.activity-return-label { color: var(--room-berry); font-weight: 700; white-space: nowrap; }
 .activity-icon {
   grid-column: 1;
   grid-row: 1 / -1;

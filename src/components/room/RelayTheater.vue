@@ -2,48 +2,47 @@
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue';
 import { relaySeeds } from '../../data/playground.js';
 import { relayCommunity, validateRelayWall, validateRelayDraft, relaySubmissionUrl } from '../../room/relayStory.js';
+import { validateRelayProgress } from '../../room/relayDrafts.js';
 import { useLocalDraft } from '../../composables/useLocalDraft.js';
 import { recordActivity } from '../../room/activityLog.js';
 
-function validate(value) {
-  if (!value || value.version !== 1) throw new Error('无法读取接龙草稿。');
-  const groups = relaySeeds.map((_, i) => {
-    const entries = Array.isArray(value.local?.[i]) ? value.local[i] : [];
-    return entries.flatMap((line, index) => typeof line === 'string' && line.trim() && line.length <= 100
-      ? [{ line, nickname:typeof value.bylines?.[i]?.[index] === 'string' ? value.bylines[i][index].slice(0,40) : '' }]
-      : []).slice(0,6);
-  });
-  return {
-    version:1, nickname:String(value.nickname || '').slice(0,40), line:String(value.line || '').slice(0,100),
-    local:groups.map(parts => parts.map(part => part.line)), bylines:groups.map(parts => parts.map(part => part.nickname)),
-    mode:value.mode === 'local' ? 'local' : 'public',
-    index:Number.isInteger(value.index) && relaySeeds[value.index] ? value.index : 0
-  };
-}
-const empty = validate({ version:1 });
-const { state, saved } = useLocalDraft('hitori-room:relay:v1', empty, validate);
+const { state, saved, persist } = useLocalDraft('hitori-room:relay:v1', validateRelayProgress({ version: 2 }), validateRelayProgress);
 const wall = ref(null), ready = ref(false), loading = ref(false), consent = ref(false);
 const message = ref(''), fetchMessage = ref('');
 const writingArea = ref(null), lineInput = ref(null);
 const unfurl = ref(false);
-const seed = computed(() => relaySeeds[state.value.index]);
-const localMode = computed(() => state.value.mode === 'local');
+const selection = computed(() => state.value.selection);
+const seed = computed(() => relaySeeds.find(item => item.id === selection.value.storyId));
+const localMode = computed(() => selection.value.mode === 'local');
 const publicStory = computed(() => wall.value?.stories.find(story => story.id === seed.value.id));
-const local = computed(() => state.value.local[state.value.index]);
-const bylines = computed(() => state.value.bylines[state.value.index]);
-const count = computed(() => localMode.value ? local.value.length : publicStory.value?.count || 0);
-const last = computed(() => localMode.value ? local.value.at(-1) || seed.value.opening : publicStory.value?.lastLine || seed.value.opening);
-const lastByline = computed(() => localMode.value ? bylines.value[count.value-1] : '');
-const parts = computed(() => {
-  if (count.value !== 6) return [];
-  return localMode.value ? local.value.map((line, i) => ({ line, nickname:bylines.value[i] || '' })) : publicStory.value.parts;
+const local = computed(() => state.value.local[seed.value.id]);
+const count = computed(() => localMode.value ? local.value.length : (publicStory.value?.count ?? 0));
+const lastPart = computed(() => localMode.value ? local.value.at(-1) : null);
+const last = computed(() => (localMode.value ? lastPart.value?.line : publicStory.value?.lastLine) || seed.value.opening);
+const parts = computed(() => localMode.value ? local.value : publicStory.value?.parts);
+const drafts = computed(() => state.value.drafts[selection.value.mode]);
+const draft = computed(() => drafts.value[seed.value.id]);
+const draftMoved = computed(() => !localMode.value && ready.value && draft.value && (
+  draft.value.chapter !== count.value + 1 || draft.value.parentIssue !== publicStory.value.lastIssue
+));
+function currentDraft(line) {
+  const result = { line, chapter: count.value + 1 };
+  if (!localMode.value) result.parentIssue = publicStory.value?.lastIssue ?? null;
+  return result;
+}
+const line = computed({
+  get: () => draft.value?.line ?? '',
+  set(value) {
+    if (value) drafts.value[seed.value.id] = draft.value ? { ...draft.value, line: value } : currentDraft(value);
+    else delete drafts.value[seed.value.id];
+  }
 });
 const url = computed(() => {
-  if (!ready.value || !consent.value || count.value >= 6 || localMode.value) return '';
+  if (!ready.value || !consent.value || count.value >= 6 || localMode.value || draftMoved.value) return '';
   try {
     return relaySubmissionUrl(validateRelayDraft({
       storyId:seed.value.id, chapter:count.value+1, parentIssue:publicStory.value.lastIssue,
-      nickname:state.value.nickname, line:state.value.line
+      nickname:state.value.nickname, line:line.value
     }));
   } catch { return ''; }
 });
@@ -62,6 +61,7 @@ async function refresh() {
     if (!response.ok) throw new Error();
     wall.value = validateRelayWall(await response.json());
     ready.value = true;
+    if (draftMoved.value) consent.value = false;
     fetchMessage.value = '已读取审核后的故事。';
   } catch {
     fetchMessage.value = '公开接龙暂时无法读取。稍后可刷新，也可以先玩本机练习。';
@@ -70,25 +70,48 @@ async function refresh() {
     clearTimeout(timeout);
   }
 }
-function chooseView(mode, index = state.value.index) {
-  state.value.mode = mode;
-  state.value.index = index;
+function chooseView(mode, storyId = seed.value.id) {
+  state.value.selection = { mode, storyId };
   consent.value = false;
   unfurl.value = false;
   message.value = '';
+  persist();
+}
+function chooseSeed(storyId, button) {
+  chooseView(selection.value.mode, storyId);
+  button.focus({ preventScroll: true });
+}
+function handleSeedKey(event, index) {
+  const lastIndex = relaySeeds.length - 1;
+  const indices = { ArrowLeft: index > 0 ? index - 1 : lastIndex, ArrowRight: index < lastIndex ? index + 1 : 0, Home: 0, End: lastIndex };
+  const next = indices[event.key];
+  if (next === undefined) return;
+  event.preventDefault();
+  chooseSeed(relaySeeds[next].id, event.currentTarget.parentElement.children[next]);
+}
+function reviewDraft() {
+  drafts.value[seed.value.id] = currentDraft(line.value);
+  consent.value = false;
+  persist();
+}
+function restoreLegacyDraft() {
+  if (draft.value || count.value === 6) return;
+  line.value = state.value.unassigned;
+  state.value.unassigned = '';
+  persist();
 }
 function practice() {
   try {
-    const draft = validateRelayDraft({
+    const part = validateRelayDraft({
       storyId:seed.value.id, chapter:local.value.length+1, parentIssue:local.value.length,
-      nickname:state.value.nickname, line:state.value.line
+      nickname:state.value.nickname, line:line.value
     });
-    local.value.push(draft.line);
-    bylines.value.push(draft.nickname);
-    state.value.line = '';
+    local.value.push({ line: part.line, nickname: part.nickname });
+    line.value = '';
+    persist();
     if (local.value.length === 6) {
       unfurl.value = true;
-      recordActivity('relay',`本机练习完成 · ${seed.value.title}`,local.value.join('|'));
+      recordActivity('relay',`本机练习完成 · ${seed.value.title}`,local.value.map(part => part.line).join('|'));
       message.value = '六句写好了，整张故事纸已展开。';
     } else {
       message.value = `第 ${count.value} 句已折好，下一位可以接着写。`;
@@ -96,11 +119,11 @@ function practice() {
   } catch (error) { message.value = error.message; }
 }
 function reset() {
-  state.value.local[state.value.index] = [];
-  state.value.bylines[state.value.index] = [];
-  state.value.line = '';
+  state.value.local[seed.value.id] = [];
+  line.value = '';
   unfurl.value = false;
   message.value = '';
+  persist();
 }
 function keepWritingVisible() {
   const viewport = window.visualViewport;
@@ -136,11 +159,20 @@ onBeforeUnmount(() => {
       <button :aria-pressed="localMode" @click="chooseView('local')">本机练习</button>
       <button :disabled="loading" @click="refresh">{{ loading ? '读取中…' : '刷新公开接续' }}</button>
     </div>
-    <div class="pg-toolbar relay-seeds">
-      <button v-for="(item,i) in relaySeeds" :key="item.id" :aria-pressed="state.index === i" @click="chooseView(state.mode,i)">{{ item.title }}</button>
-    </div>
     <p v-if="!localMode && !ready" class="relay-notice" role="status">{{ fetchMessage }}</p>
-    <div class="relay-spread" :class="{ 'is-complete': count === 6 }">
+    <div class="relay-seeds" role="tablist" aria-label="选择故事">
+      <button v-for="(item, index) in relaySeeds" :id="`relay-seed-${item.id}`" :key="item.id" type="button"
+        class="relay-seed" :class="`ink-${item.id}`" role="tab" :aria-selected="seed.id === item.id"
+        :tabindex="seed.id === item.id ? 0 : -1" aria-controls="relay-story"
+        @click="chooseSeed(item.id, $event.currentTarget)" @keydown="handleSeedKey($event, index)">
+        <span class="relay-seed-title">{{ item.title }}</span>
+        <span v-if="seed.id === item.id" class="relay-seed-status">正在续写</span>
+        <span v-else-if="drafts[item.id]" class="relay-seed-status">第 {{ drafts[item.id].chapter }} 句 · 草稿</span>
+      </button>
+    </div>
+    <div id="relay-story" class="relay-spread" role="tabpanel" :aria-labelledby="`relay-seed-${seed.id}`"
+      :class="[`ink-${seed.id}`, { 'is-complete': count === 6 && (localMode || !draft) }]"
+      :tabindex="count === 6 && (localMode || !draft) ? 0 : undefined">
       <article class="relay-paper" :class="{ 'is-local':localMode, 'is-printed':!localMode }" :data-fold-count="count">
         <header><h3>{{ seed.title }}</h3><span>{{ localMode ? '本机练习' : '公开审核稿' }} · {{ count }} / 6</span></header>
         <div v-if="count < 6" class="relay-pocket">
@@ -148,7 +180,7 @@ onBeforeUnmount(() => {
           <div class="relay-current-fold" aria-live="polite">
             <small>{{ count ? '第 ' + count + ' 句' : '故事种子' }}</small>
             <blockquote>{{ last }}</blockquote>
-            <p v-if="lastByline" class="relay-signature">{{ lastByline }}</p>
+            <p v-if="lastPart?.nickname" class="relay-signature">{{ lastPart.nickname }}</p>
           </div>
         </div>
         <div v-else class="relay-complete" :class="{ 'relay-unfurl':unfurl }" @animationend="unfurl = false">
@@ -163,27 +195,44 @@ onBeforeUnmount(() => {
           </ol>
         </div>
       </article>
-      <form v-if="count < 6" class="pg-settings relay-form" aria-labelledby="relay-write-title" @submit.prevent="localMode ? practice() : null">
+      <form v-if="count < 6 || (!localMode && draft)" class="pg-settings relay-form" aria-labelledby="relay-write-title" @submit.prevent="localMode ? practice() : null">
         <div ref="writingArea" class="relay-writing">
           <div class="relay-writing-head">
-            <h3 id="relay-write-title">写下下一句</h3>
-            <label for="relay-next-line">第 {{ count + 1 }} 句</label>
-            <span id="relay-count">{{ state.line.length }} / 100 字</span>
+            <h3 id="relay-write-title"><label for="relay-next-line">续写《{{ seed.title }}》</label></h3>
+            <p class="relay-writing-meta">
+              <span id="relay-chapter">第 {{ count < 6 ? count + 1 : draft.chapter }} 句</span>
+              <span id="relay-count">{{ line.length }} / 100 字</span>
+            </p>
           </div>
-          <textarea id="relay-next-line" ref="lineInput" v-model="state.line" maxlength="100" rows="3" aria-describedby="relay-count" placeholder="接过上一句，写一个小小的转折。"></textarea>
+          <textarea id="relay-next-line" ref="lineInput" v-model="line" maxlength="100" rows="3" :readonly="count === 6"
+            :aria-describedby="draftMoved ? 'relay-chapter relay-count relay-draft-update' : 'relay-chapter relay-count'"
+            placeholder="接过上一句，写一个小小的转折。"></textarea>
         </div>
-        <div class="relay-entry-actions" :class="{ 'relay-approval': !localMode }">
+        <div v-if="draftMoved" class="relay-notice relay-review">
+          <p id="relay-draft-update" role="status">{{ count === 6
+            ? '公开故事已经写完。第 ' + draft.chapter + ' 句的草稿仍在这里，可以复制留存。'
+            : '公开接续位置有更新。草稿原为第 ' + draft.chapter + ' 句，请对照最新一句再决定。' }}</p>
+          <button v-if="count < 6" type="button" @click="reviewDraft">确认按第 {{ count + 1 }} 句接续</button>
+        </div>
+        <div v-if="count < 6" class="relay-entry-actions" :class="{ 'relay-approval': !localMode }">
           <label class="relay-nickname">你的昵称（可不填）<input v-model="state.nickname" maxlength="40"></label>
           <button v-if="localMode" id="relay-practice" type="submit" class="primary">折好纸条，交给下一位 →</button>
           <template v-else>
-            <label class="relay-consent"><input v-model="consent" type="checkbox"> 我知道内容会公开，且需要站主审核。</label>
+            <label class="relay-consent"><input v-model="consent" type="checkbox" :disabled="Boolean(draftMoved)"> 我知道内容会公开，且需要站主审核。</label>
             <a v-if="url" id="relay-submit" class="room-button primary" :href="url" target="_blank" rel="noopener noreferrer">打开 GitHub，核对并提交 →</a>
             <button v-else type="button" disabled>{{ !ready ? '先读取公开接续' : '填写一句并确认公开说明' }}</button>
           </template>
         </div>
-        <p v-if="!localMode" class="pg-small relay-public-note">投稿需要登录 GitHub 并确认公开提交，站主审核后才会展示。多人同时接同一句时，请刷新后核对接续位置。</p>
+        <p v-if="!localMode && count < 6" class="pg-small relay-public-note">投稿需要登录 GitHub 并确认公开提交，站主审核后才会展示。多人同时接同一句时，请刷新后核对接续位置。</p>
       </form>
     </div>
+    <details v-if="state.unassigned" class="relay-notice relay-legacy">
+      <summary>一份待归入故事的旧草稿</summary>
+      <p>{{ state.unassigned }}</p>
+      <button type="button" :disabled="Boolean(draft) || count === 6" @click="restoreLegacyDraft">
+        归入{{ localMode ? '本机练习' : '公开接龙' }}《{{ seed.title }}》
+      </button>
+    </details>
     <button v-if="localMode && count === 6" type="button" @click="reset">开始新的本机接龙</button>
     <p class="pg-status" role="status">{{ message }}</p>
     <p class="pg-small">{{ saved ? '本机练习和未投稿的草稿保存在当前浏览器。' : '本机存档暂不可用。' }}</p>
@@ -192,7 +241,21 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .relay-room .pg-toolbar button { min-height:44px; }
-.relay-spread { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin:13px 0 18px; border:1px solid #b69d87; background:#f2e4cf; box-shadow:2px 3px 0 #cdb59e; }
+.ink-before-show { --relay-ink:#884c66; --relay-tab:#f0d9df; --relay-active:#edbdcd; }
+.ink-rainy-road { --relay-ink:#80612b; --relay-tab:#f6eccf; --relay-active:#f1dda2; }
+.ink-lost-pick { --relay-ink:#66527b; --relay-tab:#e9e0ef; --relay-active:#ddd0e9; }
+.relay-seeds { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(3px,1vw,9px); margin:13px 0 0; position:relative; z-index:1; }
+.relay-room .relay-seed {
+  display:grid; align-content:center; justify-items:start; gap:3px;
+  min-height:60px; min-width:0; padding:6px clamp(4px,1.4vw,18px);
+  border:1px solid #b69d87; border-bottom:4px solid #b69d87; border-radius:4px 4px 0 0;
+  background:var(--relay-tab); color:#4c3043; text-align:start; line-height:1.35;
+  white-space:normal; transition:none;
+}
+.relay-room .relay-seed[aria-selected='true'] { background:var(--relay-active); border-bottom-color:var(--relay-ink); }
+.relay-seed-title { font-size:clamp(.8125rem,1.7vw,1rem); font-weight:750; }
+.relay-seed-status { color:var(--relay-ink); font-size:.75rem; font-weight:750; }
+.relay-spread { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin:0 0 18px; border:1px solid #b69d87; border-top:0; background:#f2e4cf; box-shadow:2px 3px 0 #cdb59e; }
 .relay-spread.is-complete { grid-template-columns:minmax(0,1fr); }
 .relay-paper { --fold-edge:#9f8a7d; --fold-face:#fff7e5; min-width:0; padding:clamp(10px,2.1vw,24px); margin:0; }
 .relay-paper.is-local { --fold-edge:#997781; --fold-face:#fffaed; }
@@ -205,8 +268,8 @@ onBeforeUnmount(() => {
 .relay-closed-fold { background:linear-gradient(93deg,#b39a85,#eddcc3 35%,#b39a85 95%); flex:0 0 clamp(8px,1.3vw,18px); border-block:1px solid #b89c82; }
 .relay-closed-fold:nth-child(2n) { background:linear-gradient(91deg,#e6cdb4,#b29a82); }
 .relay-current-fold { flex:1; min-width:0; padding:clamp(10px,2.7vw,25px); border:1px solid var(--fold-edge); background:var(--fold-face); }
-.is-local .relay-current-fold,.is-local .relay-open-folds li { border-left:2px dashed var(--fold-edge); }
-.is-printed .relay-current-fold,.is-printed .relay-open-folds li { border-left:3px double var(--fold-edge); }
+.is-local .relay-current-fold,.is-local .relay-open-folds li { border-left:3px dashed var(--relay-ink); }
+.is-printed .relay-current-fold,.is-printed .relay-open-folds li { border-left:4px double var(--relay-ink); }
 .relay-current-fold small,.relay-fold-number { color:#785459; font-size:12px; font-weight:700; }
 .relay-current-fold blockquote { font-size:clamp(16px,2.7vw,22px); line-height:1.9; color:#50364a; margin:8px 0 0; overflow-wrap:anywhere; }
 .relay-signature { display:block; text-align:right; color:#684655; font-size:12px; margin:5px 0 0; }
@@ -218,11 +281,12 @@ onBeforeUnmount(() => {
 .relay-fold-text { color:#4e3b47; font-size:14px; margin:0; }
 .relay-open-folds a { display:inline-flex; align-items:center; min-height:44px; font-size:12px; text-underline-offset:4px; color:#71435e; }
 .relay-form { min-width:0; align-content:start; gap:10px; padding:clamp(10px,2.1vw,24px); background:#fbf1df; color:#4c3443; border-inline-start:1px dashed #b69d87; }
-.relay-writing { min-width:0; }
-.relay-writing-head { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 10px; color:#6e4d5e; margin-bottom:5px; }
-.relay-writing-head h3 { margin:0; color:#4c3043; font-size:clamp(1rem,3vw,1.375rem); line-height:1.4; }
-.relay-writing-head label,.relay-writing-head span { font-size:.8125rem; }
-#relay-count { margin-inline-start:auto; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.relay-writing { min-width:0; padding-top:7px; border-top:3px solid var(--relay-ink); }
+.relay-writing-head { color:#6e4d5e; margin-bottom:5px; }
+.relay-writing-head h3 { margin:0; color:#4c3043; font-size:clamp(1rem,2vw,1.25rem); line-height:1.4; }
+.relay-writing-head label { font:inherit; }
+.relay-writing-meta { display:flex; flex-wrap:wrap; justify-content:space-between; gap:3px 10px; margin:3px 0 0; font-size:.8125rem; }
+#relay-count { white-space:nowrap; font-variant-numeric:tabular-nums; }
 .relay-form textarea {
   display:block; width:100%; min-height:5rem; padding:8px; border:1px solid #cbad98; border-bottom:2px solid #926878;
   background:repeating-linear-gradient(to bottom,transparent 0 calc(1lh - 1px),#d9c4af calc(1lh - 1px) 1lh) #fffdf4;
@@ -239,6 +303,10 @@ onBeforeUnmount(() => {
 .relay-form .relay-consent { display:flex; gap:8px; align-items:center; min-height:44px; font-size:.8125rem; line-height:1.5; }
 .relay-consent input { flex:none; }
 .relay-public-note { margin:0; }
+.relay-review,.relay-legacy { margin:0; }
+.relay-review p,.relay-legacy p { margin:.25rem 0; overflow-wrap:anywhere; }
+.relay-review button,.relay-legacy button,.relay-legacy summary { min-height:44px; }
+.relay-legacy summary { align-content:center; cursor:pointer; }
 .relay-room > .pg-status:empty { display:none; }
 .relay-unfurl { animation:relay-unfold .34s ease-out both; transform-origin:top left; }
 @keyframes relay-unfold { from { transform:scale(.985); opacity:.65; } to { transform:scale(1); opacity:1; } }
@@ -250,8 +318,7 @@ onBeforeUnmount(() => {
 @media(max-width:600px) {
   .relay-open-folds { grid-template-columns:minmax(0,1fr); }
   .relay-open-folds li { min-height:92px; }
-  .relay-room .relay-seeds { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
-  .relay-seeds button { padding:4px; font-size:.75rem; }
+  .relay-room .relay-seed { align-content:start; padding-block:6px; }
   .relay-pocket { min-height:0; }
   .relay-entry-actions:not(.relay-approval) .relay-nickname { flex-basis:100%; max-width:none; }
   #relay-practice { flex-basis:100%; }

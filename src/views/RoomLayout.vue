@@ -10,6 +10,7 @@ import '../styles/room-discovery.css';
 import '../styles/room-activities.css';
 import { activityCatalog, activityGroups, findActivity, nextActivities } from '../data/activityCatalog.js';
 import { rememberVisit } from '../room/recentVisits.js';
+import { activityDirectoryEntry } from '../services/activityDirectoryHistory.js';
 import { festivalPath } from '../data/festival.js';
 import {siteSections} from '../data/siteSections.js';
 import FirstWorkGuide from '../components/tools/FirstWorkGuide.vue';
@@ -23,6 +24,7 @@ useSceneMotion(roomRoot, { entrance: false });
 import SaveWorkButton from '../components/room/SaveWorkButton.vue';
 const { favorites, notice:favoriteNotice, toggle:toggleFavorite } = useActivityFavorites();
 const route = useRoute(), directoryOpen = ref(false);
+const returningToDirectory = computed(() => Boolean(activityDirectoryEntry(route)));
 const isFestival = computed(() => route.path === festivalPath || route.path.startsWith(festivalPath + '/'));
 const isAftershow = computed(() => route.name === 'aftershow' || route.path === '/room/aftershow');
 const isPractice = computed(() => route.path === '/room/practice');
@@ -37,6 +39,7 @@ watch(() => route.path, async path => {
   const id=findActivity(path)?.id || path.split('/')[2];if(id!=='play')countEvent('open',id);
 
   document.title = `${path === '/room/works' ? '我的作品架' : findActivity(path)?.title || siteSections.find(s=>s.path===path)?.title || '小屋活动室'} · 一里小屋`;
+  if (returningToDirectory.value) return;
   await nextTick(); document.getElementById('room-heading')?.focus({ preventScroll: true });
 }, { immediate: true });
 </script>
@@ -76,7 +79,7 @@ watch(() => route.path, async path => {
     <button v-if="!isAftershow&&!isFestival&&!isPractice&&active&&activityCatalog.some(c=>c.id===active.id)" type="button" class="room-button activity-pin-current" :aria-pressed="favorites.includes(active.id)" @click="toggleFavorite(active.id)">{{favorites.includes(active.id)?'★ 已加入常用 · 点击取消':'☆ 将这个活动加入常用'}}</button><p v-if="favoriteNotice && !isPractice" class="room-hint" role="status">{{favoriteNotice}}</p>
     <FirstWorkGuide v-if="!isAftershow && !isFestival" />
     <SaveWorkButton v-if="active && !isAftershow && !isFestival" :key="route.path" :activity="active" />
-    <RouterView v-if="!redesigned && !isPractice" v-slot="{ Component }"><PageTransition><component :is="Component" :key="isFestival ? festivalPath : route.path" /></PageTransition></RouterView>
+    <RouterView v-if="!redesigned && !isPractice" v-slot="{ Component }"><PageTransition :instant="returningToDirectory"><component :is="Component" :key="isFestival ? festivalPath : route.path" /></PageTransition></RouterView>
     <aside v-if="suggestions.length" class="room-next" aria-label="接下来可以试试"><div><span class="room-kicker">灵感还可以继续</span><h2>把这一点喜欢，带去下一站。</h2></div><RouterLink v-for="card in suggestions" :key="card.id" :to="card.path"><span>{{card.icon}}</span><strong>{{card.title}}</strong><span aria-hidden="true">↗</span></RouterLink></aside>
     <nav v-if="!isFestival" class="resource-links" aria-label="更多小屋专题"><RouterLink v-for="item in siteSections" :key="item.id" :to="item.path">{{item.title}} ↗</RouterLink></nav>
     <footer v-if="!isFestival" class="room-footer">作品和进度保存在当前浏览器，可在作品架导出备份。这里的短篇、场景与音色为本站原创同人内容。</footer>
