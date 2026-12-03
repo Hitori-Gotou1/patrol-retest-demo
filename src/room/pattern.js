@@ -36,7 +36,15 @@ export function editPatternBar(value, operation, index, destination) {
   if (operation === 'copy') {
     if (pattern.bars.length >= maxPatternBars) throw new Error('最多十六小节；作品架的原有数量与空间限制仍适用。');
     const original = pattern.bars[index];
-    pattern.bars.splice(index + 1, 0, { ...original, id: `bar-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`, name: `${original.name.slice(0, 20)} 副本`, masks: [...original.masks] });
+    const first = pattern.bars[pattern.loop.start].id;
+    const last = pattern.bars[pattern.loop.end].id;
+    const copy = { ...original, id: `bar-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`, name: `${original.name.slice(0, 20)} 副本`, masks: [...original.masks] };
+    pattern.bars.splice(index + 1, 0, copy);
+    pattern.loop = {
+      start: pattern.bars.findIndex(bar => bar.id === first),
+      end: pattern.bars.findIndex(bar => bar.id === (original.id === last ? copy.id : last))
+    };
+    return validatePattern(pattern);
   } else if (operation === 'delete') {
     if (pattern.bars.length === 1) throw new Error('至少保留一个小节。');
     pattern.bars.splice(index, 1);

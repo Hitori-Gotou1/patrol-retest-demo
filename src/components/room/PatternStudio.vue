@@ -25,15 +25,17 @@ const selectedTrack=ref(0),stepPage=ref(0);
 const beats = [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11], [12, 13, 14, 15]];
 const bars = computed(() => patternBars(pattern.value)), masks = computed(() => bars.value[selectedBar.value]?.masks || bars.value[0].masks);
 const range = computed(() => patternRange(pattern.value));
+const copiedEnd = ref(null);
 const exportLength = computed(() => { try { return `${arrangementDuration(pattern.value, exportCycles.value).toFixed(1)} 秒 + 2.4 秒尾音`; } catch { return ''; } });
 watch(() => [sounds.preferences.effects, sounds.preferences.muted], () => { player.volume(sounds.effective('effects').value * 2); if (sounds.preferences.muted) stop(); });
 watch(audio.enabled, value => { if (!value && playing.value) { stop(); message.value = '互动音效已关闭，合奏暂停了。'; } });
 function chooseTone() { stop(); tone.value = loadLocal(guitarToneKey, defaultTone, validateTone); }
 let frame, alive = true, importRevision = 0, generation = 0, exportController,draftExternal=false,skipExternalPersist=false;
+let copyMessage;
 const draftGuard=createDraftPersistence({key,fallback:defaultPattern,read:()=>validatePattern(pattern.value),replace:value=>{skipExternalPersist=true;pattern.value=value;},validate:validatePattern,canFlush:()=>!shared.value,onExternal:({invalid,conflict})=>{draftExternal=true;stop();if(conflict){message.value='编排存在同时修改，当前内容已保留；请在草稿冲突提示中选择版本或导出当前编排。';return;}shared.value=false;selectedBar.value=0;message.value=invalid?'另一标签或同步更新了编排，但新数据无法读取；已保护原记录，请先导出当前编排。':'已收到另一标签或设备的新编排，并停止旧稿播放；迟到的旧编辑不会覆盖它。';}});
 const error = computed(() => { try { validatePattern(pattern.value); return ''; } catch (error) { return error.message; } });
 function stop() { generation++; starting.value = false; playing.value = false; cancelAnimationFrame(frame); player.stop(); currentStep.value = -1; playingBar.value = -1; }
-function persist() { if(draftGuard.conflicted){message.value='编排存在同时修改，请先处理草稿冲突；当前内容仍保留。';return false;}draftExternal=false; const saved=draftGuard.write();if(!draftExternal)message.value=saved?'编排已保存到本机。':'当前浏览器无法保存，请导出编排备份。';return saved; }
+function persist(successMessage = '编排已保存到本机。') { if(draftGuard.conflicted){message.value='编排存在同时修改，请先处理草稿冲突；当前内容仍保留。';return false;}draftExternal=false; const saved=draftGuard.write();if(!draftExternal)message.value=saved?successMessage:'当前浏览器无法保存，请导出编排备份。';return saved; }
 function tick() { if (!playing.value || !alive) return; const pos = arrangementPosition(player.elapsed(), pattern.value); currentStep.value = pos.step; playingBar.value = pos.bar; frame = requestAnimationFrame(tick); }
 async function play() {
   if (starting.value || error.value) return;
@@ -48,9 +50,33 @@ async function play() {
   } catch (error) { stop(); message.value = error.message; }
 }
 function toggle(track, step) { masks.value[track] ^= 1 << step; }
-function barAction(action, index, destination) { try { stop(); pattern.value = editPatternBar(pattern.value, action, index, destination); selectedBar.value = Math.min(action === 'copy' ? index + 1 : action === 'move' ? destination : index, bars.value.length - 1); message.value = '小节已调整；循环范围恢复为全部小节。'; } catch (error) { message.value = error.message; } }
-function setRange(part, value) { stop(); const next = toArrangement(pattern.value); next.loop[part] = Number(value); if (next.loop.start > next.loop.end) next.loop[part === 'start' ? 'end' : 'start'] = Number(value); pattern.value = validatePattern(next); }
-watch(pattern, () => { shareLink.value = ''; selectedBar.value = Math.min(selectedBar.value, bars.value.length - 1); if (error.value) { stop(); return; } if(skipExternalPersist){skipExternalPersist=false;return;}if (!shared.value) persist(); }, { deep: true });
+function barAction(action, index, destination) {
+  try {
+    stop();
+    const source = bars.value[index];
+    const extendsLoop = action === 'copy' && index === range.value.end;
+    const next = editPatternBar(pattern.value, action, index, destination);
+    pattern.value = next;
+    selectedBar.value = Math.min(action === 'copy' ? index + 1 : action === 'move' ? destination : index, next.bars.length - 1);
+    copiedEnd.value = extendsLoop ? next.bars[next.loop.end].id : null;
+    if (action === 'copy') {
+      copyMessage = `已复制${source.name}，循环第 ${next.loop.start + 1} 至 ${next.loop.end + 1} 小节。`;
+      message.value = copyMessage;
+    } else {
+      message.value = '小节已调整；循环范围恢复为全部小节。';
+    }
+  } catch (error) { message.value = error.message; }
+}
+function setRange(part, value) { stop(); copiedEnd.value = null; const next = toArrangement(pattern.value); next.loop[part] = Number(value); if (next.loop.start > next.loop.end) next.loop[part === 'start' ? 'end' : 'start'] = Number(value); pattern.value = validatePattern(next); }
+watch(pattern, () => {
+  const successMessage = copyMessage;
+  copyMessage = undefined;
+  shareLink.value = '';
+  selectedBar.value = Math.min(selectedBar.value, bars.value.length - 1);
+  if (error.value) { stop(); return; }
+  if (skipExternalPersist) { skipExternalPersist = false; return; }
+  if (!shared.value) persist(successMessage);
+}, { deep: true });
 watch(() => JSON.stringify(pattern.value), () => { if (playing.value || starting.value) stop(); });
 watch(() => route.query.pattern, raw => {
   stop(); shareLink.value = '';
@@ -84,7 +110,8 @@ onBeforeUnmount(() => { alive = false; draftGuard.destroy(); importRevision++; s
     <EditorWorkspace class="studio-workspace" title="编曲编辑" save-label="导出编排" @save="exportPattern">
       <template #canvas>
         <section class="room-console studio-console" aria-label="编曲控制台">
-          <StudioBarStrip :bars="bars" :range="range" :selected="selectedBar" :playing="playingBar" :step="currentStep" @select="selectedBar = $event"/>
+          <StudioBarStrip :bars="bars" :range="range" :selected="selectedBar" :playing="playingBar" :step="currentStep"
+            :copied-end="copiedEnd" @select="selectedBar = $event"/>
           <div class="studio-deck">
             <div class="studio-transport">
               <button type="button" class="primary" :disabled="!playing && (Boolean(error) || starting || exporting)" @click="playing ? stop() : play()">
