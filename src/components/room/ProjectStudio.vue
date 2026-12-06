@@ -1,12 +1,12 @@
 <script setup>
 import { useMediaFocus } from '../../composables/useMediaFocus.js';
-import { computed, onBeforeUnmount, ref, shallowRef, watch, watchEffect } from 'vue';
-import {defaultProject,validateProject,parseProject,projectPosition} from '../../room/projects.js';
+import { computed, onBeforeUnmount, ref, shallowRef, toRaw, watch, watchEffect } from 'vue';
+import {defaultProject,validateProject,parseProject,projectPosition,projectArtworkSource} from '../../room/projects.js';
 import {useLocalDraft} from '../../composables/useLocalDraft.js';
 import {readWorks,readDrafts,workTypes} from '../../room/workshelf.js';
 import {downloadJson} from '../../room/storage.js';
 import {downloadStage} from '../../room/exportImage.js';
-import { layoutSvgLabel, svgLabelFont } from '../../room/svgLabel.js';
+import ProjectStage from './ProjectStage.vue';
 import {lightFrame} from '../../room/creativeTools.js';
 import {patternBars} from '../../room/pattern.js';
 import {createArrangementPlayer,arrangementDuration,renderArrangement,audioBufferWav,downloadAudioBlob} from '../../audio/arrangementEngine.js';
@@ -15,14 +15,15 @@ import { concertDimensions, loadConcertImages, paintConcertFrame } from '../../r
 import {useSoundPreferences} from '../../composables/useSoundPreferences.js';
 import {useInteractionAudio} from '../../composables/useInteractionAudio.js';
 
-import {assetUrl} from '../../data/site.js';
-import {cast} from '../../data/playroom.js';
 import {recordActivity} from '../../room/activityLog.js';
 import {rasterData} from '../../services/safeMedia.js';
 const claimMedia=useMediaFocus('project',stop);
 const {state,saved,persist}=useLocalDraft('hitori-room:project:v1',defaultProject,validateProject,{validateOnSave:true});
-const stageTitle = computed(() => layoutSvgLabel(state.value.name, 900 - 2 * 36, 24));
-const works=ref(readWorks()),choices=ref({studio:'',lights:'',effects:'',backdrop:'',poster:''}),message=ref('先挑自己的编曲与灯光，再为舞台放一幅画。'),playing=ref(false),starting=ref(false),position=ref({step:0,cycle:1,fraction:0}),stage=ref(null),file=ref(null);
+const works=ref(readWorks()),choices=ref({studio:'',lights:'',effects:''}),message=ref(''),playing=ref(false),starting=ref(false),position=ref({step:0,cycle:1,fraction:0}),stage=ref(null),file=ref(null);
+const artworkSlots = {
+  backdrop: { label: '舞台背景', fallback: '项目内的背景' },
+  poster: { label: '海报或合影', fallback: '项目内的合影' }
+};
 const audio=useInteractionAudio('project-studio');
 const engine=createArrangementPlayer({createContext:()=>{const A=window.AudioContext||window.webkitAudioContext;return new A();},isHidden:()=>document.hidden});
 const sounds=useSoundPreferences(),exporting=ref(false),exportProgress=ref(0),videoOrientation=ref('landscape'),videoQuality=ref('standard'),videoLength=ref(30),format=videoFormat();
@@ -59,12 +60,50 @@ watchEffect(() => {
 }, { flush:'post' });
 let frame,generation=0,alive=true;
 const lights=computed(()=>lightFrame(state.value.lights,position.value.step,position.value.fraction));
+const overviewLights = computed(() => lightFrame(state.value.lights, 0, 0));
 const artwork=computed(()=>works.value.filter(w=>w.preview));
+watchEffect(() => {
+  const project = state.value;
+  const sources = { ...project.artworkSources };
+  let recovered = false;
+  for (const slot of Object.keys(artworkSlots)) {
+    const source = projectArtworkSource(project, slot, artwork.value);
+    if (source === sources[slot]) continue;
+    sources[slot] = source;
+    recovered = true;
+  }
+  if (recovered) project.artworkSources = sources;
+});
 const selection=(kind)=>works.value.filter(w=>w.kind===kind);
 function refresh(){works.value=readWorks();}
-function usePart(kind){try{const value=choices.value[kind];const source=value==='draft'?readDrafts().find(d=>d.kind===kind):works.value.find(w=>w.id===value);if(!source)throw new Error('先保存一份对应作品，再回来选择。');const key={studio:'pattern',lights:'lights',effects:'tone'}[kind];state.value[key]=structuredClone(source.snapshot);if(kind==='effects')state.value.useTone=true;message.value=`已装入${workTypes[kind].label}，项目会保留独立副本。`;}catch(e){message.value=e.message;}}
-function useImage(slot){const selected=works.value.find(w=>w.id===choices.value[slot]);state.value[slot]=selected?.preview||'';}
-function useStageBackdrop(){try{const value=localStorage.getItem('hitori-room:stage-background:v1');if(!rasterData(value,1500000))throw new Error();state.value.backdrop=value;message.value='已收好涂鸦墙的舞台背景。';}catch{message.value='先在涂鸦墙保存一张舞台背景。';}}
+function usePart(kind){try{const value=choices.value[kind];const source=value==='draft'?readDrafts().find(d=>d.kind===kind):works.value.find(w=>w.id===value);if(!source)throw new Error('先保存一份对应作品，再回来选择。');const key={studio:'pattern',lights:'lights',effects:'tone'}[kind];state.value[key]=structuredClone(toRaw(source.snapshot));if(kind==='effects')state.value.useTone=true;message.value=`已装入${workTypes[kind].label}，项目会保留独立副本。`;}catch(e){message.value=e.message;}}
+function setArtwork(slot, image, source) {
+  const sources = { ...state.value.artworkSources };
+  if (source) sources[slot] = source;
+  else delete sources[slot];
+  state.value[slot] = image;
+  state.value.artworkSources = sources;
+}
+function useImage(slot, event) {
+  const selected = artwork.value.find(work => work.id === event.target.value);
+  event.target.value = '';
+  if (!selected) return;
+  setArtwork(slot, selected.preview, { id: selected.id, title: selected.title });
+  message.value = `${artworkSlots[slot].label}已装入「${selected.title}」。`;
+}
+function removeImage(slot) {
+  setArtwork(slot, '');
+  message.value = `已移除${artworkSlots[slot].label}。`;
+  document.getElementById(`project-artwork-${slot}`)?.focus({ preventScroll: true });
+}
+function useStageBackdrop() {
+  try {
+    const image = rasterData(localStorage.getItem('hitori-room:stage-background:v1'), 1500000);
+    if (!image) throw new Error();
+    setArtwork('backdrop', image, { title: '涂鸦墙舞台背景' });
+    message.value = '已收好涂鸦墙的舞台背景。';
+  } catch { message.value = '先在涂鸦墙保存一张舞台背景。'; }
+}
 function stop(){generation++;playing.value=false;starting.value=false;cancelAnimationFrame(frame);audio.stop();engine.stop();}
 function tick(){if(!playing.value)return;const elapsed=engine.elapsed(),pos=projectPosition(elapsed,state.value);previewTime.value=elapsed/1000;if(elapsed>=projectSeconds.value*1000){stop();message.value='这场演出完成了，可以保存项目，或再演一遍。';recordActivity('project',state.value.name,JSON.stringify(state.value));return;}if(!pos.done)position.value=pos;frame=requestAnimationFrame(tick);}
 async function play(){stop();const token=++generation;starting.value=true;try{validateProject(state.value);const enabling=audio.setEnabled(true),beginning=engine.play(state.value.pattern,{cycles:state.value.cycles,tone:state.value.tone,useTone:state.value.useTone,volume:sounds.effective('effects').value*2});const [enabled,ready]=await Promise.all([enabling,beginning]);if(!alive||token!==generation)return;if(document.hidden||!enabled||!ready)throw new Error(sounds.preferences.muted?'请先关闭总静音，再开始演出。':'音效暂未准备好，请再点一次播放。');claimMedia();starting.value=false;playing.value=true;message.value='灯光与编曲正在按同一个音频时钟演出。';frame=requestAnimationFrame(tick);}catch(e){stop();message.value=e.message;}}
@@ -72,7 +111,7 @@ async function video(){if(exporting.value)return;stop();exportController=new Abo
 async function wav(){if(exporting.value)return;stop();exportController=new AbortController();exporting.value=true;exportProgress.value=0;try{const result=await renderArrangement(state.value.pattern,{cycles:state.value.cycles,tone:state.value.tone,useTone:state.value.useTone,signal:exportController.signal,onProgress:p=>exportProgress.value=p});if(alive){downloadAudioBlob(audioBufferWav(result.buffer),'hitori-live-arrangement.wav');message.value=`演出音频已生成：${result.duration.toFixed(1)}秒。`;}}catch(e){if(alive)message.value=e.name==='AbortError'?'已取消导出。':e.message;}finally{if(alive)exporting.value=false;}}
 async function importFile(e){const f=e.target.files?.[0];if(!f)return;try{if(f.size>2200000)throw new Error('项目文件不能超过2.2MB。');const next=parseProject(await f.text());if(!alive)return;stop();state.value=next;message.value='已载入完整项目，包括编曲、灯光、音色与画面。';}catch(error){message.value=error.message;}finally{e.target.value='';}}
 function exportProject(){try{persist();downloadJson(validateProject(state.value),'hitori-live-project.json');message.value='整场演出已打包，导入项目即可继续播放与编辑。';}catch(e){message.value=e.message;}}
-async function photo(){try{await downloadStage(stage.value,'hitori-live-stage.png');message.value='演出画面已保存。';}catch(e){message.value=e.message;}}
+async function photo(){try{await downloadStage(stage.value?.element,'hitori-live-stage.png');message.value='演出画面已保存。';}catch(e){message.value=e.message;}}
 function hidden(){if(document.hidden)stop();}
 watch(()=>JSON.stringify(state.value),stop);watch(audio.enabled,v=>{if(!v)stop();});watch(()=>[sounds.preferences.effects,sounds.preferences.muted],()=>{engine.volume(sounds.effective('effects').value*2);if(sounds.preferences.muted)stop();});
 window.addEventListener('hitori:works-changed',refresh);document.addEventListener('visibilitychange',hidden);
@@ -84,12 +123,7 @@ onBeforeUnmount(()=>{alive=false;exportController?.abort();stop();engine.dispose
    <h2 id="project-title">把今晚，排成一场完整演出。</h2>
    <p class="room-intro">编曲与灯光共享节拍，舞台画面和作品作为副本保存在项目里。</p>
  </header><div class="room-fields"><label class="room-field">演出名称<input v-model="state.name" maxlength="60"></label><label class="room-field">速度 BPM<input v-model.number="state.pattern.bpm" type="number" min="60" max="180"></label><label class="room-field">循环次数<select aria-label="循环次数" v-model.number="state.cycles"><option v-for="n in [1,2,4,8,16]" :key="n" :value="n">{{n}}轮</option></select></label></div>
- <svg ref="stage" viewBox="0 0 900 520" class="project-stage" role="img" aria-label="完整演出舞台"><defs><linearGradient v-for="(light,i) in lights" :id="`project-light-${i}`" :key="i" x2="0" y2="1"><stop :stop-color="light.color" stop-opacity=".65"/><stop offset="1" :stop-color="light.color" stop-opacity=".06"/></linearGradient></defs><rect width="900" height="520" fill="#292334"/><image v-if="state.backdrop" :href="state.backdrop" width="900" height="450" preserveAspectRatio="xMidYMid slice" opacity=".65"/><path d="M0 55Q150 150 300 55Q450 150 600 55Q750 150 900 55V0H0Z" fill="#59415c"/><rect y="430" width="900" height="90" fill="#654c64"/><g v-for="(l,i) in lights" :key="i" :opacity="l.intensity"><path :d="`M${150+i*300} 35L${l.x-160} 445L${l.x+160} 445Z`" :fill="`url(#project-light-${i})`"/><ellipse :cx="l.x" cy="435" rx="155" ry="20" :fill="l.color" opacity=".5"/></g><image v-if="state.poster" :href="state.poster" x="28" y="170" width="130" height="175" preserveAspectRatio="xMidYMid meet"/><image v-for="(m,i) in cast" :key="m.id" :href="assetUrl(m.image)" :x="190+i*155" y="260" width="110" height="175"/>
-   <text x="450" :y="stageTitle.lines.length === 1 ? 485 : 468" text-anchor="middle" fill="#f4dfe7"
-     :font-family="svgLabelFont" :font-size="stageTitle.fontSize">
-     <tspan v-for="(line, i) in stageTitle.lines" :key="i" x="450" :dy="i ? 28 : 0">{{ line }}</tspan>
-   </text>
- </svg>
+ <ProjectStage ref="stage" class="project-stage" :project="state" :lights="lights" label="完整演出舞台" />
  <div class="timeline-steps" aria-label="当前演出步数"><span v-for="n in 16" :key="n" :class="{on:position.step===n-1}"></span></div><p class="room-hint">第{{position.cycle}}轮 / {{state.cycles}}轮 · 第{{(position.bar||0)+1}} / {{patternBars(state.pattern).length}} 小节 · 第{{position.step+1}}步</p><div class="room-actions"><button v-if="!playing" id="project-play" class="primary" type="button" :disabled="starting||exporting" @click="play">{{starting?'准备中…':'开始完整演出'}}</button><button v-else type="button" @click="stop">停止演出</button><button type="button" @click="photo">保存演出画面 PNG</button><button type="button" @click="exportProject">导出完整项目 JSON</button><button type="button" @click="file.click()">导入完整项目</button><input ref="file" hidden type="file" accept=".json,application/json" aria-label="选择演出项目" @change="importFile"></div>
  <section class="project-video" aria-labelledby="project-video-title">
   <h3 id="project-video-title">把这一场演出带走</h3>
@@ -127,7 +161,33 @@ onBeforeUnmount(()=>{alive=false;exportController?.abort();stop();engine.dispose
     </div>
   </div>
  </section>
- <div class="project-parts"><div v-for="(label,kind) in {studio:'编曲',lights:'灯光',effects:'吉他音色'}" :key="kind"><label class="room-field">从作品架装入{{label}}<select v-model="choices[kind]"><option value="">选择一个版本</option><option value="draft">当前本机草稿</option><option v-for="w in selection(kind)" :key="w.id" :value="w.id">{{w.title}}</option></select></label><div class="room-actions"><button type="button" @click="usePart(kind)">装入{{label}}</button><RouterLink :to="`/room/${kind}`">去编辑 ↗</RouterLink></div></div><div v-for="(label,slot) in {backdrop:'舞台背景',poster:'海报或合影'}" :key="slot"><label class="room-field">{{label}}<select v-model="choices[slot]" @change="useImage(slot)"><option value="">不放画面</option><option v-for="w in artwork" :key="w.id" :value="w.id">{{w.title}}</option></select></label></div></div><div class="room-actions"><button type="button" @click="useStageBackdrop">装入涂鸦墙舞台背景</button><label class="room-check"><input v-model="state.useTone" type="checkbox">使用项目内的吉他音色</label></div><p role="status" class="room-status">{{message}}</p><p class="room-hint">{{saved?'项目草稿已保存在本机。':'本机暂不能保存，请导出项目备份。'}} 上方“存入作品架”可以保留多个完整演出版本。离开页面或切到后台会停止播放。</p></section></template>
+ <div class="project-parts"><div v-for="(label,kind) in {studio:'编曲',lights:'灯光',effects:'吉他音色'}" :key="kind"><label class="room-field">从作品架装入{{label}}<select v-model="choices[kind]"><option value="">选择一个版本</option><option value="draft">当前本机草稿</option><option v-for="w in selection(kind)" :key="w.id" :value="w.id">{{w.title}}</option></select></label><div class="room-actions"><button type="button" @click="usePart(kind)">装入{{label}}</button><RouterLink :to="`/room/${kind}`">去编辑 ↗</RouterLink></div></div></div>
+ <section class="project-artwork" aria-labelledby="project-artwork-title">
+   <h3 id="project-artwork-title">舞台画面</h3>
+   <div class="project-artwork-layout">
+     <figure class="project-overview">
+       <figcaption>舞台合成 <strong>{{ state.name }}</strong></figcaption>
+       <ProjectStage :project="state" :lights="overviewLights" :show-title="false" label="舞台合成预览" />
+     </figure>
+     <div class="project-artwork-slots">
+       <article v-for="(details, slot) in artworkSlots" :key="slot" class="project-artwork-card">
+         <h4>{{ details.label }}</h4>
+         <p class="project-artwork-name">{{ state[slot] ? state.artworkSources?.[slot]?.title || details.fallback : '不放画面' }}</p>
+         <div class="project-artwork-image">
+           <img v-if="state[slot]" :src="state[slot]" :alt="`${details.label}的完整画面`" />
+         </div>
+         <div class="project-artwork-actions">
+           <select :id="`project-artwork-${slot}`" :aria-label="`${state[slot] ? '更换作品' : '选择作品'} · ${details.label}`" @change="useImage(slot, $event)">
+             <option value="" disabled selected>{{ state[slot] ? '更换作品' : '选择作品' }}</option>
+             <option v-for="work in artwork" :key="work.id" :value="work.id">{{ work.title }}</option>
+           </select>
+           <button v-if="state[slot]" type="button" :aria-label="`移除此画面 · ${details.label}`" @click="removeImage(slot)">移除此画面</button>
+         </div>
+       </article>
+     </div>
+   </div>
+ </section>
+ <div class="room-actions"><button type="button" @click="useStageBackdrop">装入涂鸦墙舞台背景</button><label class="room-check"><input v-model="state.useTone" type="checkbox">使用项目内的吉他音色</label></div><p role="status" class="room-status">{{message}}</p><p class="room-hint">{{saved?'项目草稿已保存在本机。':'本机暂不能保存，请导出项目备份。'}} 上方“存入作品架”可以保留多个完整演出版本。离开页面或切到后台会停止播放。</p></section></template>
 
 <style scoped>
 .project-room .project-video { background:#f3e2d5; border:1px solid #bc9c9f; margin:19px 0; padding:clamp(10px,2vw,23px); }
@@ -145,10 +205,27 @@ onBeforeUnmount(()=>{alive=false;exportController?.abort();stop();engine.dispose
 .project-scrub input { grid-column:1/-1; accent-color:#efb7c9; }
 .project-export-options .room-fields { grid-template-columns:1fr; margin-block:12px; gap:9px; }
 .project-export-options progress { width:100%; }
+.project-artwork { margin-block: 18px; padding: clamp(12px, 2vw, 22px); border: 1px solid #856379; background: #302635; color: #f9e9df; }
+.project-artwork h3 { margin: 0 0 12px; color: inherit; font-size: 1.125rem; }
+.project-artwork-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.32fr); gap: 14px; align-items: start; }
+.project-overview { min-width: 0; margin: 0; background: #211b29; border: 1px solid #8f7087; }
+.project-overview figcaption { padding: 9px 11px; color: #e7bbc9; overflow-wrap: anywhere; font-size: .83rem; }
+.project-overview figcaption strong { margin-inline-start: .6em; color: #fff3e5; }
+.project-overview svg { display: block; width: 100%; height: auto; }
+.project-artwork-slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.project-artwork-card { display: grid; align-content: start; gap: 6px; min-width: 0; padding: 10px; border: 1px solid #c397a4; background: #faf0e0; color: #493548; }
+.project-artwork-card h4 { margin: 0; color: #764c67; font-size: .8rem; }
+.project-artwork-name { min-width: 0; margin: 0; font-size: .95rem; font-weight: 700; overflow-wrap: anywhere; }
+.project-artwork-image { display: grid; place-items: center; aspect-ratio: 1.7; background: #ead6cb; border: 1px solid #d1adb0; }
+.project-artwork-image img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.project-artwork-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.project-room .project-artwork-actions :is(select, button) { min-height: 44px; min-width: 0; max-width: 100%; padding: 5px 8px; border: 1px solid #ad889b; background: #fff9ef; color: #52384e; font-size: .83rem; }
+.project-artwork-actions select { flex: 1 1 9em; }
 @media(max-width:760px) {
   .project-viewfinder { grid-template-columns:minmax(0,1fr); }
   .project-monitor { padding:9px; }
   .is-portrait .project-picture canvas { width:min(100%,208px); }
   .project-export-options .room-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .project-artwork-layout, .project-artwork-slots { grid-template-columns: minmax(0, 1fr); }
 }
 </style>
