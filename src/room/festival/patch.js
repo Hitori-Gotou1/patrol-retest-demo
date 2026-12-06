@@ -1,9 +1,22 @@
 import { art, circle, clamp, cream, inset, line, registration, rect, text, weft, xml } from './art.js';
 
 const makePins = positions => positions.map(([x, y], index) => ({ x, y, id: String.fromCharCode(65 + index) }));
-const emptyPins = Array.from({ length: 7 }, (_, row) =>
-  Array.from({ length: 7 }, (_, col) => ({ id: `${String.fromCharCode(65 + row)}${col + 1}`, x: 72 + col * 26, y: 72 + row * 26 }))
+export const blankNeedleCount = 7;
+const blankNeedlePitch = 26;
+const blankNeedleOrigin = 72;
+const emptyPins = Array.from({ length: blankNeedleCount }, (_, row) =>
+  Array.from({ length: blankNeedleCount }, (_, col) => ({
+    id: `${String.fromCharCode(65 + row)}${col + 1}`,
+    x: blankNeedleOrigin + col * blankNeedlePitch,
+    y: blankNeedleOrigin + row * blankNeedlePitch
+  }))
 ).flat();
+const gridStart = blankNeedleOrigin - blankNeedlePitch / 2;
+const gridSize = blankNeedleCount * blankNeedlePitch;
+const gridLines = `<path d="${Array.from({ length: blankNeedleCount - 1 }, (_, index) => {
+  const at = gridStart + (index + 1) * blankNeedlePitch;
+  return `M${at} ${gridStart}v${gridSize} M${gridStart} ${at}h${gridSize}`;
+}).join(' ')}" stroke="#8a6452" stroke-width=".55" opacity=".44"/>`;
 
 export const templates = {
   pick: { name: '拨片', pins: makePins([[101, 85], [199, 85], [227, 125], [173, 210], [127, 210], [73, 125], [99, 169], [201, 169]]), outline: 'M101 85 Q150 62 199 85 Q225 96 227 125 Q218 154 201 169 L173 210 Q150 246 127 210 L99 169 Q80 147 73 125 Q75 95 101 85Z' },
@@ -118,7 +131,7 @@ function crossover(item, crossings) {
 
 let maskNumber = 0;
 
-export function patchArt(piece, { side = 'front', guide = false, latest, showCrossings = false, shadow = true } = {}) {
+export function patchArt(piece, { side = 'front', guide = false, latest, showCrossings = false, shadow = true, grid = false } = {}) {
   const isBack = side === 'back';
   const path = edges[piece.edge].path;
   const clothId = `fest-weft-${++maskNumber}`;
@@ -152,7 +165,13 @@ export function patchArt(piece, { side = 'front', guide = false, latest, showCro
     <path d="${path}" fill="none" stroke="#886144" stroke-width="10"/>
     <path d="${path}" fill="none" stroke="#fbe3ae" stroke-width="7.2" stroke-dasharray="1.5 ${piece.spacing}"/>
     ${guide ? `<path d="${templates[piece.template].outline}" stroke="#70554e" stroke-width="1.45" stroke-dasharray="4 4" fill="none"/>` : ''}
-    ${strands}${crossingLabels}`);
+    ${grid ? gridLines : ''}${strands}${crossingLabels}`);
+}
+
+export function blankNeedleArt(piece, latest) {
+  const cloth = patchArt(piece, { latest, grid: true });
+  const crop = `${gridStart} ${gridStart} ${gridSize} ${gridSize}`;
+  return art(gridSize, gridSize, inset(cloth, 0, 0, gridSize, gridSize, crop));
 }
 
 export const hoopBox = { width: 460, height: 366, x: 80, y: 31 };

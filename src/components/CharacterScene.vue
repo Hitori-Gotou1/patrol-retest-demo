@@ -1,10 +1,10 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import members from '../data/characters.json' with { type: 'json' };
 import { useSceneMotion } from '../composables/useSceneMotion.js';
 import { useCharacterTransition } from '../composables/useCharacterTransition.js';
 import { liveModeActive } from '../composables/useInteractionSession.js';
-import { interactionFeatures } from '../data/interactions.js';
+import { easterEggSettings, interactionFeatures } from '../data/interactions.js';
 import CharacterEasterEgg from './CharacterEasterEgg.vue';
 import InstrumentPanel from './InstrumentPanel.vue';
 import '../styles/character-enhancements.css';
@@ -38,6 +38,7 @@ const companionStyle = computed(() => ({
 }));
 const asset = path => `${import.meta.env.BASE_URL}${path}`;
 let reactionIndex = 0;
+let reactionTimer;
 let pointerStart = null;
 let lastSwipe = 0;
 
@@ -80,9 +81,16 @@ function portraitReaction() {
   if (interactionFeatures.easterEggs) { easterEgg.value?.trigger(); return; }
   const lines = member.value.reactions;
   reaction.value = lines[reactionIndex++ % lines.length];
+  clearTimeout(reactionTimer);
+  reactionTimer = setTimeout(() => { reaction.value = ''; }, easterEggSettings.durationMs);
   react();
 }
-watch(selectedIndex, () => { reaction.value = ''; reactionIndex = 0; });
+watch(requestedIndex, () => {
+  clearTimeout(reactionTimer);
+  reaction.value = '';
+  reactionIndex = 0;
+}, { flush: 'sync' });
+onBeforeUnmount(() => clearTimeout(reactionTimer));
 </script>
 
 <template>
@@ -98,11 +106,17 @@ watch(selectedIndex, () => { reaction.value = ''; reactionIndex = 0; });
         <div class="cast-controls"><span id="character-counter">{{ counter }}</span><button id="character-prev" type="button" aria-label="上一位成员" @click="choose(requestedIndex - 1)">←</button><button id="character-next" type="button" aria-label="下一位成员" @click="choose(requestedIndex + 1)">→</button></div>
       </div>
       <div id="character-panel" ref="content" class="cast-content" role="tabpanel" :aria-labelledby="`tab-${member.id}`" :aria-busy="busy" tabindex="0">
-        <article class="character-view cast-view" :data-character="member.id">
+        <article class="character-view cast-view" :class="{ 'has-response': reaction, 'has-long-response': reaction.length > 34 }" :data-character="member.id">
           <header class="cast-identity">
             <h3>{{ member.name }}</h3><p lang="ja">{{ member.nameJa }}</p>
             <span class="cast-role">{{ member.role }}</span><span class="cast-cv">CV. {{ member.cv }}</span>
           </header>
+          <div class="cast-response" :class="{ 'visually-hidden': !reaction }" role="status" aria-atomic="true">
+            <template v-if="reaction">
+              <span class="cast-response-title">{{ member.givenName }}的回应</span>
+              <p>{{ reaction }}</p>
+            </template>
+          </div>
           <div ref="art" class="cast-art" @pointerdown="startSwipe" @pointerup="finishSwipe" @pointercancel="pointerStart = null">
             <div ref="baseLayer" class="cast-background cast-background-base" aria-hidden="true"></div>
             <div ref="revealLayer" class="cast-background cast-background-reveal" aria-hidden="true"></div>
@@ -139,7 +153,7 @@ watch(selectedIndex, () => { reaction.value = ''; reactionIndex = 0; });
             </div>
             <div class="cast-portrait-motion"><div class="cast-portrait-parallax"><div class="cast-portrait-float">
               <CharacterEasterEgg ref="easterEgg" :member="member" :blocked="interactionBlocked" @message="reaction = $event">
-                <button class="cast-portrait-trigger" type="button" :aria-label="`轻点${member.name}，查看原创角色印象`" @click="portraitReaction">
+                <button class="cast-portrait-trigger" type="button" :aria-label="`轻点${member.name}，听听她的回应`" @click="portraitReaction">
                   <img class="character-portrait cast-portrait-image" :src="asset(member.portrait)" :alt="member.portraitAlt" :style="portraitStyle" :width="member.portraitSize?.width" :height="member.portraitSize?.height">
                   <!-- 共用人物的转场和反应容器，切换、漂浮及躲箱时两种形象保持同步。 -->
                   <span v-if="member.thumbnail" class="cast-companion" :style="companionStyle" aria-hidden="true">
@@ -150,10 +164,12 @@ watch(selectedIndex, () => { reaction.value = ''; reactionIndex = 0; });
             </div></div></div>
             <div class="cast-art-caption cast-peripheral"><span>{{ member.artNote }}</span><small v-if="member.placeholder">原创图形占位</small><small v-else>轻点人物，听听她的心声</small></div>
           </div>
-          <div class="cast-details">
+          <div class="cast-bio">
             <p class="cast-description cast-reveal-item">{{ member.description }}</p>
             <ul class="cast-personality cast-reveal-item" aria-label="性格关键词"><li v-for="trait in member.personality" :key="trait">{{ trait }}</li></ul>
-            <blockquote class="cast-quote cast-reveal-item"><span>{{ member.lineKind }}</span><p aria-live="polite">{{ reaction || member.originalLine }}</p></blockquote>
+          </div>
+          <blockquote class="cast-quote cast-reveal-item"><span>{{ member.lineKind }}</span><p>{{ member.originalLine }}</p></blockquote>
+          <div class="cast-details">
             <p class="cast-connection cast-reveal-item"><span>{{ member.connectionTitle }}</span>{{ member.connection }}</p>
             <InstrumentPanel v-if="interactionFeatures.instruments" :member="member" :disabled="interactionBlocked" />
           </div>

@@ -579,6 +579,77 @@ body:has(.festival-page) .room-companion { display: none; }
   color: #fff6e8;
   border-color: #fff0d0;
 }
+.fest-needle-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-bottom: 10px; }
+.festival-page .fest-needle-toolbar button {
+  min-height: 44px;
+  padding: 5px 11px;
+  border: 1px solid #b28a71;
+  border-radius: 4px;
+  background: #443139;
+  color: #fff2df;
+}
+.festival-page .fest-needle-toolbar button[aria-pressed="true"] { background: #f2d6b0; color: #472d34; }
+.fest-needle-state { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; margin: 0; color: #f4dec7; font-size: .8rem; }
+.fest-needle-state strong { background: #f2d6b0; padding: 3px 8px; color: #56352f; border-radius: 3px; }
+.fest-needle-state span { display: flex; align-items: center; gap: 6px; }
+.fest-needle-state i { width: .7rem; height: .7rem; border-radius: 50%; box-shadow: inset 0 0 0 1px #fff6; }
+.fest-needle-layout { display: grid; justify-items: center; min-width: 0; }
+.fest-needle-overview { display: none; margin: 0; min-width: 0; color: #f1d7bd; font-size: .75rem; }
+.fest-needle-overview svg { border: 1px solid #a37a64; border-radius: 4px; }
+.fest-needle-overview figcaption { margin-top: 6px; text-align: center; }
+.fest-needle-scroll { width: min(100%, 416px); overflow-x: auto; }
+.fest-needle-chart {
+  --needle-axis: 35px;
+  display: grid;
+  grid-template-columns: var(--needle-axis) minmax(0, 1fr);
+  grid-template-rows: 26px auto;
+  min-width: calc(var(--needle-count) * 44px + var(--needle-axis));
+  background: #4d3735;
+  color: #f7e1c7;
+  font: 700 .82rem/1 ui-monospace, monospace;
+}
+.fest-needle-columns, .fest-needle-rows { display: grid; }
+.fest-needle-columns { grid-column: 2; grid-template-columns: repeat(var(--needle-count), minmax(0, 1fr)); }
+.fest-needle-rows { grid-row: 2; grid-template-rows: repeat(var(--needle-count), minmax(0, 1fr)); }
+.fest-needle-chart :is(.fest-needle-columns, .fest-needle-rows) span { display: grid; place-items: center; }
+.fest-needle-chart .is-selected { background: #ffe7b7; color: #482c27; }
+.fest-needle-fabric {
+  position: relative;
+  display: grid;
+  grid-template: repeat(var(--needle-count), minmax(0, 1fr)) / repeat(var(--needle-count), minmax(0, 1fr));
+  grid-area: 2 / 2;
+  aspect-ratio: 1;
+  background: #b78e6b;
+}
+.fest-needle-fabric .fest-art { position: absolute; inset: 0; pointer-events: none; }
+.festival-page .fest-needle-cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  touch-action: pan-x pan-y pinch-zoom;
+}
+.festival-page .fest-needle-cell:focus-visible { outline: 2px dashed #59302e; outline-offset: -3px; }
+.festival-page .fest-needle-cell[aria-pressed="true"]::after {
+  content: '';
+  width: 19px;
+  aspect-ratio: 1;
+  border: 2px solid var(--needle-color);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #ffefbf, 0 0 0 4px var(--needle-color);
+  pointer-events: none;
+}
+.festival-page .fest-overlay .fest-needle-grid { background: transparent; border: 1px solid transparent; box-shadow: none; touch-action: pan-y; }
+.festival-page .fest-overlay .fest-needle-grid[aria-pressed="true"] { background: transparent; border: 2px solid #613349; }
+@media (min-width: 70rem) {
+  .fest-needle-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 416px); gap: 14px; align-items: start; }
+  .fest-needle-overview { display: block; }
+  .fest-needle-chart { --needle-axis: 24px; }
+}
 
 .fest-animation .fest-surface { background: #2d2735; border-color: #95808a; }
 .fest-onion-legend {

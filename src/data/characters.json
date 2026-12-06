@@ -2,6 +2,7 @@
   {
     "id": "hitori",
     "name": "后藤一里",
+    "givenName": "一里",
     "nameJa": "後藤 ひとり",
     "romanizedName": "Hitori Gotoh",
     "role": "主音吉他 · 作词",
@@ -80,6 +81,7 @@
   {
     "id": "nijika",
     "name": "伊地知虹夏",
+    "givenName": "虹夏",
     "nameJa": "伊地知 虹夏",
     "romanizedName": "Nijika Ijichi",
     "role": "鼓手",
@@ -157,6 +159,7 @@
   {
     "id": "ryo",
     "name": "山田凉",
+    "givenName": "凉",
     "nameJa": "山田 リョウ",
     "romanizedName": "Ryo Yamada",
     "role": "贝斯",
@@ -234,6 +237,7 @@
   {
     "id": "kita",
     "name": "喜多郁代",
+    "givenName": "郁代",
     "nameJa": "喜多 郁代",
     "romanizedName": "Ikuyo Kita",
     "role": "吉他 · 主唱",

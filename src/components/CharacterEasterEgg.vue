@@ -1,6 +1,6 @@
 <script setup>
 import {motionPreference as createMotionQuery} from '../room/preferences.js';
-import { ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
+import { computed, ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { gsap } from 'gsap';
 import { characterReactions, easterEggSettings as settings } from '../data/interactions.js';
 import { createInteractionCounter } from '../composables/interactionCounter.js';
@@ -8,7 +8,12 @@ import { createInteractionCounter } from '../composables/interactionCounter.js';
 const props = defineProps({ member: { type: Object, required: true }, blocked: Boolean });
 const emit = defineEmits(['message']);
 const root = ref(null), portrait = ref(null), box = ref(null), effects = ref(null);
-const state = ref('idle'), line = ref('');
+const state = ref('idle');
+const boxHint = computed(() => ({
+  hiding: '等、等一下！让我先躲一小会儿……',
+  boxed: '纸箱里暂时安全。轻点纸箱，叫我出来吧。',
+  returning: '出来了……今天也勇敢了一点点。'
+})[state.value]);
 const counter = createInteractionCounter(settings);
 let animation, timer, media, observer, disposed = false, lastLine = -1;
 const asset = path => `${import.meta.env.BASE_URL}${path}`;
@@ -22,9 +27,8 @@ function clearAnimation() {
 }
 function reset() {
   clearAnimation(); counter.reset();
-  state.value = 'idle'; line.value = ''; emit('message', '');
+  state.value = 'idle'; emit('message', '');
 }
-function message(text) { line.value = text; emit('message', text); }
 function randomLine() {
   const lines = characterReactions[props.member.id];
   // 尽量不连续抽到相同台词，所有句子均为本站原创互动文案。
@@ -34,11 +38,11 @@ function randomLine() {
 async function hideInBox() {
   // autoAlpha 隐藏人物时浏览器可能先移走焦点，因此在退场前记录意图。
   const restoreFocus = portrait.value?.contains(document.activeElement);
-  state.value = 'hiding'; message('等、等一下！让我先躲一小会儿……');
+  state.value = 'hiding'; emit('message', '');
   await nextTick();
   if (disposed || props.blocked || state.value !== 'hiding') return;
   const complete = () => {
-    state.value = 'boxed'; message('纸箱里暂时安全。轻点纸箱，叫我出来吧。');
+    state.value = 'boxed';
     // 仅在键盘焦点原本位于人物上时移交焦点，不打断其他操作。
     if (restoreFocus && (document.activeElement === document.body || portrait.value?.contains(document.activeElement))) nextTick(() => box.value?.focus({ preventScroll: true }));
   };
@@ -60,7 +64,7 @@ function trigger() {
   clearAnimation();
   if (props.member.id === 'hitori' && kind === 'box') { hideInBox(); return; }
   state.value = props.member.id === 'hitori' ? kind : 'reacting';
-  message(randomLine());
+  emit('message', randomLine());
   if (!media?.matches) {
     const id = props.member.id;
     animation = gsap.timeline();
@@ -71,12 +75,12 @@ function trigger() {
     animation.fromTo(effects.value.children, { scale: .55, opacity: 0, y: 8 }, { scale: 1.15, opacity: .8, y: -5, duration: .35, stagger: .05 }, 0)
       .to(effects.value.children, { opacity: 0, y: -16, duration: .5, stagger: .04 }, .55);
   }
-  timer = setTimeout(() => { clearAnimation(); state.value = 'idle'; message(''); }, settings.durationMs);
+  timer = setTimeout(() => { clearAnimation(); state.value = 'idle'; emit('message', ''); }, settings.durationMs);
 }
 async function release() {
   if (!['hiding', 'boxed'].includes(state.value) || props.blocked) return;
   const restoreFocus = document.activeElement === box.value;
-  clearAnimation(); state.value = 'returning'; message('出来了……今天也勇敢了一点点。');
+  clearAnimation(); state.value = 'returning';
   const complete = () => {
     reset();
     if (restoreFocus) nextTick(() => { if (!disposed && !props.blocked) portrait.value?.querySelector('button')?.focus({ preventScroll: true }); });
@@ -105,7 +109,7 @@ defineExpose({ trigger, reset });
     <div ref="effects" class="egg-marks" aria-hidden="true">
       <i class="egg-ring"></i><span>{{ member.id === 'kita' ? '✦' : member.id === 'nijika' ? '♩' : member.id === 'ryo' ? '≈' : '〃' }}</span><span>{{ member.id === 'kita' ? '✧' : member.id === 'nijika' ? '♪' : member.id === 'ryo' ? '≋' : '！' }}</span>
     </div>
-    <p v-if="line" class="egg-speech" role="status">{{ line }}<small>小屋原创互动</small></p>
+    <p class="egg-box-hint" :class="{ 'visually-hidden': !boxHint }" role="status">{{ boxHint }}</p>
     <button v-show="['hiding', 'boxed', 'returning'].includes(state)" id="character-box" ref="box" class="egg-box" type="button" aria-label="轻点纸箱，让后藤一里重新出现" :disabled="state === 'returning'" @click.stop="release" @pointerdown.stop @pointerup.stop><img :src="asset(settings.boxAsset)" alt="写着ひとり的纸箱" width="320" height="220"><span>轻点，叫我出来 ↗</span></button>
   </div>
 </template>
@@ -119,12 +123,13 @@ defineExpose({ trigger, reset });
 [data-kind=ryo] .egg-ring{border-radius:0;height:40px;top:40%;border-inline:0;border-width:1px}
 [data-kind=nijika] .egg-marks span{width:44px;height:44px;display:grid;place-items:center;font-size:24px;border:2px solid currentColor;border-radius:50%}
 [data-state=panic] .egg-ring{border-style:dashed}
-.egg-speech{position:absolute;top:3%;left:0;z-index:4;max-width:190px;margin:0;padding:13px 16px;background:var(--cast-paper);color:var(--cast-ink);border:1px solid currentColor;box-shadow:4px 4px 0 var(--cast-deep);font-size:12px;line-height:1.65;transform:rotate(-3deg);pointer-events:none}
-.egg-speech:after{content:'';position:absolute;bottom:-9px;right:20px;width:14px;height:14px;background:var(--cast-paper);border-right:1px solid;border-bottom:1px solid;transform:skewY(30deg)}
-.egg-speech small{display:block;font-size:8px;letter-spacing:2px;opacity:.6;margin-top:6px}
+.egg-box-hint{position:absolute;top:3%;left:0;z-index:4;max-width:190px;margin:0;padding:13px 16px;background:var(--cast-paper);color:var(--cast-ink);border:1px solid currentColor;box-shadow:4px 4px 0 var(--cast-deep);font-size:12px;line-height:1.65;transform:rotate(-3deg);pointer-events:none}
+.egg-box-hint:after{content:'';position:absolute;bottom:-9px;right:20px;width:14px;height:14px;background:var(--cast-paper);border-right:1px solid;border-bottom:1px solid;transform:skewY(30deg)}
+.egg-box-hint:empty{margin:0;padding:0;border:0}
+.egg-box-hint:empty::after{display:none}
 .egg-box{position:absolute;z-index:5;width:clamp(150px,66%,260px);left:50%;bottom:4%;margin-left:clamp(-130px,-33%,-75px);border:0;background:none;color:var(--cast-ink);padding:0;cursor:pointer;transform-origin:50% 85%;touch-action:manipulation}
 .egg-box img{width:100%;height:auto;display:block;filter:drop-shadow(0 8px 0 #422c2917)}
 .egg-box span{font-size:10px;display:inline-block;border-bottom:1px dashed;margin-top:7px}
-@media(max-width:760px){.egg-speech{max-width:112px;font-size:11px;top:0;left:-8px;padding:9px 10px}.egg-marks span{font-size:32px}.egg-box{bottom:3%}}
-@media(prefers-reduced-motion:reduce){.egg-speech{transform:none}}
+@media(max-width:760px){.egg-box-hint{max-width:112px;font-size:11px;top:0;left:-8px;padding:9px 10px}.egg-marks span{font-size:32px}.egg-box{bottom:3%}}
+@media(prefers-reduced-motion:reduce){.egg-box-hint{transform:none}}
 </style>
