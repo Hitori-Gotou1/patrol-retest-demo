@@ -40,7 +40,7 @@ const asset = path => `${import.meta.env.BASE_URL}${path}`;
 let reactionIndex = 0;
 let reactionTimer;
 let pointerStart = null;
-let lastSwipe = 0;
+let lastSwipe = -Infinity;
 
 function choose(index, { focus = false } = {}) {
   const normalized = (index + members.length) % members.length;

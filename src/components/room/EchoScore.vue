@@ -6,7 +6,8 @@ const props = defineProps({
   beats:{ type:Number,required:true },
   answers:{ type:Array,required:true },
   original:{ type:Array,default:null },
-  active:{ type:Number,default:-1 }
+  active:{ type:Number,default:-1 },
+  next:{ type:Number,default:-1 }
 });
 const compact = ref(false);
 let media;
@@ -46,7 +47,7 @@ function beatLabel(beat) {
       <div class="echo-scale" aria-hidden="true"><span>拍</span>
         <div><small v-for="note in echoNotes.slice().reverse()" :key="note.key">{{ note.label }}</small></div>
       </div>
-      <div v-for="beat in group" :key="beat.i" class="echo-beat" :class="{ 'is-current':active===beat.i }"
+      <div v-for="beat in group" :key="beat.i" class="echo-beat" :class="{ 'is-current':active===beat.i, 'is-next':next===beat.i }"
         :data-beat="beat.i+1" :data-playing="active===beat.i" role="img" :aria-label="beatLabel(beat)">
         <strong aria-hidden="true">{{ beat.i+1 }}</strong>
         <svg viewBox="0 0 40 96" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
@@ -78,6 +79,7 @@ function beatLabel(beat) {
 .echo-beat { border-left:1px solid #d6c0c4; }
 .echo-beat svg { width:100%; height:96px; display:block; background:repeating-linear-gradient(0deg,transparent 0 7px,#bdabb4 7px 8px,transparent 8px 16px); }
 .echo-beat.is-current { box-shadow:inset 0 0 0 2px #875674; background:#efd7dc; }
+.echo-beat.is-next { outline:2px dashed #75445f; outline-offset:-3px; }
 .echo-beat-names { display:grid; grid-auto-rows:minmax(15px,auto); place-items:center; min-height:15px; font:10px var(--mono,monospace); background:#ead4df55; overflow-wrap:anywhere; }
 .echo-beat-names span:first-child { font-weight:700; }
 @media(max-width:680px) {

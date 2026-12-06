@@ -59,11 +59,11 @@ async function hideInBox() {
 }
 function trigger() {
   if (props.blocked || document.hidden || disposed || ['hiding', 'boxed', 'returning'].includes(state.value)) return;
-  const kind = counter.hit();
+  const kind = props.member.id === 'hitori' ? counter.hit() : 'reacting';
   if (!kind) return;
   clearAnimation();
   if (props.member.id === 'hitori' && kind === 'box') { hideInBox(); return; }
-  state.value = props.member.id === 'hitori' ? kind : 'reacting';
+  state.value = kind;
   emit('message', randomLine());
   if (!media?.matches) {
     const id = props.member.id;

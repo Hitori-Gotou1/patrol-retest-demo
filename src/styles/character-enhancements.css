@@ -217,6 +217,7 @@ body[data-active-scene='about'] .scene-navigation { color: var(--active-characte
   .about.character-scene .cast-view.has-long-response {
     grid-template-areas: "name art" "response response" "bio bio" "impression impression" "details details";
   }
+  .cast-view.has-long-response .cast-identity { justify-content: center; }
   .cast-view.has-long-response .cast-response:not(.visually-hidden) { margin: .75rem var(--cast-sheet-gutter); }
   @container cast-dossier (width < 22em) {
     .about.character-scene .cast-view {
