@@ -1,8 +1,8 @@
 <script setup>
 import { computed, useId } from 'vue';
-import AftershowPoster from './AftershowPoster.vue';
+import AftershowTrainArt from './AftershowTrainArt.vue';
 
-const props = defineProps({ poster: Object, stop: String, progress: Number, reduced: Boolean });
+const props = defineProps({ memento: Object, stop: String, progress: Number, reduced: Boolean });
 const prefix = useId();
 const paint = name => `url(#${prefix}-${name})`;
 const displacement = computed(() => props.reduced ? 0 : (props.progress - (props.stop === 'station' ? 0 : props.stop === 'tunnel' ? 50 : 100)) * -2.2);
@@ -79,12 +79,13 @@ const stars = [[20, 59], [91, 106], [131, 45], [204, 91], [240, 48], [311, 116],
           <path d="M69 5l-31 360m163-360-28 360m166-360-28 360m168-360-24 360m164-360-19 360m164-360-13 360" stroke="#3c4763" stroke-opacity=".28" stroke-width="5"/>
           <path d="M77 64h34m246 0h46m203 0h36" stroke="#8d8da5" stroke-opacity=".36" stroke-width="2" stroke-linecap="round"/>
         </g>
-        <g v-if="stop === 'tunnel'" data-train-reflection="true" opacity=".44">
+        <g :data-train-reflection="stop === 'tunnel' ? 'true' : undefined" opacity=".44">
           <path d="M16 63h630l55 14H16z" fill="#d6c0a3" opacity=".27"/>
           <path d="M69 74v248m186-247v221m401-229v268" stroke="#a7b4d0" stroke-opacity=".46" stroke-width="3"/>
           <path d="M125 71v20l-6 8h15l-5-8V71m71 0v21l-6 8h15l-5-8V71" fill="none" stroke="#dbc0a1" stroke-width="2" stroke-opacity=".63"/>
           <g transform="translate(602 37) scale(-1 1) rotate(8)">
-            <AftershowPoster :poster="poster" x="14" y="13" width="148" height="192" aria-hidden="true"/>
+            <AftershowTrainArt :memento="memento" x="14" y="13" :width="memento.kind === 'storyboard' ? 248 : 148"
+              :height="memento.kind === 'storyboard' ? 135 : 192" decorative />
           </g>
           <path d="M0 274q49-31 112-8l58 54H0m720-104q-42-20-86 10l-63 98h149" fill="#875c80" opacity=".38"/>
         </g>

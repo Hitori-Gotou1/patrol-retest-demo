@@ -7,7 +7,7 @@ import { useSoundPreferences } from '../../composables/useSoundPreferences.js';
 import { motionPreference } from '../../room/preferences.js';
 import { downloadStage } from '../../room/exportImage.js';
 import {
-  aftershowDraftKey, aftershowTitle, aftershowViews, defaultAftershowDraft, defaultTrainPoster,
+  aftershowDraftKey, aftershowTitle, aftershowViews, chooseTrainMemento, defaultAftershowDraft,
   inkOrder, newPoster, nextUnprintedInk, plateOffset, validateAftershowDraft
 } from '../../room/aftershow.js';
 import AftershowStage from './aftershow/AftershowStage.vue';
@@ -33,7 +33,6 @@ const activeInk = computed(() => poster.value.activeInk);
 const hasImpressions = computed(() => poster.value.impressions.length > 0);
 const hasPosterChanges = computed(() => hasImpressions.value || poster.value.title.trim() ||
   inkOrder.some(ink => poster.value.offsets[ink].x || poster.value.offsets[ink].y));
-const trainPoster = computed(() => hasImpressions.value ? poster.value : defaultTrainPoster);
 let playbackTimer, pressTimer, pressedPoster, returnFocus;
 let soundGeneration = 0;
 let disposed = false;
@@ -94,10 +93,18 @@ function selectBeat(beat) {
   if (!Number.isInteger(beat) || beat < 1 || beat > 8) return;
   pause();
   state.value.beat = beat;
+  rememberFrame();
 }
 
 function selectView(view) {
-  if (aftershowViews.includes(view)) state.value.view = view;
+  if (!aftershowViews.includes(view)) return;
+  state.value.view = view;
+  rememberFrame();
+}
+
+function rememberFrame() {
+  const { view, beat } = state.value;
+  state.value.selectedFrame = { view, beat };
 }
 
 function settlePress() {
@@ -113,7 +120,8 @@ async function goTo(phase) {
   settlePress();
   notice.value = '';
   const shot = '.aftershow-stage-frame, .press-paper, .aftershow-train-paper-frame';
-  const origin = !reduced.value ? panel.value?.querySelector(shot)?.getBoundingClientRect() : null;
+  const origin = !reduced.value && phase !== 'train' ? panel.value?.querySelector(shot)?.getBoundingClientRect() : null;
+  if (phase === 'train') state.value.trainMemento = chooseTrainMemento(state.value);
   state.value.phase = phase;
   persist();
   await nextTick();
@@ -147,6 +155,7 @@ function dismissConfirmation(restore = true) {
 
 function useFrame() {
   pause();
+  rememberFrame();
   const { view, beat } = state.value;
   if (poster.value.view === view && poster.value.beat === beat) return goTo('press');
   if (hasPosterChanges.value) return showConfirmation('replace');
@@ -228,7 +237,9 @@ function setProgress(value) {
 }
 
 function flipTicket() {
-  if (state.value.progress === 100) state.value.flipped = !state.value.flipped;
+  if (state.value.progress !== 100) return;
+  state.value.flipped = !state.value.flipped;
+  persist();
 }
 
 async function saveImage(type) {
@@ -285,11 +296,11 @@ onBeforeUnmount(() => {
       <AftershowPress v-else-if="state.phase === 'press'" :poster="poster" :active-ink="activeInk" :offsets="poster.offsets"
         :busy="busy" :reduced="reduced" :exporting="exporting" @select-ink="selectInk" @offset="movePlate" @stamp="stamp"
         @undo="undo" @reset="resetPoster" @title="setTitle" @export="saveImage('poster')" @train="goTo('train')" @back="goTo('stage')" />
-      <AftershowTrain v-else :poster="trainPoster" :progress="state.progress" :flipped="state.flipped" :reduced="reduced"
+      <AftershowTrain v-else :memento="state.trainMemento" :progress="state.progress" :flipped="state.flipped" :reduced="reduced"
         :exporting="exporting" @progress="setProgress" @flip="flipTicket" @back="goTo('press')" @export="saveImage('memento')" />
     </div>
     <p v-if="state.phase === 'press' && !hasImpressions" class="aftershow-alternate">
-      <button type="button" @click="goTo('train')">带默认海报坐末班车 →</button>
+      <button type="button" @click="goTo('train')">{{ state.selectedFrame ? '带分镜坐末班车' : '坐末班车看陈列海报' }} →</button>
     </p>
     <p v-if="notice" class="aftershow-notice" role="status">{{ notice }}</p>
     <p v-if="!saved" class="aftershow-notice" role="status">这台设备暂时存不下草稿。你仍可以继续并保存 PNG。</p>
