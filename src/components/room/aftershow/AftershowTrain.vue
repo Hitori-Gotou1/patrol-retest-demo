@@ -1,23 +1,31 @@
 <script setup>
 import { computed } from 'vue';
-import AftershowPoster from './AftershowPoster.vue';
+import { aftershowMoments, defaultTrainPoster } from '../../../room/aftershow.js';
+import { aftershowArtViews } from '../../../room/aftershowArt.js';
+import AftershowTrainArt from './AftershowTrainArt.vue';
 import AftershowWindow from './AftershowWindow.vue';
 import AftershowMemento from './AftershowMemento.vue';
 
-const props = defineProps({ poster: Object, progress: Number, flipped: Boolean, reduced: Boolean });
+const props = defineProps({ memento: { type: Object, required: true }, progress: Number, flipped: Boolean, reduced: Boolean, exporting: Boolean });
 const emit = defineEmits(['progress', 'flip', 'back', 'export']);
 const stops = [
   { id: 'station', progress: 0, label: '离开站台', detail: '站台灯一盏一盏向后退。' },
-  { id: 'tunnel', progress: 50, label: '穿过隧道', detail: '玻璃映出车厢和刚印好的海报。' },
+  { id: 'tunnel', progress: 50, label: '穿过隧道' },
   { id: 'homes', progress: 100, label: '居民窗灯', detail: '出隧道了，远处还有几扇亮着的窗。' },
 ];
-const viewLabels = { audience: '观众席', guitar: '吉他位', drums: '鼓位', wing: '舞台侧面' };
+const sources = { storyboard: '随车分镜', printed: '我的套印海报', display: '车厢陈列海报' };
+const reflections = { storyboard: '玻璃上映出刚才选的分镜。', printed: '玻璃映出车厢和刚印好的海报。', display: '玻璃映出车厢和窗边的陈列海报。' };
 const stop = computed(() => stops[props.progress < 32 ? 0 : props.progress < 72 ? 1 : 2]);
 const previous = computed(() => stops.findLast(node => node.progress < props.progress));
 const next = computed(() => stops.find(node => node.progress > props.progress));
 const arrived = computed(() => props.progress >= 100);
-const title = computed(() => props.poster.title || '今晚的这一拍');
-const viewLabel = computed(() => viewLabels[props.poster.view] || viewLabels.audience);
+const frame = computed(() => {
+  if (props.memento.kind === 'storyboard') return props.memento;
+  return props.memento.kind === 'printed' ? props.memento.poster : defaultTrainPoster;
+});
+const title = computed(() => props.memento.kind === 'storyboard' ? aftershowMoments[frame.value.beat - 1] : frame.value.title.trim() || '今晚的这一拍');
+const frameLabel = computed(() => `${aftershowArtViews[frame.value.view].label} · 第 ${frame.value.beat} 拍`);
+const sourceLabel = computed(() => sources[props.memento.kind]);
 </script>
 
 <template>
@@ -30,17 +38,22 @@ const viewLabel = computed(() => viewLabels[props.poster.view] || viewLabels.aud
       <span class="aftershow-train-location">{{ arrived ? '已到站' : stop.label }}</span>
     </header>
 
-    <div class="aftershow-carriage">
+    <div class="aftershow-carriage" :data-source="memento.kind">
       <div class="aftershow-carriage-seam" aria-hidden="true"><i></i><i></i><i></i></div>
       <figure class="aftershow-carriage-window">
-        <AftershowWindow :poster="poster" :stop="stop.id" :progress="progress" :reduced="reduced" />
-        <figcaption>{{ stop.detail }}</figcaption>
+        <AftershowWindow :memento="memento" :stop="stop.id" :progress="progress" :reduced="reduced" />
+        <figcaption>{{ stop.detail || reflections[memento.kind] }}</figcaption>
       </figure>
       <figure class="aftershow-train-paper" data-train-poster>
+        <figcaption>
+          <span>{{ sourceLabel }}</span>
+          <strong>{{ title }}</strong>
+          <span>{{ frameLabel }}</span>
+          <small v-if="memento.kind === 'printed'">已套印 {{ frame.impressions.length }} 色</small>
+        </figcaption>
         <div class="aftershow-train-paper-frame">
-          <AftershowPoster :poster="poster" aria-hidden="true" />
+          <AftershowTrainArt :memento="memento" :decorative="memento.kind !== 'storyboard'" />
         </div>
-        <figcaption>{{ title }}</figcaption>
       </figure>
     </div>
 
@@ -66,9 +79,9 @@ const viewLabel = computed(() => viewLabels[props.poster.view] || viewLabels.aud
           <span>STARRY → HOME</span>
         </div>
         <div class="aftershow-ticket-face aftershow-ticket-back" data-train-ticket-back :aria-hidden="!flipped || undefined">
-          <p>{{ viewLabel }} · 第 {{ poster.beat }} 拍</p>
+          <p>{{ sourceLabel }}</p>
           <strong>{{ title }}</strong>
-          <span>今晚的散场纪念</span>
+          <span>{{ frameLabel }}</span>
         </div>
         <button v-if="arrived" type="button" class="aftershow-ticket-flip" data-train-flip :aria-pressed="flipped" @click="emit('flip')">{{ flipped ? '翻回正面' : '翻过车票' }} <span aria-hidden="true">↻</span></button>
       </div>
@@ -76,9 +89,9 @@ const viewLabel = computed(() => viewLabels[props.poster.view] || viewLabels.aud
 
     <footer class="aftershow-train-actions">
       <button type="button" @click="emit('back')">← 回套印台</button>
-      <button v-if="arrived" type="button" class="aftershow-train-download" @click="emit('export')">保存散场纪念图</button>
+      <button v-if="arrived" type="button" class="aftershow-train-download" :disabled="exporting" @click="emit('export')">保存散场纪念图</button>
     </footer>
-    <div hidden><AftershowMemento :poster="poster" :title="title" :view-label="viewLabel" /></div>
+    <div hidden><AftershowMemento :memento="memento" :title="title" :frame-label="frameLabel" :source-label="sourceLabel" /></div>
   </section>
 </template>
 
@@ -111,11 +124,13 @@ const viewLabel = computed(() => viewLabels[props.poster.view] || viewLabels.aud
 }
 .aftershow-carriage-seam { position: absolute; inset: 9px 20px auto; display: flex; gap: 5px; }
 .aftershow-carriage-seam i { width: 3px; height: 3px; border-radius: 50%; background: #68788f; }
+.aftershow-carriage[data-source='storyboard'] { grid-template-columns: minmax(0, 1fr) minmax(210px, 39%); }
 .aftershow-carriage-window, .aftershow-train-paper { margin: 0; min-width: 0; }
 .aftershow-carriage-window :deep(.aftershow-window-art) { aspect-ratio: 720 / 365; height: auto; border-radius: clamp(9px, 2vw, 32px); }
 .aftershow-carriage-window figcaption { color: var(--train-muted); margin-top: 9px; font-size: .83rem; line-height: 1.55; }
-.aftershow-train-paper { width: 100%; max-width: 238px; margin-inline: auto; }
-.aftershow-train-paper-frame { position: relative; transform: rotate(var(--aftershow-paper-angle)); background: #d3b99e; border: 1px solid #dbb699; box-shadow: 0 5px 15px #0a1025aa; }
+.aftershow-train-paper { display: grid; grid-template-areas: 'picture' 'caption'; gap: 9px; width: 100%; max-width: 238px; margin-inline: auto; padding: 8px; background: #eddeca; color: #302942; border: 1px solid #c69986; box-shadow: 0 5px 15px #0a1025aa; }
+.aftershow-carriage[data-source='storyboard'] .aftershow-train-paper { max-width: 380px; }
+.aftershow-train-paper-frame { grid-area: picture; position: relative; min-width: 0; background: #d3b99e; border: 1px solid #bb9686; }
 .aftershow-train-paper-frame::before {
   content: '';
   position: absolute;
@@ -128,7 +143,9 @@ const viewLabel = computed(() => viewLabels[props.poster.view] || viewLabels.aud
   transform: rotate(3deg);
 }
 .aftershow-train-paper-frame :deep(svg) { display: block; width: 100%; height: auto; }
-.aftershow-train-paper figcaption { text-align: center; color: #f1d5d6; overflow-wrap: anywhere; line-height: 1.35; font-size: .8rem; margin-top: 8px; font-weight: 650; }
+.aftershow-train-paper figcaption { grid-area: caption; display: grid; gap: 3px; color: #67536c; overflow-wrap: anywhere; line-height: 1.4; font-size: .78rem; }
+.aftershow-train-paper figcaption strong { color: #332641; font-size: 1.03rem; }
+.aftershow-train-paper figcaption small { font-size: .72rem; }
 .aftershow-ticket-zone { display: grid; grid-template-columns: minmax(0, 1fr) minmax(190px, 32%); gap: clamp(16px, 3vw, 30px); align-items: start; margin-top: 26px; }
 .aftershow-travel-controls { min-width: 0; }
 .aftershow-progress-label { display: flex; justify-content: space-between; gap: 16px; align-items: center; margin-bottom: 3px; font-size: .83rem; font-weight: 650; }
@@ -200,8 +217,9 @@ const viewLabel = computed(() => viewLabels[props.poster.view] || viewLabels.aud
 @media (max-width: 620px) {
   .aftershow-train { padding: 13px; }
   .aftershow-train-header { margin-bottom: 12px; }
-  .aftershow-carriage { grid-template-columns: minmax(0, 1fr) minmax(101px, 36%); padding: 10px; }
-  .aftershow-carriage-window :deep(.aftershow-window-art) { aspect-ratio: 1.34; }
+  .aftershow-carriage, .aftershow-carriage[data-source='storyboard'] { grid-template-columns: minmax(0, 1fr); padding: 9px; }
+  .aftershow-train-paper, .aftershow-carriage[data-source='storyboard'] .aftershow-train-paper { max-width: 100%; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); grid-template-areas: 'picture caption'; align-items: center; margin-top: 4px; }
+  .aftershow-carriage:not([data-source='storyboard']) .aftershow-train-paper-frame { width: min(100%, 93px); justify-self: center; }
   .aftershow-carriage-window figcaption, .aftershow-train-paper figcaption { font-size: .72rem; }
   .aftershow-ticket-zone { grid-template-columns: 1fr; gap: 10px; margin-top: 14px; }
   .aftershow-ticket { max-width: 100%; }

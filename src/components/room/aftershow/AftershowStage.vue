@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { aftershowArtViews } from '../../../room/aftershowArt.js';
+import { aftershowMoments, aftershowSceneDescriptions } from '../../../room/aftershow.js';
 import AftershowStageArt from './AftershowStageArt.vue';
 
 const props = defineProps({
@@ -14,27 +15,8 @@ const positionColors = { audience: '#ee9bbf', guitar: '#ef807a', drums: '#f2ce83
 const viewpoints = Object.entries(aftershowArtViews).map(([id, position]) => ({
   id, label: position.label, color: positionColors[id]
 }));
-const moments = ['灯光还没亮满', '鞋尖轻轻点地', '所有人吸一口气', '下一拍就要落下', '一拍没有落下', '鼓棒给出提示', '两个人接住节奏', '四个人一起落下'];
-const details = {
-  audience: [
-    '四个人站在同一束暖光里。', '台前的鞋尖先挪了半步。', '她们把乐器举到同一条线上。', '四个人都在等第一个和弦。',
-    '一里的手先停住，其余三个人也把这一拍留空。', '靠后的虹夏抬起鼓棒，其他人仍然留着那一拍。', '凉和喜多先把身体转向鼓声。', '拨弦、鼓面和麦克风在同一个瞬间接上。'
-  ],
-  guitar: [
-    '指尖捏着粉色拨片，离琴弦还有一点距离。', '鞋尖在地板上点过一下，拨片还没有碰到弦。', '前臂抬起时，六根弦在灯下各有一条线。', '拨片几乎贴上第一根弦。',
-    '拨片停在弦外，弦依然是直的。', '听到鼓棒的提示，手腕放下来一点。', '一里的拇指松开了刚才一直捏紧的拨片。', '拨片划过琴弦，六条亮线一起颤了一下。'
-  ],
-  drums: [
-    '鼓棒悬在鼓面上，镲片还没有晃动。', '右鼓棒略低，用手腕默默数拍。', '两支鼓棒一高一低，预备把合奏带进来。', '棒尖缩短了和鼓面的距离。',
-    '左棒停下来，虹夏把落点留给一里。', '左鼓棒抬高，右棒斜向镲片，把下一拍给大家看。', '右棒回到鼓面上方，左手开始跟进。', '鼓面上的圈和镲片一起振开。'
-  ],
-  wing: [
-    '幕布挡住半个舞台，凉和喜多站在光的边缘。', '音箱边只看得见一里的鞋尖挪了挪。', '喜多把身体侧向凉，留出一点位置。', '两人的肩膀朝向台前，眼睛还看着自己的位置。',
-    '远处的一里停了，凉把眼睛移向喜多。', '帘边看得见虹夏举手，凉和喜多还没有转回去。', '两人隔着音箱对看了一眼，才一同朝向台前。', '她们一同转回，边幕外的四个人接成一拍。'
-  ]
-};
 const active = computed(() => viewpoints.find(position => position.id === props.view) || viewpoints[0]);
-const description = computed(() => details[active.value.id][props.beat - 1]);
+const description = computed(() => aftershowSceneDescriptions[active.value.id][props.beat - 1]);
 
 function moveView(event, index) {
   const next = event.key === 'ArrowLeft' ? index - 1 : event.key === 'ArrowRight' ? index + 1 : null;
@@ -64,7 +46,7 @@ function moveBeat(event, beat) {
           <div class="aftershow-camera" aria-hidden="true"><span><i></i>{{ active.label }}</span><span>第 {{ beat }} / 8 拍</span></div>
         </div>
         <figcaption class="aftershow-frame-caption" :aria-live="playing ? 'off' : 'polite'">
-          <strong>{{ moments[beat - 1] }}</strong><span>{{ description }}</span>
+          <strong>{{ aftershowMoments[beat - 1] }}</strong><span>{{ description }}</span>
         </figcaption>
       </figure>
       <div class="aftershow-stage-console">
@@ -89,7 +71,7 @@ function moveBeat(event, beat) {
             <button class="aftershow-skip-beat" type="button" aria-label="下一拍" :disabled="beat>=8" @click="emit('select-beat', beat + 1)">›</button>
           </div>
           <div class="aftershow-beat-list" role="group" aria-label="直接选拍">
-            <button v-for="n in 8" :key="n" type="button" :data-aftershow-beat="n" :aria-label="`第 ${n} 拍`" :aria-pressed="n===beat" :title="moments[n-1]" @click="emit('select-beat', n)" @keydown="moveBeat($event,n)">{{ n }}</button>
+            <button v-for="n in 8" :key="n" type="button" :data-aftershow-beat="n" :aria-label="`第 ${n} 拍`" :aria-pressed="n===beat" :title="aftershowMoments[n-1]" @click="emit('select-beat', n)" @keydown="moveBeat($event,n)">{{ n }}</button>
           </div>
         </div>
         <button type="button" class="aftershow-send-to-print" @click="emit('print')">把这一拍印下来 <span aria-hidden="true">↗</span></button>

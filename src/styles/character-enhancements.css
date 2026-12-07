@@ -39,13 +39,13 @@
 }
 .cast-topline h2 { margin: 0; font: 700 clamp(1.4rem, 2.35vw, 2rem)/1.35 var(--room-serif); }
 .cast-topline > span { color: var(--room-ink-muted); font: .75rem/1.4 var(--mono); letter-spacing: .08em; }
-.cast-content { min-width: 0; outline-offset: 4px; }
+.cast-content { min-width: 0; outline-offset: 4px; container: cast-dossier / inline-size; font-size: calc(1rem * var(--reader-scale, 1)); }
 .cast-content:focus-visible { outline: 2px solid var(--room-berry); }
 .about.character-scene .cast-view {
   display: grid;
   grid-template-columns: minmax(0, 45%) minmax(0, 55%);
-  grid-template-rows: auto 1fr;
-  grid-template-areas: "name art" "details art";
+  grid-template-rows: auto auto auto 1fr;
+  grid-template-areas: "name art" "bio art" "impression art" "details art";
   min-height: 0;
   background: var(--room-paper);
   border: 1px solid var(--room-paper-edge);
@@ -65,18 +65,43 @@
 .cast-identity h3 { margin: 0; font: 700 clamp(1.65rem, 3vw, 2.6rem)/1.22 var(--room-serif); }
 .cast-identity p, .cast-cv { margin: 0; color: var(--room-ink-muted); font-size: .8125rem; }
 .cast-role { font-weight: 700; font-size: .9375rem; }
-.cast-details {
-  grid-area: details;
+.cast-bio, .cast-details {
   min-width: 0;
-  padding: .4rem var(--cast-sheet-gutter) var(--cast-sheet-gutter);
+  padding-inline: var(--cast-sheet-gutter);
   overflow-wrap: anywhere;
 }
+.cast-bio { grid-area: bio; padding-top: .4rem; }
+.cast-details { grid-area: details; padding-bottom: var(--cast-sheet-gutter); }
 .cast-description { max-width: 34em; font-size: calc(1rem * var(--reader-scale, 1)); line-height: var(--reader-line, 1.85); margin: 0; }
 .cast-personality { display: flex; flex-wrap: wrap; list-style: none; gap: .25rem .9rem; margin: .75rem 0 0; padding: 0; color: var(--room-ink-muted); font-size: .8125rem; }
 .cast-personality li::before { content: '/'; margin-right: .45rem; color: var(--cast-deep); }
-.cast-quote { margin: 1.2rem 0 1rem; padding-left: 1rem; border-left: 2px solid var(--cast-deep); max-width: 31em; }
+.cast-quote { grid-area: impression; margin: 1.2rem var(--cast-sheet-gutter) 1rem; padding-left: 1rem; border-left: 2px solid var(--cast-deep); max-width: 31em; overflow-wrap: anywhere; }
 .cast-quote > span, .cast-connection > span { color: var(--room-ink-muted); font-size: .8125rem; }
 .cast-quote p { margin: .25rem 0 0; font-size: calc(1.15rem * var(--reader-scale, 1)); line-height: 1.55; font-weight: 680; }
+.cast-response:not(.visually-hidden) {
+  grid-area: impression;
+  align-self: start;
+  min-width: 0;
+  margin: 1.2rem var(--cast-sheet-gutter) 1rem;
+  padding: .65rem .85rem;
+  border: 1px solid var(--cast-deep);
+  border-inline-start-width: 3px;
+  box-shadow: 2px 2px color-mix(in srgb, var(--cast-deep) 23%, transparent);
+  background: var(--cast-paper);
+  color: var(--cast-ink);
+  overflow-wrap: anywhere;
+}
+.cast-response-title { display: flex; align-items: center; gap: .6rem; color: var(--cast-deep); font-size: .8em; line-height: 1.4; font-weight: 750; }
+.cast-response-title::after {
+  content: '';
+  flex: 1 1 14px;
+  max-width: 4rem;
+  height: 10px;
+  background: repeating-linear-gradient(to bottom, currentColor 0 1px, transparent 1px 3px);
+  opacity: .55;
+}
+.cast-response p { margin: .3rem 0 0; font-size: 1.05em; line-height: 1.55; font-weight: 650; }
+@media (width > 50rem) { .cast-view.has-response .cast-quote { display: none; } }
 .cast-connection { margin: 0; max-width: 34em; font-size: calc(.875rem * var(--reader-scale, 1)); line-height: 1.75; }
 .cast-connection > span { display: block; margin-bottom: .15rem; }
 .cast-art {
@@ -157,10 +182,12 @@ body[data-active-scene='about'] .scene-navigation { color: var(--active-characte
   .cast-tab-copy small, .cast-controls { display: none; }
   .about.character-scene .cast-view {
     grid-template-columns: minmax(0, 44%) minmax(0, 56%);
-    grid-template-rows: auto auto;
-    grid-template-areas: "name art" "details details";
+    grid-template-rows: auto auto auto auto auto;
+    grid-template-areas: "name art" "response art" "bio bio" "impression impression" "details details";
   }
   .cast-identity { display: flex; flex-direction: column; align-items: start; justify-content: center; padding-block: .9rem; }
+  .cast-view:not(.has-response) .cast-identity { grid-row: name-start / response-end; }
+  .cast-view.has-response .cast-identity { justify-content: end; padding-bottom: .45rem; }
   .cast-identity h3 { font-size: clamp(1.15rem, 6vw, 1.9rem); }
   .cast-identity p, .cast-cv { font-size: .75rem; }
   .cast-role { margin-top: .3rem; font-size: .875rem; }
@@ -184,13 +211,32 @@ body[data-active-scene='about'] .scene-navigation { color: var(--active-characte
     font-size: .6875rem;
   }
   .cast-art-caption small { display: none; }
-  .cast-details { padding-top: .8rem; border-top: 1px solid var(--room-paper-edge); }
+  .cast-bio { padding-top: .8rem; border-top: 1px solid var(--room-paper-edge); }
+  .cast-response:not(.visually-hidden) { grid-area: response; margin: 0 .5rem .75rem .8rem; padding: .55rem .6rem; }
+  .cast-response p { font-size: .9em; }
+  .about.character-scene .cast-view.has-long-response {
+    grid-template-areas: "name art" "response response" "bio bio" "impression impression" "details details";
+  }
+  .cast-view.has-long-response .cast-identity { justify-content: center; }
+  .cast-view.has-long-response .cast-response:not(.visually-hidden) { margin: .75rem var(--cast-sheet-gutter); }
+  @container cast-dossier (width < 22em) {
+    .about.character-scene .cast-view {
+      grid-template-areas: "name art" "response response" "bio bio" "impression impression" "details details";
+    }
+    .cast-view:not(.has-response) .cast-identity { grid-row: name; }
+    .cast-view.has-response .cast-identity { justify-content: center; }
+    .cast-view .cast-response:not(.visually-hidden) { margin: .75rem var(--cast-sheet-gutter); }
+  }
 }
 @media (max-width: 20rem) {
   .cast-tab-indicator { display: none; }
 }
 @media (max-width: 17rem) {
-  .about.character-scene .cast-view { grid-template-columns: minmax(0, 1fr); grid-template-areas: "name" "art" "details"; }
+  .about.character-scene .cast-view, .about.character-scene .cast-view.has-long-response {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(6, auto);
+    grid-template-areas: "name" "art" "response" "bio" "impression" "details";
+  }
   .cast-art { border-inline-start: 0; }
   .cast-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

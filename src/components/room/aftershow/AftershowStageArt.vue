@@ -19,7 +19,8 @@ const views = { audience: '观众席的四人舞台', guitar: '一里手里的�
 </script>
 
 <template>
-  <svg :class="{ 'aftershow-stage-art': !embedded }" viewBox="0 0 900 490" role="img" :aria-label="`${views[view]}，第 ${beat} 拍`" :data-climax="beat === 8" :data-hesitation="beat === 5">
+  <svg :class="{ 'aftershow-stage-art': !embedded }" viewBox="0 0 900 490" role="img" :aria-label="`${views[view]}，第 ${beat} 拍`"
+    :data-frame-view="view" :data-frame-beat="beat" :data-climax="beat === 8" :data-hesitation="beat === 5">
     <defs>
       <linearGradient :id="`${prefix}-wall`" x2="1" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#171624"/><stop offset=".56" stop-color="#30253d"/><stop offset="1" stop-color="#1b1729"/></linearGradient>
       <linearGradient :id="`${prefix}-floor`" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#3e2c43"/><stop offset="1" stop-color="#171222"/></linearGradient>
@@ -82,7 +83,7 @@ const views = { audience: '观众席的四人舞台', guitar: '一里手里的�
       <path d="m784 151 33-18m4 11 46-19m-76 36 45-20m-27 26 43-17" stroke="#5d414b" stroke-width="3" fill="none"/>
       <g stroke="#cfaf9c" stroke-width="1.4" opacity=".8"><path v-for="n in 15" :key="n" :d="`M${304+n*28} ${315-n*9.7} l13 26`"/></g>
       <path d="m214 347 49-17 16 41-47 17zm-72 25 47-17 16 41-50 17z" fill="#bda593" stroke="#30253a" stroke-width="4"/>
-      <g fill="none" stroke-linecap="round" :class="{'stage-string-ring':beat===8}">
+      <g fill="none" stroke-linecap="round" :class="{'stage-string-ring':beat===8 && !embedded}">
         <path v-for="n in 6" :key="n" :d="`M${105+n*2} ${413+n*2.3} ${850+n*3} ${132+n*2.5}`" :stroke="n%2 ? '#f3cdb3' : '#c3add0'" :stroke-width="n<4 ? 1.3 : .85"/>
       </g>
       <g :transform="`translate(${beat===5 ? -12 : movement * .5} ${beat===5 ? -12 : movement*.8}) rotate(${beat===8 ? 7 : -3} 259 263)`">

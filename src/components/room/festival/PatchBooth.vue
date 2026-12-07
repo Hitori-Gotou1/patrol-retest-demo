@@ -4,7 +4,7 @@ import { gsap } from 'gsap';
 import { reducedMotion } from '../../../room/preferences.js';
 import { festivalStations } from '../../../data/festival.js';
 import { editionLabel, newId, snapshot, useFestivalDraft, useFestivalEditions } from '../../../room/festival/drafts.js';
-import { caseArt, caseBox, casePosition, edges, hoopArt, hoopBox, initialPatchDraft, needlePaths, patchCardArt, positionedMount, removeStitch, sewingPoints, stitchCrossings, templates, threadColors } from '../../../room/festival/patch.js';
+import { blankNeedleArt, blankNeedleCount, caseArt, caseBox, casePosition, edges, hoopArt, hoopBox, initialPatchDraft, needlePaths, patchCardArt, positionedMount, removeStitch, sewingPoints, stitchCrossings, templates, threadColors } from '../../../room/festival/patch.js';
 import FestivalArt from './FestivalArt.vue';
 import FestivalExport from './FestivalExport.vue';
 import FestivalStorage from './FestivalStorage.vue';
@@ -14,6 +14,7 @@ const editions = useFestivalEditions('patch');
 const piece = computed(() => state.value.pieces[state.value.active]);
 const phase = computed(() => state.value.phase);
 const selected = ref('');
+const needleView = ref('close');
 const listPin = ref('');
 const latest = ref(null);
 const side = ref('front');
@@ -28,6 +29,11 @@ const viewPiece = computed(() => mountPreview.value ? { ...piece.value, mount: m
 const crossings = computed(() => stitchCrossings(piece.value));
 const paths = computed(() => needlePaths(piece.value));
 const pins = computed(() => templates[piece.value.template].pins);
+const canZoom = computed(() => phase.value === 'sew' && piece.value.template === 'blank');
+const closeView = computed(() => canZoom.value && needleView.value === 'close');
+const closePicture = computed(() => blankNeedleArt(piece.value, latest.value));
+const rowLabels = templates.blank.pins.filter(pin => pin.id.endsWith('1')).map(pin => pin.id[0]);
+const currentThread = computed(() => threadColors[state.value.color]);
 const picture = computed(() => phase.value === 'mount'
   ? caseArt(viewPiece.value, { peeled: peeled.value, editor: true })
   : hoopArt(piece.value, { side: side.value, guide: phase.value === 'sew', latest: latest.value, showCrossings: phase.value === 'turn' }));
@@ -73,7 +79,10 @@ function startPinTap(event) {
 function finishPinTap(event, action) {
   const start = pinPress;
   pinPress = null;
-  if (start?.id === event.pointerId && Math.hypot(event.clientX - start.x, event.clientY - start.y) < 14) action();
+  if (start?.id !== event.pointerId || Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 14) return;
+  // 指针捕获期间仍检查落点，滑出按下的格子就取消这次点孔。
+  const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
+  if (event.clientX >= left && event.clientX < right && event.clientY >= top && event.clientY < bottom) action();
 }
 
 function choosePin(id) {
@@ -176,14 +185,47 @@ function saveEdition() {
     <div class="fest-workbench">
       <section class="fest-surface" aria-label="布章画面">
         <div class="fest-surface-label"><span>{{ phase === 'mount' ? '琴盒实装' : side === 'back' ? '布章背面' : '绣绷 · 布章正面' }}</span><span>{{ templates[piece.template].name }} · {{ piece.stitches.length }} 针</span></div>
-        <div ref="board" class="fest-overlay fest-patch-board" :class="{ 'fest-hoop-board': phase !== 'mount' }">
+        <div v-if="canZoom" class="fest-needle-toolbar">
+          <div class="fest-button-row" role="group" aria-label="空白底布视图">
+            <button type="button" :aria-pressed="closeView" @click="needleView = 'close'">针孔近看</button>
+            <button type="button" :aria-pressed="!closeView" @click="needleView = 'hoop'">看整绷</button>
+          </div>
+          <p class="fest-needle-state" role="status" aria-atomic="true">
+            <strong v-if="selected">起针 {{ selected }}</strong>
+            <span><i :style="{ background: currentThread.body }" aria-hidden="true"></i>线色 · {{ currentThread.name }}</span>
+          </p>
+        </div>
+        <div v-if="closeView" class="fest-needle-layout">
+          <figure class="fest-needle-overview">
+            <FestivalArt :picture="picture" />
+            <figcaption>整绷缩影</figcaption>
+          </figure>
+          <div class="fest-needle-scroll">
+            <div class="fest-needle-chart" :style="{ '--needle-count': blankNeedleCount, '--needle-color': currentThread.shade }">
+              <div class="fest-needle-columns" aria-hidden="true">
+                <span v-for="column in blankNeedleCount" :key="column" :class="{ 'is-selected': selected[1] === String(column) }">{{ column }}</span>
+              </div>
+              <div class="fest-needle-rows" aria-hidden="true">
+                <span v-for="row in rowLabels" :key="row" :class="{ 'is-selected': selected[0] === row }">{{ row }}</span>
+              </div>
+              <div ref="board" class="fest-needle-fabric" role="group" aria-label="七行七列针孔">
+                <FestivalArt :picture="closePicture" />
+                <button v-for="pin in pins" :key="pin.id" type="button" class="fest-needle-cell"
+                  :aria-label="`针孔 ${pin.id}`" :aria-pressed="selected === pin.id"
+                  @pointerdown="startPinTap" @pointerup="finishPinTap($event, () => choosePin(pin.id))"
+                  @pointercancel="pinPress = null" @click="$event.detail === 0 && choosePin(pin.id)"></button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div v-else ref="board" class="fest-overlay fest-patch-board" :class="{ 'fest-hoop-board': phase !== 'mount' }">
           <FestivalArt :picture="picture" :label="phase === 'mount' ? '琴盒和摆在上面的布章' : side === 'back' ? '布章背面针路' : '布章正面针路'" />
           <template v-if="phase === 'sew'">
             <button v-for="pin in pins" :key="pin.id" type="button" class="fest-needle-pin"
               :class="{ 'fest-needle-grid': piece.template === 'blank' }"
               :style="pinStyle({ x: hoopBox.x + pin.x, y: hoopBox.y + pin.y }, hoopBox)" :aria-label="`针孔 ${pin.id}`"
               :aria-pressed="selected === pin.id" @pointerdown="startPinTap" @pointerup="finishPinTap($event, () => choosePin(pin.id))"
-              @pointercancel="pinPress = null" @click="$event.detail === 0 && choosePin(pin.id)">{{ pin.id }}</button>
+              @pointercancel="pinPress = null" @click="$event.detail === 0 && choosePin(pin.id)">{{ canZoom ? '' : pin.id }}</button>
           </template>
           <template v-if="phase === 'mount'">
             <button type="button" class="fest-patch-drag" :style="pinStyle(viewPiece.mount, caseBox)" aria-label="拖动布章或用方向键移动"
@@ -197,7 +239,8 @@ function saveEdition() {
           </template>
         </div>
         <p class="fest-surface-note">
-          <template v-if="phase === 'sew'">{{ selected ? `起针在 ${selected}，再选一个孔。` : '点第一个孔起针，再点第二个孔收针。' }}</template>
+          <template v-if="canZoom">{{ selected ? '再点一个孔收针。' : '点第一个孔起针，再点第二个孔收针。' }}</template>
+          <template v-else-if="phase === 'sew'">{{ selected ? `起针在 ${selected}，再选一个孔。` : '点第一个孔起针，再点第二个孔收针。' }}</template>
           <template v-else-if="phase === 'turn'">{{ side === 'front' ? '沿绣绷顶上的三角认方向。交叉点的编号与选项对应。' : '绣绷顶上的三角仍在原处。针路左右镜像，同色线在相邻针脚之间绕回。' }}</template>
           <template v-else>{{ piece.mount.pins.length ? `已固定 ${piece.mount.pins.length} 个缝点。` : '布章还没有固定。选缝点把它缝到琴盒上。' }}</template>
         </p>
