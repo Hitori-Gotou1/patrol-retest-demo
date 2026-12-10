@@ -109,6 +109,15 @@ def test_rhythm(browser):
     expect(page.locator('#rhythm-result')).to_be_visible()
     best = page.evaluate("JSON.parse(localStorage.getItem('hitori-room:rhythm-best:v1')).easy")
     assert best > 0
+    summary = page.locator('.rhythm-scorecard')
+    expect(summary).to_contain_text('轻松 · 90 BPM')
+    expect(summary.locator('.rhythm-note-strip li')).to_have_count(16)
+    expect(summary.locator('[data-hit=true]')).to_have_count(1)
+    page.locator('#rhythm-level').select_option('hard')
+    expect(summary).to_contain_text('轻松 · 90 BPM')
+    expect(page.locator('#rhythm-score')).to_have_text(str(best))
+    expect(summary.get_by_text('本难度最高', exact=True).locator('..').locator('dd')).to_have_text(str(best))
+    expect(page.locator('.rhythm-next-best')).to_contain_text('0')
     page.reload(wait_until='networkidle')
     page.locator('#rhythm-level').select_option('easy')
     assert page.evaluate("JSON.parse(localStorage.getItem('hitori-room:rhythm-best:v1')).easy") == best

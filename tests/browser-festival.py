@@ -266,6 +266,8 @@ def main_journey(browser):
     expect(row).to_contain_text('47.0 ms')
     expect(row).to_contain_text('26.9%')
     button(page, '开启试听声音').click()
+    assert page.evaluate('window.drumProbe.starts.length') == 0
+    button(page, '敲鼓试声').click()
     page.wait_for_function('window.drumProbe.starts.length === 3')
     hits = page.evaluate('window.drumProbe.starts')
     assert round((hits[2] - hits[0]) * 1000, 1) == 17.3
@@ -275,9 +277,11 @@ def main_journey(browser):
     button(page, '后墙挂帘').click()
     expect(row).to_contain_text('47.0 ms')
     expect(row).to_contain_text('1.9%')
-    button(page, '查看调整前').click()
-    expect(row).to_contain_text('26.9%')
-    button(page, '当前试声').click()
+    page.locator('.fest-sound-take[data-take="before"]').click()
+    expect(row.locator('[data-take="before"]')).to_contain_text('26.9%')
+    expect(row.locator('[data-take="after"]')).to_contain_text('1.9%')
+    expect(button(page, '后墙撤帘')).to_have_count(0)
+    button(page, '回到当前试声再调整').click()
     button(page, '慢放路径').click()
     expect(row).to_contain_text('47.0 ms')
     button(page, '静音试听').click()

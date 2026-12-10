@@ -759,6 +759,28 @@ body:has(.festival-page) .room-companion { display: none; }
 .fest-frame-buttons .fest-frame-num { font-size: .72rem; color: #f7e7e5; }
 
 .fest-sound .fest-workbench { grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr); }
+.fest-sound-takes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.festival-page .fest-modebar.fest-sound-takes .fest-sound-take {
+  display: grid;
+  justify-content: stretch;
+  justify-items: start;
+  gap: 3px;
+  min-height: 58px;
+  padding: 8px 12px;
+  border: 2px solid #a7887a;
+  background: #eedac3;
+  color: #4b3438;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.festival-page .fest-modebar.fest-sound-takes .fest-sound-take[data-take="after"] {
+  border-color: #7c8fa5;
+  background: #293346;
+  color: #f9efdf;
+}
+.festival-page .fest-modebar.fest-sound-takes .fest-sound-take[aria-pressed="true"] { border-color: #f5ce93; box-shadow: inset 0 0 0 1px currentColor; }
+.fest-sound-take span { font-size: .78rem; }
+.fest-sound-take:focus-visible { outline: 2px solid #faf0d8; outline-offset: 2px; }
 .fest-sound-surface { background: #20242e; border-color: #83829a; }
 .fest-sound-board {
   display: grid;
@@ -766,6 +788,7 @@ body:has(.festival-page) .room-companion { display: none; }
   align-items: start;
   gap: 7px 10px;
 }
+.fest-sound-comparison { grid-template-columns: minmax(0, 1fr) minmax(218px, .64fr); }
 .fest-room-map { outline: 1px solid #4d5666; }
 .festival-page .fest-overlay .fest-map-source { border-radius: 4px; background: #f3ca83; }
 .festival-page .fest-overlay .fest-map-listener { border-radius: 50%; background: #bed9ed; border: 2px double #556a86; }
@@ -792,11 +815,41 @@ body:has(.festival-page) .room-companion { display: none; }
   white-space: nowrap;
 }
 .fest-readings .fest-art { width: 41px; }
+.fest-paired-readings { table-layout: fixed; }
+.fest-paired-readings caption {
+  caption-side: bottom;
+  padding: 6px 3px 2px;
+  color: #dfcfdb;
+  font-size: .69rem;
+  text-align: left;
+}
+.fest-paired-readings :is(th, td)[data-take] { text-align: center; }
+.fest-paired-readings :is(th, td)[data-take="before"] { background: #ead6c3; color: #4b3438; border-color: #b3988b; }
+.fest-paired-readings :is(th, td)[data-take="after"] { background: #323e51; border-color: #667386; }
+.fest-paired-readings thead [data-active="true"] { box-shadow: inset 0 -2px #f0cb98; }
+.fest-paired-readings tr[data-highlighted="true"] [data-take="before"] { background: #f7e3c5; }
+.fest-paired-readings tr[data-highlighted="true"] [data-take="after"] { background: #47576f; }
+.fest-paired-readings strong { display: block; font-size: 1.05rem; }
+.fest-paired-readings small { display: block; font-size: .72rem; font-weight: 400; white-space: normal; }
+.festival-page .fest-paired-readings button { white-space: normal; }
+.fest-seat-record { background: #f2dfc8; }
+.fest-seat-record dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px 14px;
+  margin: 0;
+}
+.fest-seat-record dl > div { padding: 6px 0; border-top: 1px solid #c4a48f; }
+.fest-seat-record dt { color: #6d4d46; font-size: .8rem; }
+.fest-seat-record dd { margin: 2px 0 0; color: #412e35; font-weight: 700; }
+.festival-page .fest-seat-record button { min-height: 44px; }
 @media (max-width: 990px) {
   .fest-sound-board { grid-template-columns: minmax(0, 1fr); }
   .festival-page .fest-readings button { display: flex; gap: 6px; align-items: center; }
+  .festival-page .fest-paired-readings button { display: grid; gap: 2px; }
 }
 @media (max-width: 790px) {
   .fest-sound .fest-workbench { grid-template-columns: minmax(0, 1fr); }
   .fest-readings th, .fest-readings td { padding-inline: 6px; }
+  .festival-page .fest-modebar.fest-sound-takes .fest-sound-take { padding-inline: 8px; }
 }
