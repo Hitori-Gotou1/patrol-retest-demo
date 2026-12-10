@@ -130,6 +130,45 @@ def test_search(browser):
     fixture.close()
 
 
+def test_flow_exhibits(browser):
+    fixture = Fixture(browser, width=390, delayed=True, saved=[COLLECTION[0]['id'], 'quiet-guitar', 'pink-frequency'])
+    page = fixture.page
+    fixture.goto(wait='domcontentloaded')
+    page.get_by_role('button', name='流动视图', exact=True).click()
+    search = page.locator('#gallery-search')
+    search.fill(COLLECTION[0]['title'])
+    entry = page.get_by_role('button', name=COLLECTION[0]['title'], exact=True)
+    entry.focus()
+    expect(page.locator('.gallery-exhibits')).to_have_count(0)
+    expect(page.locator('.gallery-flow-photo')).to_have_count(0)
+    fixture.release_cloud()
+
+    exhibit = page.locator('.gallery-exhibit')
+    opener = exhibit.get_by_role('button')
+    expect(exhibit.locator('img')).to_have_count(1)
+    expect(exhibit.locator('h3')).to_have_text(COLLECTION[0]['title'])
+    expect(exhibit.locator('p')).to_have_text(COLLECTION[0]['alt'])
+    expect(opener).to_be_focused()
+    expect(page.locator('.gallery-motion-toggle')).to_have_count(0)
+    page.keyboard.press('Enter')
+    expect(page.locator('#lightbox-count')).to_have_text('01 / 01')
+    page.keyboard.press('Escape')
+    expect(opener).to_be_focused()
+    expect(search).to_have_value(COLLECTION[0]['title'])
+
+    search.fill('不存在的标题')
+    expect(page.locator('.gallery-empty')).to_be_visible()
+    search.fill('')
+    page.locator('.gallery-favorites-only').click()
+    expect(exhibit.locator('img')).to_have_count(3)
+    expect(exhibit.get_by_role('button')).to_have_count(3)
+    page.locator('[data-filter=collection]').click()
+    expect(exhibit.locator('img')).to_have_count(1)
+    page.get_by_role('button', name='收藏墙', exact=True).click()
+    expect(page.locator('.gallery-card h3')).to_have_text(COLLECTION[0]['title'])
+    fixture.close()
+
+
 def test_backup(browser):
     unknown = 'cloud-99999999-9999-4999-8999-999999999999'
     fixture = Fixture(browser, saved=['quiet-guitar', unknown])
@@ -297,7 +336,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--dist', type=Path, required=True)
-parser.add_argument('--case', choices=('search', 'backup', 'history-and-clipboard', 'cloud-links', 'storage-and-mobile'))
+parser.add_argument('--case', choices=('search', 'flow-exhibits', 'backup', 'history-and-clipboard', 'cloud-links', 'storage-and-mobile'))
 args = parser.parse_args()
 server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=str(args.dist.resolve())))
 threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -306,7 +345,8 @@ try:
     with sync_playwright() as playwright:
         executable = os.environ.get('HITORI_CHROMIUM_EXECUTABLE')
         browser = playwright.chromium.launch(**({'executable_path': executable} if executable else {}))
-        for name, function in [('search', test_search), ('backup', test_backup), ('history-and-clipboard', test_history_and_clipboard),
+        for name, function in [('search', test_search), ('flow-exhibits', test_flow_exhibits),
+                               ('backup', test_backup), ('history-and-clipboard', test_history_and_clipboard),
                                ('cloud-links', test_cloud_link), ('storage-and-mobile', test_storage_and_mobile)]:
             if args.case and args.case != name:
                 continue

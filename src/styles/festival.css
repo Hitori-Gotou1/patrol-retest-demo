@@ -485,8 +485,51 @@ body:has(.festival-page) .room-companion { display: none; }
 .fest-print-panel { gap: 14px; }
 .fest-print-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 18px; }
 .fest-print-heading h2 { margin-bottom: 3px; }
+.fest-print-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(15rem, 24%);
+  align-items: start;
+  gap: clamp(12px, 2vw, 26px);
+}
 .fest-sheet { background: #e1cdbf; padding: 10px; border-radius: 4px; perspective: 1250px; }
 .fest-sheet .fest-art { box-shadow: 1px 3px 10px #37252e5e; }
+.fest-print-controls { display: grid; gap: 10px; min-width: 0; }
+.fest-print-controls h3 { margin: 0; color: #563a46; font-size: .95rem; }
+.fest-print-options { display: grid; gap: 8px; }
+.festival-page .fest-panel .fest-print-option {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3.6rem minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 7px 2rem 7px 7px;
+  border: 2px solid #c4a697;
+  background: #fff9ee;
+  color: #503441;
+  text-align: left;
+}
+.festival-page .fest-panel .fest-print-option[aria-pressed="true"] {
+  border-color: #59394e;
+  background: #f1e1de;
+  box-shadow: inset 0 0 0 1px #59394e;
+}
+.fest-print-sample {
+  display: grid;
+  place-items: center;
+  height: 3.8rem;
+  background: #e9d6c6;
+  border: 1px solid #d5b8a7;
+}
+.fest-print-sample .fest-art { width: auto; height: 3.2rem; box-shadow: 1px 2px 3px #4a333557; }
+.fest-print-option-text { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.fest-print-option-text small { color: #6d4e5a; font-size: .76rem; }
+.fest-print-check { position: absolute; inset: 7px 8px auto auto; color: #59394e; font-size: 1rem; font-weight: 800; }
+.fest-print-actions { display: grid; }
+.festival-page .fest-print-actions button { min-height: 44px; }
+.festival-page .fest-print-option:focus-visible,
+.festival-page .fest-print-actions button:focus-visible { outline: 2px solid #693f5c; outline-offset: 2px; }
 .fest-fold-guide { display: grid; align-items: center; grid-template-columns: minmax(110px, 180px) minmax(0, 1fr); gap: 12px 20px; padding: 12px 0 0; border-top: 1px solid #cbb1a1; font-size: .89rem; line-height: 1.55; }
 .fest-fold-guide p { margin: 4px 0 8px; }
 
@@ -498,6 +541,11 @@ body:has(.festival-page) .room-companion { display: none; }
   .fest-workbench { grid-template-columns: minmax(0, 1fr); gap: 11px; }
   .fest-surface { padding: 10px; }
   .fest-panel { gap: 9px; }
+  .fest-print-layout { grid-template-columns: minmax(0, 1fr); }
+  .fest-print-options { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.75rem), 1fr)); }
+  .festival-page .fest-panel .fest-print-option { grid-template-columns: minmax(0, 1fr); padding: 7px; text-align: center; }
+  .fest-print-check { inset: 9px 10px auto auto; }
+  .fest-print-actions { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
   .fest-zine-layout, .fest-zine-layout.fest-reading-workbench { grid-template-columns: minmax(0, 1fr); gap: 7px; }
   .festival-page .fest-page-picker {
     width: 100%;

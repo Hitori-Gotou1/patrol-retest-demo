@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, shallowRef, watch } from 'vue';
 import { gsap } from 'gsap';
 import { festivalStations } from '../../../data/festival.js';
 import { reducedMotion } from '../../../room/preferences.js';
@@ -17,7 +17,8 @@ const collections = Object.fromEntries(festivalStations.slice(0, 3).map(({ id })
 const mode = ref('edit');
 const spread = ref(false);
 const guides = ref(false);
-const proof = ref(false);
+const outputId = ref('book');
+const printSnapshot = shallowRef(null);
 const paper = ref(null);
 const pagePicker = ref(null);
 const pagesOpen = ref(false);
@@ -38,6 +39,16 @@ const variants = {
   soundcheck: { compare: '试声前后对照图', before: '调整前线路图', after: '调整后线路图' }
 };
 const assetNames = { patch: '布章', animation: '动画', soundcheck: '试声单' };
+const outputOptions = {
+  book: {
+    title: '八页小刊', detail: '作品原稿', proof: false,
+    printLabel: '打印八页小刊…', downloadLabel: '下载八页小刊 PNG', filename: 'STARRY-A4八页小刊.png'
+  },
+  proof: {
+    title: '方向校样', detail: '页码与朝向', proof: true,
+    printLabel: '打印方向校样…', downloadLabel: '下载方向校样 PNG', filename: 'STARRY-A4拼版校样.png'
+  }
+};
 const foldSteps = [
   '横向打印在 A4 纸单面，选实际大小。对折出中线，再把短边向中间折出四列。',
   '沿中线的红色实线剪开中间两格，两端留住。',
@@ -60,9 +71,9 @@ const sourceData = computed(() => selectedEdition.value
 const frames = computed(() => kind.value === 'animation' ? expandFrames(sourceData.value.data.frames) : []);
 const pickedAsset = computed(() => ({ ...sourceData.value, first: first.value, last: variant.value === 'strip' ? last.value : first.value }));
 const intakePreview = computed(() => assetArt(pickedAsset.value));
-const printOptions = computed(() => ({ proof: proof.value, guides: true }));
-const sheet = computed(() => mode.value === 'print' ? printSheetArt(pages.value, printOptions.value) : null);
-const printed = computed(() => mode.value === 'print' ? printSheetArt(pages.value, printOptions.value) : null);
+const output = computed(() => outputOptions[outputId.value]);
+const sheet = computed(() => mode.value === 'print' ? printSheetArt(pages.value, { proof: output.value.proof }) : null);
+const proofThumbnail = computed(() => pageArt(pages.value[0], 1, { proof: true }));
 const pageNumber = number => `第 ${number} 页 · ${pageRole(number)}`;
 
 function changePage(update) {
@@ -155,8 +166,15 @@ async function turnFold(offset) {
 }
 
 async function openPrint() {
-  await document.fonts?.ready;
-  window.print();
+  if (printSnapshot.value) return;
+  printSnapshot.value = sheet.value;
+  try {
+    await nextTick();
+    await document.fonts?.ready;
+    if (paper.value?.isConnected && mode.value === 'print') window.print();
+  } finally {
+    printSnapshot.value = null;
+  }
 }
 
 watch([version, kind], () => { first.value = 1; last.value = Math.min(5, frames.value.length) || 1; });
@@ -250,21 +268,35 @@ watch(last, value => { if (value < first.value) first.value = value; });
     <section v-else class="fest-panel fest-print-panel" aria-label="A4 横向拼版">
       <div class="fest-print-heading">
         <div><h2>一张 A4，单面折成八页</h2><p class="fest-hint">选 A4 横向、实际大小。虚线折叠，红线只剪中间两格。</p></div>
-        <button type="button" :aria-pressed="proof" @click="proof = !proof">{{ proof ? '查看真实稿件' : '切换页码与朝向校样' }}</button>
       </div>
-      <div ref="paper" class="fest-sheet"><FestivalArt :picture="sheet" label="A4 横向拼版。上排倒置 5、4、3、2，下排正置 6、7、8、1。中线仅剪中央两格。" /></div>
-      <div class="fest-button-row">
-        <button type="button" class="fest-primary" @click="openPrint">打开 A4 打印预览</button>
-        <FestivalExport v-slot="{ download, busy }"><button type="button" :disabled="busy" @click="download(() => printSheetArt(pages, printOptions), proof ? 'STARRY-A4拼版校样.png' : 'STARRY-A4八页小刊.png', 3)">下载高清整张 PNG</button></FestivalExport>
-        <button type="button" :aria-expanded="foldOpen" @click="foldOpen = !foldOpen">{{ foldOpen ? '收起折叠示意' : '查看折叠示意' }}</button>
+      <div class="fest-print-layout">
+        <div ref="paper" class="fest-sheet">
+          <FestivalArt :picture="sheet" :label="`${output.title} · A4 横向拼版。上排倒置 5、4、3、2，下排正置 6、7、8、1。中线仅剪中央两格。`" />
+        </div>
+        <div class="fest-print-controls" role="group" aria-labelledby="fest-output-title">
+          <h3 id="fest-output-title">输出内容</h3>
+          <div class="fest-print-options">
+            <button v-for="(option, id) in outputOptions" :key="id" type="button" class="fest-print-option"
+              :aria-pressed="outputId === id" @click="outputId = id">
+              <span class="fest-print-sample"><FestivalArt :picture="option.proof ? proofThumbnail : thumbnails[0]" /></span>
+              <span class="fest-print-option-text"><strong>{{ option.title }}</strong> <small>{{ option.detail }}</small></span>
+              <span class="fest-print-check" aria-hidden="true">{{ outputId === id ? '✓' : '' }}</span>
+            </button>
+          </div>
+          <div class="fest-button-row fest-print-actions">
+            <button type="button" class="fest-primary" @click="openPrint">{{ output.printLabel }}</button>
+            <FestivalExport v-slot="{ download, busy }"><button type="button" :disabled="busy" @click="download(() => sheet, output.filename, 3)">{{ output.downloadLabel }}</button></FestivalExport>
+            <button type="button" :aria-expanded="foldOpen" aria-controls="fest-fold-guide" @click="foldOpen = !foldOpen">{{ foldOpen ? '收起折叠示意' : '查看折叠示意' }}</button>
+          </div>
+        </div>
       </div>
-      <div v-if="foldOpen" class="fest-fold-guide">
+      <div v-if="foldOpen" id="fest-fold-guide" class="fest-fold-guide">
         <div ref="foldBox"><FestivalArt :picture="drawings[foldStep]" /></div>
         <div><h3>折纸第 {{ foldStep + 1 }} 步</h3><p>{{ foldSteps[foldStep] }}</p>
           <div class="fest-button-row"><button type="button" :disabled="!foldStep" @click="turnFold(-1)">上一步</button><button type="button" :disabled="foldStep === foldSteps.length - 1" @click="turnFold(1)">下一步</button></div>
         </div>
       </div>
-      <Teleport to="body"><div class="festival-print" aria-hidden="true"><FestivalArt :picture="printed" /></div></Teleport>
+      <Teleport to="body"><div class="festival-print" aria-hidden="true"><FestivalArt :picture="printSnapshot || sheet" /></div></Teleport>
     </section>
   </div>
 </template>

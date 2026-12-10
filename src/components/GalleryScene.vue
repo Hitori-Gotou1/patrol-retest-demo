@@ -24,7 +24,9 @@ const cloudLoading = ref(false);
 const cloudHasMore = ref(cloudConfigured);
 const cloudComplete = ref(!cloudConfigured);
 const cloudUpdatedAt = ref(0);
-const allImages = computed(() => [...remoteImages.value, ...galleryImages].map(withAttribution));
+const allImages = computed(() => [...new Map(
+  [...remoteImages.value, ...galleryImages].map(item => [item.id, item])
+).values()].map(withAttribution));
 const creator=ref('all');
 const creators=computed(()=>[...new Set(allImages.value.map(i=>i.creator).filter(Boolean))]);
 const cloudPager = createGalleryPager({ fetchPage: loadCloudGalleryPage, cacheKey: galleryMetadataCacheKey, onChange: state => {
@@ -85,7 +87,14 @@ const imageState = ref({ source: '', status: 'idle', unavailable: false });
 const wallPageSize = 9;
 const wallLimit = ref(wallPageSize);
 const filters = [{ id: 'all', label: '全部' }, { id: 'collection', label: '站主收藏' }, { id: 'illustration', label: '同人插画' }, { id: 'poster', label: '设计海报' }];
-const images = computed(() => filterGallery(allImages.value, { category: activeFilter.value, query: query.value, character: character.value, creator:creator.value, favoritesOnly: favoritesOnly.value }, favorites.value));
+const filterOptions = computed(() => ({
+  category: activeFilter.value,
+  query: query.value,
+  character: character.value,
+  creator: creator.value,
+  favoritesOnly: favoritesOnly.value
+}));
+const images = computed(() => filterGallery(allImages.value, filterOptions.value, favorites.value));
 const hasFilters = computed(() => activeFilter.value !== 'all' || query.value.trim() || character.value !== 'all' || creator.value!=='all' || favoritesOnly.value);
 const filterChips = computed(() => [
   activeFilter.value !== 'all' && filters.find(f=>f.id===activeFilter.value)?.label,
@@ -117,14 +126,28 @@ const shareInput = ref(null);
 const shareMessage = ref('');
 let importRevision = 0;
 let shareRevision = 0;
-const flowing = computed(() => mode.value === 'flow' && !paused.value && !reducedMotion.value && inView.value && pageVisible.value && !dialogOpen.value);
+const readingResults = computed(() => cloudLoading.value || (hasFilters.value && !cloudComplete.value && !cloudError.value));
+const flowDisplay = computed(previous => {
+  const options = filterOptions.value;
+  const favoritesFilter = options.favoritesOnly ? favorites.value : null;
+  const matches = images.value;
+  if (!readingResults.value) {
+    return { options, favoritesFilter, layout: matches.length > 3 ? 'tracks' : 'exhibits', items: matches };
+  }
+  // Keep a settled display during a refresh. An unfinished search can expose its
+  // loaded matches as links without repeatedly changing the artwork layout.
+  if (previous?.options === options && previous.favoritesFilter === favoritesFilter && previous.layout !== 'pending') return previous;
+  return { options, favoritesFilter, layout: 'pending', items: matches };
+});
+const showTracks = computed(() => flowDisplay.value.layout === 'tracks');
+const showExhibits = computed(() => flowDisplay.value.layout === 'exhibits');
+const flowing = computed(() => mode.value === 'flow' && showTracks.value && !paused.value && !reducedMotion.value && inView.value && pageVisible.value && !dialogOpen.value);
 const rows = computed(() => [0, 1, 2].map(offset => {
-  if (!images.value.length) return [];
   // 三行分担素材，只复制一组用于首尾衔接，避免每行重复加载整份收藏。
-  const group = images.value.filter((_, index) => index % 3 === offset);
-  const source = group.length ? group : images.value;
-  const length = Math.max(4, source.length);
-  return Array.from({ length }, (_, index) => source[index % source.length]);
+  const group = flowDisplay.value.items.filter((_, index) => index % 3 === offset);
+  if (!group.length) return [];
+  const length = Math.max(4, group.length);
+  return Array.from({ length }, (_, index) => group[index % group.length]);
 }));
 const asset = path => path.startsWith('https://') ? path : `${import.meta.env.BASE_URL}${path}`;
 const progressiveImage = createProgressiveImage({ onChange: state => { imageState.value = state; } });
@@ -134,6 +157,8 @@ watch(selectedImage, item => {
 }, { flush: 'sync' });
 const isSmallImage = item => Number.isFinite(item.width) && Number.isFinite(item.height) && Math.max(item.width, item.height) <= 300;
 const imageStyle = item => isSmallImage(item) ? { '--gallery-image-width': `${item.width}px`, '--gallery-image-height': `${item.height}px` } : undefined;
+const exhibitSource = item => asset(item.cloudManaged ? item.preview || item.thumbnail || item.src : item.src);
+const exhibitCategory = item => filters.find(filter => filter.id === item.category)?.label || item.tag;
 const frameMeasurements = ref({});
 const framesWithoutCors = ref(new Set());
 
@@ -198,9 +223,22 @@ watch([activeFilter, query, character, creator, favoritesOnly], () => {
   if (cloudConfigured && hasFilters.value && !cloudComplete.value) filterTimer = setTimeout(() => cloudPager.ensureComplete(), 180);
 });
 watch(selectedImage, () => { shareRevision++; shareLink.value = ''; shareMessage.value = ''; });
+watch(flowDisplay, async () => {
+  if (mode.value !== 'flow') return;
+  const entry = document.activeElement;
+  const id = entry?.dataset.previewId;
+  if (!id || !section.value?.contains(entry)) return;
+  await nextTick();
+  if (document.activeElement === document.body) {
+    section.value?.querySelector(`.gallery-flow-view [data-preview-id="${id}"]`)?.focus({ preventScroll: true });
+  }
+});
 
 function setFilter(id) {
   activeFilter.value = id;
+}
+function openExhibitArt(item) {
+  section.value?.querySelector(`.gallery-exhibit [data-preview-id="${item.id}"]`)?.click();
 }
 function resetFilters() {
   activeFilter.value = 'all'; query.value = ''; character.value = 'all'; creator.value='all'; favoritesOnly.value = false;
@@ -375,7 +413,7 @@ onBeforeUnmount(() => {
           <button type="button" :aria-pressed="mode === 'wall'" @click="mode = 'wall'"><span aria-hidden="true">▤</span> 收藏墙</button>
           <button type="button" :aria-pressed="mode === 'flow'" @click="mode = 'flow'"><span aria-hidden="true">≋</span> 流动视图</button>
         </div>
-        <button v-if="mode === 'flow'" type="button" class="gallery-motion-toggle" :disabled="reducedMotion" :aria-pressed="paused || reducedMotion" @click="paused = !paused">{{ reducedMotion ? '已减少动态效果' : paused ? '继续流动 ▶' : '暂停流动 Ⅱ' }}</button>
+        <button v-if="mode === 'flow' && showTracks" type="button" class="gallery-motion-toggle" :disabled="reducedMotion" :aria-pressed="paused || reducedMotion" @click="paused = !paused">{{ reducedMotion ? '已减少动态效果' : paused ? '继续流动 ▶' : '暂停流动 Ⅱ' }}</button>
         <button type="button" class="gallery-tools-toggle" :aria-expanded="toolsOpen" aria-controls="gallery-tools" @click="toolsOpen=!toolsOpen">备份与工具 {{toolsOpen?'−':'＋'}}</button>
       </div>
       <p v-if="cloudLoading || cloudError" class="gallery-cloud-status" :class="{'has-error':cloudError,'gallery-cloud-notice':cloudError}" role="status">{{cloudError || '正在补齐云端收藏，已载入的图片可继续翻阅…'}}<button v-if="cloudError" type="button" :disabled="cloudLoading" @click="retryCloud">重试读取</button></p>
@@ -408,7 +446,7 @@ onBeforeUnmount(() => {
         </article>
       </TransitionGroup></div>
       <div v-else key="flow" class="gallery-flow-view" :data-playing="flowing">
-        <div class="gallery-flow-wall" aria-hidden="true">
+        <div v-if="showTracks" class="gallery-flow-wall" aria-hidden="true">
           <div v-for="(row, rowIndex) in rows" :key="`${activeFilter}-${rowIndex}`" class="gallery-flow-row" :class="{ 'is-reversed': rowIndex % 2 }" :style="{ '--flow-duration': flowDuration(row.length, rowIndex) }">
             <div class="gallery-flow-track">
               <div v-for="copy in 2" :key="copy" class="gallery-flow-group">
@@ -419,9 +457,27 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </div>
-        <!-- 流动副本不进入辅助技术和键盘焦点序列；独立且静止的入口始终可操作。 -->
-        <div class="gallery-flow-access" aria-label="选择作品预览">
-          <span>选择预览</span><button v-for="item in images" :key="item.id" type="button" :data-preview-id="item.id" @click="openImage(item, $event)">{{ item.title }} <span aria-hidden="true">↗</span></button>
+        <div v-if="flowDisplay.items.length" :class="showExhibits ? 'gallery-exhibits' : 'gallery-flow-access'"
+          :data-single="showExhibits && flowDisplay.items.length === 1" role="group" aria-label="选择作品预览">
+          <span v-if="!showExhibits">选择预览</span>
+          <div v-for="item in flowDisplay.items" :key="item.id" :class="{ 'gallery-exhibit': showExhibits }">
+            <div v-if="showExhibits" class="gallery-exhibit-mount" @click="openExhibitArt(item)">
+              <img :src="exhibitSource(item)" alt="" decoding="async"
+                :width="item.width || item.vectorViewBox?.width" :height="item.height || item.vectorViewBox?.height"
+                :class="{ 'is-small-image': isSmallImage(item) }" :style="imageStyle(item)">
+            </div>
+            <div :class="{ 'gallery-exhibit-caption': showExhibits }">
+              <template v-if="showExhibits">
+                <span class="gallery-exhibit-category">{{ exhibitCategory(item) }}</span>
+                <h3>{{ item.title }}</h3>
+                <p v-if="item.alt && item.alt !== item.title">{{ item.alt }}</p>
+              </template>
+              <button type="button" :class="{ 'gallery-exhibit-open': showExhibits }" :data-preview-id="item.id"
+                :aria-label="showExhibits ? `打开作品：${item.title}` : undefined" @click="openImage(item, $event)">
+                {{ showExhibits ? '打开作品' : item.title }} <span aria-hidden="true">↗</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
       </Transition></FluidPanel>
