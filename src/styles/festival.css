@@ -485,8 +485,51 @@ body:has(.festival-page) .room-companion { display: none; }
 .fest-print-panel { gap: 14px; }
 .fest-print-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 18px; }
 .fest-print-heading h2 { margin-bottom: 3px; }
+.fest-print-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(15rem, 24%);
+  align-items: start;
+  gap: clamp(12px, 2vw, 26px);
+}
 .fest-sheet { background: #e1cdbf; padding: 10px; border-radius: 4px; perspective: 1250px; }
 .fest-sheet .fest-art { box-shadow: 1px 3px 10px #37252e5e; }
+.fest-print-controls { display: grid; gap: 10px; min-width: 0; }
+.fest-print-controls h3 { margin: 0; color: #563a46; font-size: .95rem; }
+.fest-print-options { display: grid; gap: 8px; }
+.festival-page .fest-panel .fest-print-option {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3.6rem minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 7px 2rem 7px 7px;
+  border: 2px solid #c4a697;
+  background: #fff9ee;
+  color: #503441;
+  text-align: left;
+}
+.festival-page .fest-panel .fest-print-option[aria-pressed="true"] {
+  border-color: #59394e;
+  background: #f1e1de;
+  box-shadow: inset 0 0 0 1px #59394e;
+}
+.fest-print-sample {
+  display: grid;
+  place-items: center;
+  height: 3.8rem;
+  background: #e9d6c6;
+  border: 1px solid #d5b8a7;
+}
+.fest-print-sample .fest-art { width: auto; height: 3.2rem; box-shadow: 1px 2px 3px #4a333557; }
+.fest-print-option-text { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.fest-print-option-text small { color: #6d4e5a; font-size: .76rem; }
+.fest-print-check { position: absolute; inset: 7px 8px auto auto; color: #59394e; font-size: 1rem; font-weight: 800; }
+.fest-print-actions { display: grid; }
+.festival-page .fest-print-actions button { min-height: 44px; }
+.festival-page .fest-print-option:focus-visible,
+.festival-page .fest-print-actions button:focus-visible { outline: 2px solid #693f5c; outline-offset: 2px; }
 .fest-fold-guide { display: grid; align-items: center; grid-template-columns: minmax(110px, 180px) minmax(0, 1fr); gap: 12px 20px; padding: 12px 0 0; border-top: 1px solid #cbb1a1; font-size: .89rem; line-height: 1.55; }
 .fest-fold-guide p { margin: 4px 0 8px; }
 
@@ -498,6 +541,11 @@ body:has(.festival-page) .room-companion { display: none; }
   .fest-workbench { grid-template-columns: minmax(0, 1fr); gap: 11px; }
   .fest-surface { padding: 10px; }
   .fest-panel { gap: 9px; }
+  .fest-print-layout { grid-template-columns: minmax(0, 1fr); }
+  .fest-print-options { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.75rem), 1fr)); }
+  .festival-page .fest-panel .fest-print-option { grid-template-columns: minmax(0, 1fr); padding: 7px; text-align: center; }
+  .fest-print-check { inset: 9px 10px auto auto; }
+  .fest-print-actions { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
   .fest-zine-layout, .fest-zine-layout.fest-reading-workbench { grid-template-columns: minmax(0, 1fr); gap: 7px; }
   .festival-page .fest-page-picker {
     width: 100%;
@@ -711,6 +759,28 @@ body:has(.festival-page) .room-companion { display: none; }
 .fest-frame-buttons .fest-frame-num { font-size: .72rem; color: #f7e7e5; }
 
 .fest-sound .fest-workbench { grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr); }
+.fest-sound-takes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.festival-page .fest-modebar.fest-sound-takes .fest-sound-take {
+  display: grid;
+  justify-content: stretch;
+  justify-items: start;
+  gap: 3px;
+  min-height: 58px;
+  padding: 8px 12px;
+  border: 2px solid #a7887a;
+  background: #eedac3;
+  color: #4b3438;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.festival-page .fest-modebar.fest-sound-takes .fest-sound-take[data-take="after"] {
+  border-color: #7c8fa5;
+  background: #293346;
+  color: #f9efdf;
+}
+.festival-page .fest-modebar.fest-sound-takes .fest-sound-take[aria-pressed="true"] { border-color: #f5ce93; box-shadow: inset 0 0 0 1px currentColor; }
+.fest-sound-take span { font-size: .78rem; }
+.fest-sound-take:focus-visible { outline: 2px solid #faf0d8; outline-offset: 2px; }
 .fest-sound-surface { background: #20242e; border-color: #83829a; }
 .fest-sound-board {
   display: grid;
@@ -718,6 +788,7 @@ body:has(.festival-page) .room-companion { display: none; }
   align-items: start;
   gap: 7px 10px;
 }
+.fest-sound-comparison { grid-template-columns: minmax(0, 1fr) minmax(218px, .64fr); }
 .fest-room-map { outline: 1px solid #4d5666; }
 .festival-page .fest-overlay .fest-map-source { border-radius: 4px; background: #f3ca83; }
 .festival-page .fest-overlay .fest-map-listener { border-radius: 50%; background: #bed9ed; border: 2px double #556a86; }
@@ -744,11 +815,41 @@ body:has(.festival-page) .room-companion { display: none; }
   white-space: nowrap;
 }
 .fest-readings .fest-art { width: 41px; }
+.fest-paired-readings { table-layout: fixed; }
+.fest-paired-readings caption {
+  caption-side: bottom;
+  padding: 6px 3px 2px;
+  color: #dfcfdb;
+  font-size: .69rem;
+  text-align: left;
+}
+.fest-paired-readings :is(th, td)[data-take] { text-align: center; }
+.fest-paired-readings :is(th, td)[data-take="before"] { background: #ead6c3; color: #4b3438; border-color: #b3988b; }
+.fest-paired-readings :is(th, td)[data-take="after"] { background: #323e51; border-color: #667386; }
+.fest-paired-readings thead [data-active="true"] { box-shadow: inset 0 -2px #f0cb98; }
+.fest-paired-readings tr[data-highlighted="true"] [data-take="before"] { background: #f7e3c5; }
+.fest-paired-readings tr[data-highlighted="true"] [data-take="after"] { background: #47576f; }
+.fest-paired-readings strong { display: block; font-size: 1.05rem; }
+.fest-paired-readings small { display: block; font-size: .72rem; font-weight: 400; white-space: normal; }
+.festival-page .fest-paired-readings button { white-space: normal; }
+.fest-seat-record { background: #f2dfc8; }
+.fest-seat-record dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px 14px;
+  margin: 0;
+}
+.fest-seat-record dl > div { padding: 6px 0; border-top: 1px solid #c4a48f; }
+.fest-seat-record dt { color: #6d4d46; font-size: .8rem; }
+.fest-seat-record dd { margin: 2px 0 0; color: #412e35; font-weight: 700; }
+.festival-page .fest-seat-record button { min-height: 44px; }
 @media (max-width: 990px) {
   .fest-sound-board { grid-template-columns: minmax(0, 1fr); }
   .festival-page .fest-readings button { display: flex; gap: 6px; align-items: center; }
+  .festival-page .fest-paired-readings button { display: grid; gap: 2px; }
 }
 @media (max-width: 790px) {
   .fest-sound .fest-workbench { grid-template-columns: minmax(0, 1fr); }
   .fest-readings th, .fest-readings td { padding-inline: 6px; }
+  .festival-page .fest-modebar.fest-sound-takes .fest-sound-take { padding-inline: 8px; }
 }

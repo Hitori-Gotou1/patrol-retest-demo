@@ -38,7 +38,11 @@ export function useGalleryPreview({ allImages, images, section, lightbox, loadin
     const originId = returnFocus?.dataset.photoId || returnFocus?.dataset.previewId;
     const stillInResults = !originId || images.value.some(item => item.id === originId);
     const validFocus = returnFocus?.isConnected && stillInResults && !returnFocus.closest('.photo-card-leave-active');
-    if (mounted) (validFocus ? returnFocus : section.value?.querySelector('h2'))?.focus({ preventScroll: true });
+    if (mounted) {
+      const replacement = !validFocus && originId && stillInResults
+        ? section.value?.querySelector(`[data-preview-id="${originId}"]`) : null;
+      (validFocus ? returnFocus : replacement || section.value?.querySelector('h2'))?.focus({ preventScroll: true });
+    }
   }
 
   async function hideDialog() {

@@ -2,12 +2,15 @@
 import { ref, computed, shallowRef, onBeforeUnmount } from 'vue';
 import { useChord } from '../composables/useChord.js';
 import { interactionFeatures } from '../data/interactions.js';
+import members from '../data/characters.json' with { type: 'json' };
 import { liveModeActive } from '../composables/useInteractionSession.js';
 import SceneAtmosphere from './motion/SceneAtmosphere.vue';
 import SmoothFold from './motion/SmoothFold.vue';
 import TheaterPanelArt from './TheaterPanelArt.vue';
+import AftershowStageArt from './room/aftershow/AftershowStageArt.vue';
 import { useSceneMotion } from '../composables/useSceneMotion.js';
 const root = ref(null), growthOpen = ref(false);
+const growthIllustrated = ref(false);
 useSceneMotion(root);
 import PlayroomPreview from './PlayroomPreview.vue';
 const selected = ref('box');
@@ -17,6 +20,18 @@ const scenes = {
  guitar:{label:'终于拿起吉他',title:'这一次，让吉他先开口。',text:'说不出口的话，终于找到了出口。手指记得那些一个人练习的夜晚。',note:'社交电量：舞台限定满格'}
 };
 const current = computed(() => scenes[selected.value]);
+const growthChapters = [
+  { title: '一个人，也认真练习。', text: '在房间里反复磨练技巧，在网络上以「吉他英雄」的身份分享演奏。', cast: ['hitori'] },
+  { title: '有人邀请，就试着迈一步。', text: '虹夏的出现，让一个人的吉他声有了与鼓、贝斯和歌声相遇的机会。', cast: ['hitori', 'nijika'] },
+  { title: '带着紧张，继续站上舞台。', text: '信心没有突然变满。但她开始为了伙伴，尝试把练习过的声音真正弹出来。', cast: [] }
+].map(chapter => ({ ...chapter, cast: chapter.cast.map(id => members.find(member => member.id === id)) }));
+const artworkUrl = path => import.meta.env.BASE_URL + path;
+
+function toggleGrowth() {
+  growthOpen.value = !growthOpen.value;
+  if (growthOpen.value) growthIllustrated.value = true;
+}
+
 const { playing, message, play } = useChord();
 const liveOpen = ref(false);
 const liveLoading = ref(false);
@@ -69,7 +84,24 @@ onBeforeUnmount(() => { disposed = true; liveModeActive.value = false; });
           <p class="strum-status" id="strum-status" role="status" aria-live="polite">{{ message }}</p>
         </div>
       </div>
-      <div class="growth-note"><button type="button" class="growth-summary" :aria-expanded="growthOpen" aria-controls="growth-story" @click="growthOpen=!growthOpen"><span><span class="growth-dot" aria-hidden="true"></span> 从房间到舞台，那些很小、很重要的变化</span><span class="details-symbol" aria-hidden="true">＋</span></button><SmoothFold id="growth-story" :open="growthOpen"><ol><li><strong>一个人，也认真练习。</strong><p>在房间里反复磨练技巧，在网络上以「吉他英雄」的身份分享演奏。</p></li><li><strong>有人邀请，就试着迈一步。</strong><p>虹夏的出现，让一个人的吉他声有了与鼓、贝斯和歌声相遇的机会。</p></li><li><strong>带着紧张，继续站上舞台。</strong><p>信心没有突然变满。但她开始为了伙伴，尝试把练习过的声音真正弹出来。</p></li></ol></SmoothFold></div>
+      <div class="growth-note">
+        <button type="button" class="growth-summary" :aria-expanded="growthOpen" aria-controls="growth-story" @click="toggleGrowth">
+          <span><span class="growth-dot" aria-hidden="true"></span> 从房间到舞台，那些很小、很重要的变化</span>
+          <span class="details-symbol" aria-hidden="true">＋</span>
+        </button>
+        <SmoothFold id="growth-story" :open="growthOpen">
+          <ol v-if="growthIllustrated" class="growth-illustrations" role="list">
+            <li v-for="chapter in growthChapters" :key="chapter.title">
+              <div class="growth-frame" :class="{ 'growth-pair': chapter.cast.length === 2, 'growth-stage': !chapter.cast.length }" aria-hidden="true">
+                <img v-for="member in chapter.cast" :key="member.id" :src="artworkUrl(member.artwork)"
+                  :width="member.artworkSize.width" :height="member.artworkSize.height" alt="" decoding="async">
+                <AftershowStageArt v-if="!chapter.cast.length" view="audience" :beat="8" embedded />
+              </div>
+              <div class="growth-caption"><strong>{{ chapter.title }}</strong><p>{{ chapter.text }}</p></div>
+            </li>
+          </ol>
+        </SmoothFold>
+      </div>
       <div v-if="interactionFeatures.liveMode" class="starry-ticket" data-arrive="2">
         <div class="starry-ticket-copy"><span>ONE NIGHT / FOUR COLORS</span><h3>房间之外，舞台之上。</h3><p>灯光就位。今晚的 STARRY，也为你留了位置。</p></div>
         <button id="enter-starry" ref="liveEntry" type="button" :disabled="liveLoading" :aria-busy="liveLoading" @click="enterLive"><small>LIVE HOUSE / 下北沢</small><strong>{{ liveLoading ? '准备舞台…' : 'ENTER STARRY' }} <span aria-hidden="true">↗</span></strong><span class="starry-ticket-tear" aria-hidden="true"></span></button>
@@ -83,6 +115,41 @@ onBeforeUnmount(() => { disposed = true; liveModeActive.value = false; });
 </template>
 
 <style scoped>
+.growth-note { container: theater-growth / inline-size; font-size: calc(1rem * var(--reader-scale, 1)); }
+.growth-illustrations {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(12px, 2.1vw, 30px);
+}
+.growth-illustrations > li { display: grid; align-content: start; gap: 10px; min-width: 0; padding-top: 10px; }
+.growth-illustrations > li::before { content: none; }
+.growth-frame {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 3%;
+  min-width: 0;
+  aspect-ratio: 3 / 2;
+  padding: 4% 7%;
+  border: 1px solid #936c72;
+  background: linear-gradient(#f5e4cf 0 76%, #be9888 76% 77%, #e8d1bd 77%);
+}
+.growth-frame img { width: auto; height: 100%; max-width: 100%; min-width: 0; object-fit: contain; }
+.growth-frame.growth-pair { background: linear-gradient(#f2e0c3 0 76%, #bc9684 76% 77%, #e6cbb4 77%); }
+.growth-pair img { max-width: 48.5%; }
+.growth-frame.growth-stage { align-items: center; padding: 4%; background: #302637; }
+.growth-stage :deep(svg) { display: block; width: 100%; height: auto; max-height: 100%; }
+.growth-caption { min-width: 0; }
+.growth-caption strong { display: block; color: #563c58; font-size: .91em; line-height: 1.5; }
+.growth-caption p { margin: 4px 0 0; color: #67516a; font-size: .85em; line-height: var(--reader-line, 1.8); }
+@media (max-width: 760px) {
+  .growth-illustrations { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .growth-illustrations > li { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; padding-block: 10px; }
+  .growth-frame { aspect-ratio: 5 / 4; padding-inline: 3%; }
+}
+@container theater-growth (max-width: 18em) {
+  .growth-illustrations > li { grid-template-columns: minmax(0, 1fr); }
+  .growth-frame { aspect-ratio: 3 / 2; }
+}
 .starry-ticket { margin-top:32px; display:grid; grid-template-columns:1fr auto; align-items:center; gap:24px; padding:25px 30px; background:#251d2c; color:#fff8ec; position:relative; border:1px solid #66516a; }
 .starry-ticket-copy > span { font:8px var(--mono); letter-spacing:2.5px; color:#f6c945; }
 .starry-ticket-copy h3 { font-size:24px; margin:10px 0 6px; letter-spacing:1px; font-weight:600; }

@@ -46,3 +46,25 @@ test('search explains body-only and image-description hits in the original excer
   assert.equal(photo.match.field,'画面');
   assert.ok(photo.match.parts.some(part => part.marked && part.text==='昏暗的排练室'));
 });
+
+test('role matches keep the original description and distinguish actual fields', () => {
+  const cloud = [
+    { id: 'title-hit', title: 'Ryo 照片', alt: '书桌上的相片', characters: [] },
+    { id: 'credit-hit', title: '排练间隙', creator: 'Ryo', tag: '同人插画', characters: ['ryo'] },
+    { id: 'old-image', title: '一张旧照片', tag: '站主收藏', characters: ['ryo'] }
+  ];
+  const results = searchSite('ryo', { kind: 'image', cloud });
+  assert.equal(results[0].id, 'image-title-hit');
+  assert.deepEqual(results[0].match.fields, ['标题']);
+  assert.ok(results[0].match.parts.some(part => part.marked && part.text === 'Ryo'));
+  const scene = results.find(item => item.title === '开演之前');
+  assert.deepEqual(scene.characterMatches, [{ id: 'ryo', label: '山田凉' }]);
+  assert.equal(scene.caption, '蓝色舞台灯光下，四位成员聚在 Live House 的桌子旁');
+  assert.equal(scene.match.hasMatch, false);
+  const credit = results.find(item => item.id === 'image-credit-hit');
+  assert.deepEqual(credit.match.fields, ['署名']);
+  assert.deepEqual(credit.characterMatches, scene.characterMatches);
+  assert.equal(results.find(item => item.id === 'image-old-image').caption, '站主收藏');
+  const mixed = searchSite('ryo nijika', { kind: 'image' }).find(item => item.title === '开演之前');
+  assert.deepEqual(mixed.characterMatches.map(character => character.id), ['nijika', 'ryo']);
+});

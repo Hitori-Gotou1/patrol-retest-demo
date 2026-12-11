@@ -3,12 +3,29 @@ import { computed,nextTick,onBeforeUnmount,onMounted,ref,shallowRef,watch } from
 import { useRoute, useRouter } from 'vue-router';
 import { readPreferences,setPreferences } from '../../room/preferences.js';
 import { siteSections } from '../../data/siteSections.js';
+import members from '../../data/characters.json' with { type: 'json' };
 import SoundSettings from '../SoundSettings.vue';
 import { startTour } from '../../room/tour.js';
 const dialog=ref(null),search=ref(null),launcher=ref(null),tab=ref('search'),query=ref(''),kind=ref('all'),works=ref([]),cloud=ref([]),prefs=ref(readPreferences()),message=ref(''),cloudNotice=ref('');
 const route=useRoute(),engine=shallowRef(null),searchLoading=ref(false),searchError=ref('');let request,alive=true;
 const router = useRouter();
 const results=computed(()=>engine.value?engine.value(query.value,{kind:kind.value,works:works.value,cloud:cloud.value}):[]);
+const collectionResults = computed(() => tab.value === 'search' && kind.value === 'image');
+const matchedCharacter = computed(() => {
+  const character = results.value[0]?.characterMatches?.[0];
+  if (!collectionResults.value || !character) return null;
+  return results.value.every(result => !result.match?.hasMatch &&
+    result.characterMatches?.length === 1 && result.characterMatches[0].id === character.id) ? character : null;
+});
+const characterTheme = computed(() => members.find(member => member.id === matchedCharacter.value?.id)?.theme);
+const showExcerpt = result => result.match && (result.match.hasMatch || !result.characterMatches?.length);
+function describedBy(result) {
+  const ids = [];
+  if (result.characterMatches?.length && result.caption) ids.push(`search-caption-${result.id}`);
+  if (result.characterMatches?.length && !matchedCharacter.value) ids.push(`search-role-${result.id}`);
+  if (showExcerpt(result)) ids.push(`search-excerpt-${result.id}`);
+  return ids.join(' ') || undefined;
+}
 const brokenPictures=ref(new Set());
 function picture(result) {
   const src = result.preview || result.thumbnail;
@@ -62,13 +79,27 @@ onBeforeUnmount(()=>{alive=false;request?.abort();window.removeEventListener('ke
 </script>
 <template>
  <button ref="launcher" type="button" class="site-tools-button" aria-label="打开全站搜索与设置" @click="open"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg><span>搜索与设置</span></button>
- <dialog ref="dialog" class="site-tools-dialog" aria-labelledby="site-tools-title" @close="restoreFocus" @keydown.esc.prevent.stop="close" @click="e=>e.target===dialog&&close()"><div class="site-tools-body"><header><h2 id="site-tools-title">搜索与设置</h2><button type="button" aria-label="关闭搜索与设置" @click="close">×</button></header><div class="tools-tabs"><button v-for="(label,id) in {search:'全站搜索',settings:'阅读、声音与设置',explore:'更多角落'}" :key="id" type="button" :aria-pressed="tab===id" @click="tab=id">{{label}}</button></div>
- <section v-if="tab==='search'" class="site-search-panel"><label for="site-search">找图片、手记、活动和自己的作品</label><input id="site-search" ref="search" v-model="query" type="search" maxlength="100" placeholder="例如：一里、编曲、合影"><label for="site-search-kind" class="visually-hidden">搜索范围</label><select id="site-search-kind" v-model="kind"><option value="all">全部内容</option><option v-for="(label,id) in labels" :key="id" :value="id">{{label}}</option></select><p v-if="searchLoading" class="tools-note" role="status">正在准备搜索…</p><div v-if="searchError" class="tools-note" role="alert">{{searchError}}<div><button type="button" @click="open">重试搜索</button><button type="button" @click="refreshWebsite">刷新网站版本</button></div></div><p class="tools-note" role="status">{{query.trim()?`找到 ${results.length} 项`:'输入关键词开始查找 · Ctrl / ⌘ K 随时打开'}}</p><div class="site-search-results">
+ <dialog ref="dialog" class="site-tools-dialog" :data-collection-results="collectionResults" :data-large-text="prefs.font > 1"
+   aria-labelledby="site-tools-title" @close="restoreFocus" @keydown.esc.prevent.stop="close" @click="e=>e.target===dialog&&close()"><div class="site-tools-body"><header><h2 id="site-tools-title">搜索与设置</h2><button type="button" aria-label="关闭搜索与设置" @click="close">×</button></header><div class="tools-tabs"><button v-for="(label,id) in {search:'全站搜索',settings:'阅读、声音与设置',explore:'更多角落'}" :key="id" type="button" :aria-pressed="tab===id" @click="tab=id">{{label}}</button></div>
+ <section v-if="tab==='search'" class="site-search-panel">
+  <label for="site-search">找图片、手记、活动和自己的作品</label>
+  <input id="site-search" ref="search" v-model="query" type="search" maxlength="100" placeholder="例如：一里、编曲、合影">
+  <label for="site-search-kind" class="visually-hidden">搜索范围</label>
+  <select id="site-search-kind" v-model="kind"><option value="all">全部内容</option><option v-for="(label,id) in labels" :key="id" :value="id">{{label}}</option></select>
+  <p v-if="searchLoading" class="tools-note" role="status">正在准备搜索…</p>
+  <div v-if="searchError" class="tools-note" role="alert">{{searchError}}<div><button type="button" @click="open">重试搜索</button><button type="button" @click="refreshWebsite">刷新网站版本</button></div></div>
+  <p class="tools-note search-tally" role="status" aria-atomic="true">
+    <span>{{query.trim()?`找到 ${results.length} 项`:'输入关键词开始查找 · Ctrl / ⌘ K 随时打开'}}</span>
+    <span v-if="matchedCharacter" class="search-character-match"
+      :style="{ '--character-edge': characterTheme?.deep, '--character-ink': characterTheme?.ink }">角色 {{ query.trim() }} → {{ matchedCharacter.label }}</span>
+  </p>
+  <div class="site-search-results">
   <RouterLink v-for="result in results" :key="result.id" :to="result.to" custom
     v-slot="{ href, navigate, route: destination, isActive, isExactActive }">
    <a :href="href" class="search-entry" :class="{ 'router-link-active': isActive, 'router-link-exact-active': isExactActive }"
-     :aria-current="isExactActive ? 'page' : undefined" :data-result-id="result.id"
-     :data-result-kind="result.kind" :data-match-field="result.match?.hasMatch ? result.match.field : null"
+     :aria-current="isExactActive ? 'page' : undefined" :aria-labelledby="`search-title-${result.id}`" :aria-describedby="describedBy(result)"
+     :data-result-id="result.id" :data-result-kind="result.kind"
+     :data-match-field="result.match?.hasMatch ? result.match.field : result.characterMatches?.length ? '角色' : null"
      @click="selectResult($event, destination, isExactActive, navigate)">
     <div class="search-entry-art" :class="{ 'has-picture':picture(result) }" :style="{ '--result-ink':result.color || '#d5b4c4' }" aria-hidden="true">
       <img v-if="picture(result)" :src="picture(result)" alt="" loading="lazy" @error="brokenPictures.add($event.target.getAttribute('src'))">
@@ -76,13 +107,21 @@ onBeforeUnmount(()=>{alive=false;request?.abort();window.removeEventListener('ke
       <span v-else>{{ result.typeLabel || labels[result.kind] }}</span>
     </div>
     <div class="search-entry-copy">
-      <div class="search-entry-title"><small>{{ result.kind==='work' ? labels.work + ' · ' + result.typeLabel : labels[result.kind] }}</small><strong>{{ result.title }}</strong></div>
+      <div class="search-entry-title">
+        <small v-if="!collectionResults">{{ result.kind==='work' ? labels.work + ' · ' + result.typeLabel : labels[result.kind] }}</small>
+        <strong :id="`search-title-${result.id}`">{{ result.title }}</strong>
+      </div>
       <span v-if="result.action" class="search-entry-action">{{ result.action }} <i aria-hidden="true">↗</i></span>
-      <span v-if="result.match" class="search-entry-excerpt">
-        <b v-if="result.match.hasMatch">{{ result.match.field }}</b>
-        <template v-for="(part,i) in result.match.parts" :key="i"><mark v-if="part.marked">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template>
+      <span v-if="result.characterMatches?.length && !matchedCharacter" :id="`search-role-${result.id}`" class="search-entry-role">
+        <b>角色</b> {{ result.characterMatches.map(character => character.label).join('、') }}
       </span>
-      <span v-else-if="result.description && result.kind!=='work'" class="search-entry-excerpt">{{ result.description }}</span>
+      <span v-if="result.characterMatches?.length && result.caption" :id="`search-caption-${result.id}`" class="search-entry-caption">{{ result.caption }}</span>
+      <span v-if="showExcerpt(result)" :id="`search-excerpt-${result.id}`" class="search-entry-excerpt">
+        <b v-if="result.match.hasMatch">{{ result.match.fields.join('、') }}</b>
+        <template v-if="!result.characterMatches?.length || result.match.field !== '画面'">
+          <template v-for="(part,i) in result.match.parts" :key="i"><mark v-if="part.marked">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template>
+        </template>
+      </span>
     </div>
    </a>
   </RouterLink>
@@ -93,7 +132,15 @@ onBeforeUnmount(()=>{alive=false;request?.abort();window.removeEventListener('ke
 </template>
 
 <style scoped>
-.site-search-panel .site-search-results { gap:6px; }
+.site-search-panel .site-search-results { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.search-tally { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.search-character-match {
+  padding: 3px 8px;
+  border: 1px solid var(--character-edge, #937187);
+  background: #f8eddf;
+  color: var(--character-ink, #4d374a);
+  overflow-wrap: anywhere;
+}
 .site-search-panel .site-search-results .search-entry {
   display:grid; grid-template-columns:66px minmax(0,1fr); align-items:center; gap:0 10px;
   min-height:65px; min-width:0; padding:5px; overflow:hidden; background:#fff5e7; border:1px solid #c2a4b0;
@@ -113,6 +160,36 @@ onBeforeUnmount(()=>{alive=false;request?.abort();window.removeEventListener('ke
 .search-entry-excerpt mark { background:#e9cba6; color:#402d40; }
 .search-entry-action { color:#694360; font-size:11px; font-weight:700; }
 .search-entry-action i { font-style:normal; }
+.site-search-panel .site-search-results .search-entry[data-result-kind="image"] {
+  grid-template-columns: 88px minmax(0, 1fr);
+  min-height: 74px;
+}
+.search-entry[data-result-kind="image"] .search-entry-art {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  height: 63px;
+  background: #f0e2d2;
+}
+.search-entry[data-result-kind="image"] .search-entry-art img { height: 100%; }
+.search-entry[data-result-kind="image"] .search-entry-title strong { font-size: calc(.875rem * var(--reader-scale, 1)); }
+.search-entry[data-result-kind="image"] .search-entry-excerpt,
+.search-entry[data-result-kind="image"] .search-entry-caption,
+.search-entry[data-result-kind="image"] .search-entry-role {
+  color: #644b57;
+  font-size: calc(.8rem * var(--reader-scale, 1));
+  line-height: 1.5;
+}
+.search-entry-role b { margin-right: 4px; }
+@media (min-width: 64em) {
+  .site-tools-dialog[data-collection-results="true"] { width: min(930px, calc(100vw - 48px)); }
+  .site-tools-dialog[data-collection-results="true"][data-large-text="false"] .site-search-results {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .site-tools-dialog[data-collection-results="true"] .site-search-results .search-entry[data-result-kind="image"] {
+    grid-template-columns: 108px minmax(0, 1fr);
+    min-height: 87px;
+  }
+  .site-tools-dialog[data-collection-results="true"] .search-entry[data-result-kind="image"] .search-entry-art { height: 76px; }
+}
 @media(max-width:480px) {
   .site-search-panel .site-search-results .search-entry { grid-template-columns:48px minmax(0,1fr); gap:0 6px; }
   .search-entry-art img { height:44px; }

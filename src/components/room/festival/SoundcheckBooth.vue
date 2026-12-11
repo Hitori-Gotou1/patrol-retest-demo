@@ -21,6 +21,8 @@ const claim = useMediaFocus('festival-soundcheck', player.stop);
 const audible = ref(false);
 const board = ref(null);
 const moving = ref(null);
+const readingsTable = ref(null);
+const currentChoice = ref(null);
 const notice = ref('');
 const audioNotice = ref('');
 const pulse = ref(false);
@@ -36,19 +38,29 @@ function choosePath(id) {
 }
 let drag, wave, pulseTimer, strikeSequence = 0;
 
-const comparing = computed(() => state.value.comparison === 'before' && state.value.baseline);
-const room = computed(() => {
-  const current = comparing.value || state.value.current;
-  return positionPreview.value ? { ...current, [positionPreview.value.key]: positionPreview.value.point } : current;
-});
-const paths = computed(() => readings(room.value));
-const report = computed(() => ({ before: state.value.baseline || initialRoom(), after: state.value.current, task: state.value.task }));
-const objectives = computed(() => taskResults(state.value.task, state.value.current));
 const currentRoom = computed(() => state.value.current);
+const liveRoom = computed(() => positionPreview.value
+  ? { ...currentRoom.value, [positionPreview.value.key]: positionPreview.value.point,
+      seat: positionPreview.value.key === 'listener' ? 'custom' : currentRoom.value.seat }
+  : currentRoom.value);
+const fixedRoom = computed(() => state.value.baseline);
+const fixedPaths = computed(() => fixedRoom.value ? readings(fixedRoom.value) : []);
+const currentPaths = computed(() => readings(liveRoom.value));
+const comparing = computed(() => Boolean(fixedRoom.value) && state.value.comparison === 'before');
+const room = computed(() => comparing.value ? fixedRoom.value : liveRoom.value);
+const paths = computed(() => comparing.value ? fixedPaths.value : currentPaths.value);
+const takes = computed(() => fixedRoom.value ? [
+  { id: 'before', title: 'A 固定记录', column: 'A 固定', room: fixedRoom.value, paths: fixedPaths.value },
+  { id: 'after', title: 'B 当前布置', column: 'B 当前', room: liveRoom.value, paths: currentPaths.value }
+] : []);
+const report = computed(() => ({ before: state.value.baseline || initialRoom(), after: state.value.current, task: state.value.task }));
+const objectives = computed(() => taskResults(state.value.task, liveRoom.value, currentPaths.value));
 const map = computed(() => roomArt(room.value, paths.value, { highlighted: highlighted.value }));
 const ruler = computed(() => timeRulerArt(paths.value, highlighted.value));
+const curtainLabel = hung => hung ? '挂帘' : '无帘';
 
 function changeRoom(updateRoom) {
+  if (comparing.value) return;
   edit(draft => {
     updateRoom(draft.current);
     draft.comparison = 'after';
@@ -111,17 +123,43 @@ function finishMove(commit) {
   positionPreview.value = null;
 }
 
-function pinBaseline() {
+function chooseTake(id) {
+  if (id === state.value.comparison) return;
+  finishMove(false);
+  edit(draft => { draft.comparison = id; });
+}
+
+async function returnToCurrent() {
+  chooseTake('after');
+  await nextTick();
+  currentChoice.value?.focus({ preventScroll: true });
+}
+
+function focusPath(index) {
+  const buttons = readingsTable.value?.querySelectorAll('tbody button');
+  if (buttons?.length) buttons[(index + buttons.length) % buttons.length].focus();
+}
+
+async function pinBaseline() {
+  const firstPin = !fixedRoom.value;
   edit(draft => { draft.baseline = snapshot(draft.current); draft.comparison = 'after'; });
   notice.value = `已固定「调整前」· ${seatName(currentRoom.value)}`;
+  if (firstPin) {
+    await nextTick();
+    currentChoice.value?.focus({ preventScroll: true });
+  }
 }
 
 function markArrival(pathsToAnimate) {
   wave?.kill();
   clearTimeout(pulseTimer);
+  if (reducedMotion()) {
+    pulse.value = false;
+    moving.value?.querySelectorAll('circle').forEach(dot => gsap.set(dot, { opacity: 0 }));
+    return;
+  }
   pulse.value = true;
-  pulseTimer = setTimeout(() => { pulse.value = false; }, reducedMotion() ? 230 : 1300);
-  if (reducedMotion()) return;
+  pulseTimer = setTimeout(() => { pulse.value = false; }, 1300);
   const dots = moving.value?.querySelectorAll('circle');
   if (!dots) return;
   wave = gsap.timeline();
@@ -144,10 +182,10 @@ function markArrival(pathsToAnimate) {
 async function strike() {
   const token = ++strikeSequence;
   player.stop();
-  const currentPaths = paths.value;
+  const selectedPaths = paths.value;
   const canHear = audible.value && gain.value > 0 && preferences.effectsEnabled;
-  const playing = canHear ? player.play(currentPaths, gain.value, claim) : Promise.resolve(false);
-  markArrival(currentPaths);
+  const playing = canHear ? player.play(selectedPaths, gain.value, claim) : Promise.resolve(false);
+  markArrival(selectedPaths);
   audioNotice.value = canHear ? '鼓点已敲下，读数为实际传播时间。' : '静音试听 · 可从路径和时间尺查看抵达先后。';
   if (canHear && !await playing && strikeSequence === token && audible.value && gain.value > 0) {
     audioNotice.value = '如未听见，请重新敲鼓并检查声音设置。';
@@ -158,7 +196,7 @@ function toggleSound() {
   audible.value = !audible.value;
   if (audible.value) {
     if (!preferences.effectsEnabled) update({ effectsEnabled: true });
-    void strike();
+    audioNotice.value = '试听声音已开启，敲鼓可试听所选座席。';
   } else {
     player.stop();
     audioNotice.value = '已切回静音试听。';
@@ -192,15 +230,28 @@ onScopeDispose(() => {
 
 <template>
   <div class="fest-station fest-sound">
-    <div class="fest-modebar" aria-label="试声对照">
-      <button type="button" :aria-pressed="!comparing" @click="edit(draft => { draft.comparison = 'after'; })">当前试声</button>
-      <button type="button" :aria-pressed="!!comparing" :disabled="!state.baseline" @click="edit(draft => { draft.comparison = 'before'; })">查看调整前</button>
-      <button type="button" @click="pinBaseline">{{ state.baseline ? '更新调整前' : '固定为调整前' }}</button>
+    <div v-if="takes.length" class="fest-modebar fest-sound-takes" role="group" aria-label="试声对照">
+      <button type="button" class="fest-sound-take" data-take="before" :aria-pressed="comparing" @click="chooseTake('before')">
+        <strong>{{ takes[0].title }}</strong>
+        <span>{{ seatName(fixedRoom) }} · 后墙{{ curtainLabel(fixedRoom.curtains.rear) }}</span>
+      </button>
+      <button ref="currentChoice" type="button" class="fest-sound-take" data-take="after" :aria-pressed="!comparing" @click="chooseTake('after')">
+        <strong>{{ takes[1].title }}</strong>
+        <span>{{ seatName(liveRoom) }} · 后墙{{ curtainLabel(liveRoom.curtains.rear) }}</span>
+      </button>
+    </div>
+    <div v-else class="fest-modebar" role="group" aria-label="试声对照">
+      <button type="button" aria-pressed="true">当前试声</button>
+      <button type="button" disabled>查看调整前</button>
+      <button type="button" @click="pinBaseline">固定为调整前</button>
     </div>
     <div class="fest-workbench">
       <section class="fest-surface fest-sound-surface" aria-label="座席图与时间尺">
-        <div class="fest-surface-label"><span>现场座席图</span><span>{{ comparing ? '调整前' : '当前' }} · {{ seatName(room) }}</span></div>
-        <div class="fest-sound-board">
+        <div class="fest-surface-label">
+          <span>{{ fixedRoom ? comparing ? 'A 固定座席图' : 'B 当前座席图' : '现场座席图' }}</span>
+          <span>{{ seatName(room) }}</span>
+        </div>
+        <div class="fest-sound-board" :class="{ 'fest-sound-comparison': fixedRoom }">
           <div ref="board" class="fest-overlay fest-room-map">
             <FestivalArt :picture="map" label="直达声、左墙反射、后墙反射的座席线路图" />
             <svg ref="moving" class="fest-sound-pulse" :viewBox="`0 0 ${roomBox.width} ${roomBox.height}`" aria-hidden="true">
@@ -213,20 +264,35 @@ onScopeDispose(() => {
               @keydown.left.prevent="nudgePoint(handle.key, -.5, 0)" @keydown.right.prevent="nudgePoint(handle.key, .5, 0)"
               @keydown.up.prevent="nudgePoint(handle.key, 0, -.5)" @keydown.down.prevent="nudgePoint(handle.key, 0, .5)">{{ handle.short }}</button>
           </div>
-          <table class="fest-readings">
-            <caption class="visually-hidden">{{ comparing ? '调整前' : '当前' }}试声读数</caption>
-            <thead><tr><th scope="col">声音</th><th scope="col">抵达</th><th scope="col">强度</th></tr></thead>
+          <table ref="readingsTable" class="fest-readings" :class="{ 'fest-paired-readings': fixedRoom }">
+            <caption v-if="fixedRoom">强度相对各次直达声 · 抵达时间为毫秒</caption>
+            <caption v-else class="visually-hidden">当前试声读数</caption>
+            <thead><tr>
+              <th scope="col">声路</th>
+              <template v-if="fixedRoom">
+                <th v-for="take in takes" :key="take.id" scope="col" :data-take="take.id"
+                  :data-active="state.comparison === take.id">{{ take.column }} <small>{{ seatName(take.room) }}</small></th>
+              </template>
+              <template v-else><th scope="col">抵达</th><th scope="col">强度</th></template>
+            </tr></thead>
             <tbody>
-              <tr v-for="path in paths" :key="path.id" :data-reading="path.id" :data-highlighted="highlighted === path.id"
+              <tr v-for="(path, index) in paths" :key="path.id" :data-reading="path.id" :data-highlighted="highlighted === path.id"
                 @pointerenter="$event.pointerType === 'mouse' && (hoveredPath = path.id)" @pointerleave="hoveredPath = ''"
                 @click="choosePath(path.id)">
                 <th scope="row">
                   <button type="button" :aria-pressed="pinnedPath === path.id"
+                    @keydown.up.prevent="focusPath(index - 1)" @keydown.down.prevent="focusPath(index + 1)"
                     @focus="focusedPath = $event.target.matches(':focus-visible') ? path.id : ''" @blur="focusedPath = ''">
                     <FestivalArt :picture="swatches[path.id]" />{{ path.name }}
                   </button>
                 </th>
-                <td>{{ milliseconds(path.ms) }}</td><td>{{ percentage(path.relative) }}</td>
+                <template v-if="fixedRoom">
+                  <td v-for="take in takes" :key="take.id" :data-take="take.id" :data-active="state.comparison === take.id">
+                    <strong>{{ percentage(take.paths[index].relative) }}</strong>
+                    <small>{{ milliseconds(take.paths[index].ms) }}</small>
+                  </td>
+                </template>
+                <template v-else><td>{{ milliseconds(path.ms) }}</td><td>{{ percentage(path.relative) }}</td></template>
               </tr>
             </tbody>
           </table>
@@ -240,8 +306,18 @@ onScopeDispose(() => {
         <p v-if="audioNotice" class="fest-surface-note" role="status">{{ audioNotice }}</p>
       </section>
       <div class="fest-controls">
-        <section class="fest-panel">
-          <h2>换座与挂帘</h2>
+        <section v-if="comparing" class="fest-panel fest-seat-record">
+          <h2>A 固定座席记录</h2>
+          <dl>
+            <div><dt>座位</dt><dd>{{ seatName(fixedRoom) }}</dd></div>
+            <div><dt>墙深</dt><dd>{{ fixedRoom.depth.toFixed(1) }} m</dd></div>
+            <div><dt>左墙</dt><dd>{{ curtainLabel(fixedRoom.curtains.left) }}</dd></div>
+            <div><dt>后墙</dt><dd>{{ curtainLabel(fixedRoom.curtains.rear) }}</dd></div>
+          </dl>
+          <button type="button" class="fest-primary" @click="returnToCurrent">回到当前试声再调整</button>
+        </section>
+        <section v-else class="fest-panel">
+          <h2>{{ fixedRoom ? 'B 当前布置 · 换座与挂帘' : '换座与挂帘' }}</h2>
           <div class="fest-button-row" aria-label="换座">
             <button v-for="(seat, key) in seats" :key="key" type="button" :aria-pressed="currentRoom.seat === key" @click="changeSeat(key)">{{ seat.name }}</button>
           </div>
@@ -253,9 +329,10 @@ onScopeDispose(() => {
               @click="changeRoom(current => { current.curtains[wall.id] = !current.curtains[wall.id]; })">{{ currentRoom.curtains[wall.id] ? `${wall.name}撤帘` : `${wall.name}挂帘` }}</button>
           </div>
           <p class="fest-hint">拖动图上的「鼓」和「听」，或聚焦后按方向键。挪墙和换座会改变距离，挂帘会降低对应反射。</p>
+          <button v-if="fixedRoom" type="button" @click="pinBaseline">更新调整前</button>
         </section>
         <section class="fest-panel">
-          <h2>试声委托</h2>
+          <h2>{{ fixedRoom ? 'B 当前试声的委托' : '试声委托' }}</h2>
           <div class="fest-task-cards" aria-label="选择试声委托">
             <button v-for="(task, key) in soundTasks" :key="key" type="button" :aria-label="task.name" :aria-pressed="state.task === key"
               @click="edit(draft => { draft.task = key; })"><strong>{{ task.name }}</strong><span>{{ task.goal }}</span></button>
