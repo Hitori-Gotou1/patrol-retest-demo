@@ -16,6 +16,7 @@ import {siteSections} from '../data/siteSections.js';
 import FirstWorkGuide from '../components/tools/FirstWorkGuide.vue';
 import {countEvent} from '../services/analytics.js';
 import PageTransition from '../components/motion/PageTransition.vue';
+import QuickDirectory from '../components/room/QuickDirectory.vue';
 import SmoothFold from '../components/motion/SmoothFold.vue';
 import SceneAtmosphere from '../components/motion/SceneAtmosphere.vue';
 import { useSceneMotion } from '../composables/useSceneMotion.js';
@@ -23,6 +24,7 @@ const roomRoot = ref(null);
 useSceneMotion(roomRoot, { entrance: false });
 import SaveWorkButton from '../components/room/SaveWorkButton.vue';
 const { favorites, notice:favoriteNotice, toggle:toggleFavorite } = useActivityFavorites();
+const directoryTrigger = ref(null);
 const route = useRoute(), directoryOpen = ref(false);
 const returningToDirectory = computed(() => Boolean(activityDirectoryEntry(route)));
 const isFestival = computed(() => route.path === festivalPath || route.path.startsWith(festivalPath + '/'));
@@ -70,9 +72,11 @@ watch(() => route.path, async path => {
       <RouterLink v-if="active" :to="active.path" aria-current="page">{{active.short}}</RouterLink>
       <RouterLink v-if="route.path==='/room/works'" to="/room/works" aria-current="page">我的作品架</RouterLink>
       <RouterLink v-if="route.params.slug" to="/room/notes" aria-current="page">小屋手记</RouterLink>
-      <button type="button" :aria-expanded="directoryOpen" aria-controls="room-directory" @click="directoryOpen=!directoryOpen">{{directoryOpen?'收起目录 −':'全部玩法 ＋'}}</button>
+      <button type="button" :aria-expanded="directoryOpen" aria-controls="room-directory" ref="directoryTrigger" @click="directoryOpen=!directoryOpen">{{directoryOpen?'收起目录 −':'全部玩法 ＋'}}</button>
     </nav>
-    <SmoothFold v-if="!isAftershow && !isFestival" id="room-directory" :open="directoryOpen"><div class="room-directory">
+    <QuickDirectory v-if="!isAftershow && !isFestival && !isPractice" :trigger="directoryTrigger"
+      :open="directoryOpen" :active="active" @close="directoryOpen=false" />
+    <SmoothFold v-if="isPractice" id="room-directory" :open="directoryOpen"><div class="room-directory">
       <section v-for="group in activityGroups" :key="group.id"><h2>{{group.title}}</h2><div><RouterLink v-for="card in activityCatalog.filter(card=>card.group===group.id)" :key="card.id" :to="card.path">{{card.short}}</RouterLink></div></section>
     </div></SmoothFold>
     <RouterView v-if="redesigned || isPractice" v-slot="{ Component }"><component :is="Component" :key="route.path"/></RouterView>
