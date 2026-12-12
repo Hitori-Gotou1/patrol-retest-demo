@@ -2,6 +2,7 @@
 import {computed,nextTick,onBeforeUnmount,onMounted,ref,watch} from 'vue';
 import {useRoute,useRouter} from 'vue-router';
 import {readWorks,readDrafts,workTypes,removeWork,restoreWork,exportWorks,importWorks,maxWorks,updateWork,compareWorks,comparisonLabel,comparisonOption,comparisonValue} from '../../room/workshelf.js';
+import {useCardReflow} from '../../composables/useCardReflow.js';
 import WorkCover from './WorkCover.vue';
 import RoomVersionLocator from './RoomVersionLocator.vue';
 import { compareRoomVersions } from '../../room/roomVersions.js';
@@ -42,8 +43,106 @@ watch(() => selected.value.join(':'), () => {
 });
 const formatDate=at=>new Date(at).toLocaleString('zh-CN',{month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'});
 async function open(work){try{await router.push(restoreWork(work.id));}catch(e){message.value=e.message;}}
-function remove(work){try{removed.value=removeWork(work.id);message.value='已移出作品架，编辑页草稿保留，可以撤销。';refresh();}catch(e){message.value=e.message;}}
-function undo(){try{importWorks(JSON.stringify({version:1,works:[removed.value]}));removed.value=null;message.value='作品已放回原位。';refresh();}catch(e){message.value=e.message;}}
+const shelf = ref(null), docked = ref(false), announcement = ref('');
+const filterKey = computed(() => JSON.stringify([filter.value, query.value, order.value]));
+const slots = computed(() => {
+  const rows = visible.value.slice(), ticket = removed.value;
+  if (!ticket) return rows;
+  const next = rows.findIndex(row => row.id === ticket.next);
+  const previous = rows.findIndex(row => row.id === ticket.previous);
+  const index = next >= 0 ? next : previous >= 0 ? previous + 1 : Math.min(ticket.index, rows.length);
+  rows.splice(index, 0, ticket);
+  return rows;
+});
+useCardReflow(shelf, slots, 'data-work-id');
+// Pinch zoom can pan the visual viewport inside the layout viewport.
+const dockStyle = ref({});
+function safeArea() {
+  const view = window.visualViewport;
+  const left = view?.offsetLeft || 0, top = view?.offsetTop || 0;
+  const header = document.querySelector('.site-navigation-header');
+  return {
+    top: Math.max(top, header?.getBoundingClientRect().bottom || 0) + 8,
+    bottom: top + (view?.height || innerHeight) - 8,
+    left, right: left + (view?.width || innerWidth)
+  };
+}
+let observer, headerObserver;
+function observeTicket() {
+  observer?.disconnect();
+  const node = shelf.value?.querySelector('.undo-slot');
+  if (!node || !removed.value) return;
+  const { top, bottom, left, right } = safeArea();
+  const below = Math.max(0, innerHeight - bottom), aside = Math.max(0, innerWidth - right);
+  dockStyle.value = {
+    left: left + 10 + 'px', right: aside + 10 + 'px',
+    bottom: `calc(${below + 58}px + env(safe-area-inset-bottom))`
+  };
+  observer = new IntersectionObserver(([entry], current) => {
+    if (current === observer && entry.target.isConnected) docked.value = entry.intersectionRatio < .99;
+  }, { threshold: .99, rootMargin: `-${top}px -${aside}px -${below}px -${left}px` });
+  observer.observe(node);
+}
+watch(filterKey, () => { if (removed.value) nextTick(observeTicket); });
+onMounted(() => {
+  const header = document.querySelector('.site-navigation-header');
+  headerObserver = new ResizeObserver(observeTicket);
+  if (header) headerObserver.observe(header);
+  window.visualViewport?.addEventListener('resize', observeTicket);
+  window.visualViewport?.addEventListener('scroll', observeTicket);
+});
+onBeforeUnmount(() => {
+  observer?.disconnect();
+  headerObserver?.disconnect();
+  window.visualViewport?.removeEventListener('resize', observeTicket);
+  window.visualViewport?.removeEventListener('scroll', observeTicket);
+});
+
+async function remove(work) {
+  const index = visible.value.indexOf(work);
+  const previous = visible.value[index - 1]?.id, next = visible.value[index + 1]?.id;
+  try {
+    const saved = removeWork(work.id);
+    if (!saved) throw new Error('这份作品已被移走，请刷新作品架。');
+    observer?.disconnect();
+    docked.value = false;
+    removed.value = { work: saved, id: 'undo:' + saved.id, index, previous, next, filter: filterKey.value };
+    message.value = '';
+    announcement.value = `已移出《${saved.title}》，编辑页草稿仍然保留。`;
+    refresh();
+    await nextTick();
+    const slot = shelf.value?.querySelector('.undo-slot');
+    if (!slot) return;
+    const rect = slot.getBoundingClientRect(), { top, bottom } = safeArea();
+    const shift = Math.min(0, rect.top - top) || Math.max(0, rect.bottom - bottom);
+    if (shift) window.scrollBy({ top: shift, behavior: 'instant' });
+    slot.querySelector('button').focus({ preventScroll: true });
+    observeTicket();
+  } catch (e) { message.value = e.message; }
+}
+async function undo() {
+  const ticket = removed.value;
+  if (!ticket) return;
+  try {
+    const current = readWorks();
+    if (current.some(work => work.id === ticket.work.id)) throw new Error('作品架中已有这个编号，请先核对作品。');
+    const added = importWorks(JSON.stringify({version:1, works:[ticket.work]}));
+    if (!added) throw new Error('相同内容的版本已经在作品架中。');
+    removed.value = null;
+    observer?.disconnect();
+    announcement.value = `《${ticket.work.title}》已放回作品架。`;
+    message.value = '';
+    refresh();
+    await nextTick();
+    const menu = shelf.value?.querySelector(`[data-work-id="${CSS.escape(ticket.work.id)}"] summary`);
+    if (menu) {
+      menu.focus({ preventScroll: true });
+      const rect = menu.getBoundingClientRect();
+      const { top, bottom } = safeArea();
+      if (rect.top < top || rect.bottom > bottom) menu.scrollIntoView({ block:'center', behavior:'instant' });
+    } else shelf.value?.querySelector('input[type=search]')?.focus();
+  } catch (e) { ticket.error = e.message; }
+}
 function backup(){try{downloadJson(exportWorks(),'hitori-workshelf-backup.json');message.value='已导出作品、预览和编辑数据，可在另一台设备导入。';}catch(e){message.value=e.message;}}
 async function importFile(event){const file=event.target.files?.[0];if(!file||busy.value)return;busy.value=true;try{if(file.size>5*1024*1024)throw new Error('备份不能超过5MiB。');const text=await file.text();if(!alive)return;const count=importWorks(text);message.value=`已合并 ${count} 个新版本，原作品和草稿都保留。`;refresh();}catch(e){if(alive)message.value=e.message;}finally{if(alive){busy.value=false;event.target.value='';}}}
 function edit(w){editing.value=w.id;editTitle.value=w.title;editTags.value=(w.tags||[]).join('，');}
@@ -80,13 +179,13 @@ onMounted(()=>{window.addEventListener('storage',refresh);window.addEventListene
 onBeforeUnmount(()=>{alive=false;window.removeEventListener('storage',refresh);window.removeEventListener('hitori:works-changed',refresh);});
 </script>
 <template>
-  <section class="room-panel workshelf" aria-labelledby="works-title">
+  <section ref="shelf" class="room-panel workshelf" aria-labelledby="works-title">
     <header class="activity-title works-header">
       <p class="play-eyebrow">我的作品架</p>
       <h2 id="works-title">那些由你完成的瞬间</h2>
       <p class="room-intro">{{ works.length }} / {{ maxWorks }} 个版本</p>
     </header>
-    <div v-if="works.length" class="works-tools">
+    <div v-if="works.length || removed" class="works-tools">
       <div class="rich-toolbar">
         <label class="room-field">查找作品<input v-model="query" type="search" placeholder="搜索作品名称或标签" maxlength="100"></label>
         <label class="room-field">排序<select v-model="order"><option value="new">新版本优先</option><option value="old">旧版本优先</option><option value="title">按作品名称</option></select></label>
@@ -97,7 +196,7 @@ onBeforeUnmount(()=>{alive=false;window.removeEventListener('storage',refresh);w
       </div>
     </div>
     <p class="room-status works-notice" role="status">{{ message }}</p>
-    <button v-if="removed" type="button" @click="undo">撤销移出</button>
+    <span role="status" class="visually-hidden">{{ announcement }}</span>
     <section v-if="selected.length" class="work-compare-panel" aria-labelledby="compare-title">
       <div class="room-actions compare-heading">
         <h3 id="compare-title">版本对比 · {{ selected.length }} / 2</h3>
@@ -146,8 +245,17 @@ onBeforeUnmount(()=>{alive=false;window.removeEventListener('storage',refresh);w
         </table>
       </template>
     </section>
-    <div v-if="visible.length" class="works-grid">
-      <article v-for="work in visible" :key="work.id" class="work-card" :class="{ 'is-pinned': work.pinned }" :data-work-id="work.id">
+    <div v-if="slots.length" class="works-grid">
+      <template v-for="work in slots" :key="work.id">
+      <div v-if="work === removed" class="undo-slot" :data-removed-id="work.work.id" :class="{ detached: filterKey !== work.filter }">
+        <div class="undo-ticket" :style="dockStyle" :class="{ docked: docked || filterKey !== work.filter }">
+          <div><strong>已移出《{{ work.work.title }}》</strong><small>编辑页草稿仍然保留</small>
+            <span v-if="work.error" role="alert">{{ work.error }}</span>
+          </div>
+          <button type="button" @click="undo">撤销移出</button>
+        </div>
+      </div>
+      <article v-else class="work-card" :class="{ 'is-pinned': work.pinned }" :data-work-id="work.id">
         <WorkCover :work="work"/>
         <div class="work-copy">
           <p class="work-meta">{{ work.pinned ? '★ 置顶 · ' : '' }}{{ workTypes[work.kind].label }} · <time :datetime="new Date(work.at).toISOString()">{{ formatDate(work.at) }}</time></p>
@@ -174,13 +282,14 @@ onBeforeUnmount(()=>{alive=false;window.removeEventListener('storage',refresh);w
           </div>
         </div>
       </article>
+      </template>
     </div>
-    <div v-else-if="!works.length" class="works-empty">
+    <div v-if="!works.length && !removed" class="works-empty">
       <h3>第一件作品，留一个位置给你。</h3>
       <p>拍张合影或画一页漫画，再点编辑页的「存入作品架」。</p>
       <div><RouterLink to="/room/photobooth">拍一张合影 ↗</RouterLink><RouterLink to="/room/comic">写一页漫画 ↗</RouterLink></div>
     </div>
-    <p v-else class="room-hint">没有符合条件的作品，试试别的名称、标签或分类。</p>
+    <p v-else-if="works.length && !visible.length" class="room-hint">没有符合条件的作品，试试别的名称、标签或分类。</p>
     <div class="room-actions shelf-backups">
       <button type="button" @click="backup">导出作品架备份 ↓</button>
       <button type="button" :disabled="busy" @click="fileInput.click()">{{ busy ? '读取中…' : '导入作品架备份' }}</button>
@@ -203,6 +312,19 @@ onBeforeUnmount(()=>{alive=false;window.removeEventListener('storage',refresh);w
 .works-tools .rich-toolbar { margin:0; display:grid; grid-template-columns:1.4fr minmax(116px,1fr); gap:7px; }
 .works-tools .activity-filters { margin:0; padding:0; flex-wrap:wrap; }
 .works-tools .activity-filters button { min-height:44px; }
+.workshelf { overflow-anchor:none; }
+.undo-slot { min-height:78px; min-width:0; }
+.undo-slot.detached { position:absolute; }
+.undo-ticket {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  padding:10px; min-height:78px; background:#402c42; color:#fff8ed; border-radius:4px;
+  font-size:13px; line-height:1.55; overflow-wrap:anywhere;
+}
+.undo-ticket small { display:block; color:#f5dfce; }
+.undo-ticket button:active { transition:none; box-shadow:inset 0 0 0 2px currentColor; }
+.undo-ticket button { min-height:44px; flex:none; background:#fff8ed; color:#402c42; padding:6px 10px; font-size:13px; }
+.undo-ticket button:focus-visible { outline:2px solid #ffdf89; outline-offset:3px; }
+.undo-ticket.docked { position:fixed; max-width:26rem; margin:auto; z-index:30; }
 .works-notice:empty { display:none; }
 .works-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; align-items:start; }
 .work-card { background:#fff9ed; border:1px solid #bda58f; min-width:0; box-shadow:0 3px 0 #cbb498; }

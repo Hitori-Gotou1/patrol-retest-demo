@@ -2,6 +2,7 @@
 import { festivalPath, festivalTitle } from '../../data/festival.js';
 import FestivalEntry from './festival/FestivalEntry.vue';
 import TopicSketch from './TopicSketch.vue';
+import { useCardReflow } from '../../composables/useCardReflow.js';
 import { useActivityFavorites } from '../../composables/useActivityFavorites.js';
 import { siteSections } from '../../data/siteSections.js';
 import { computed, ref, watch } from 'vue';
@@ -30,6 +31,8 @@ const cards = computed(() => {
   if (order.value === 'duration') matches.sort((a, b) => (a.minutes || Infinity) - (b.minutes || Infinity));
   return matches;
 });
+const directory = ref(null);
+useCardReflow(directory, cards, 'data-activity-id', { fadeExits: true });
 const editorial = journalNotes.filter(note=>note.category!=='小屋更新').slice(0, 3);
 watch([query, category, duration, difficulty, order], () => {
   returnedCard.value = '';
@@ -77,7 +80,7 @@ function clearCardHighlight(id) {
     <section class="room-topics" aria-labelledby="room-topics-title"><div class="discovery-section-heading"><div><p class="room-kicker">把灵感接成一段旅程</p><h2 id="room-topics-title">小屋的几个大专题</h2></div></div><div class="room-topic-grid"><RouterLink v-for="item in siteSections.filter(s=>['project','calendar','pilgrimage'].includes(s.id))" :key="item.id" :to="item.path"><TopicSketch :kind="item.id"/><small>{{({project:'创作 · 排一场演出',calendar:'阅读 · 记住特别的一天',pilgrimage:'探索 · 从小屋走出去'})[item.id]}}</small><h3>{{item.title}} ↗</h3><p>{{item.description}}</p></RouterLink></div></section>
     <div v-if="!tourDone" class="room-links-card"><p>第一次来？一起做一张合影，学会保存自己的作品。</p><RouterLink class="room-button" to="/room/photobooth" @click="startTour">带我做第一件作品 →</RouterLink></div>
     <section class="room-editorial" aria-labelledby="room-editorial-title"><div class="discovery-section-heading"><div><p class="room-kicker">给喜欢，多留一页</p><h2 id="room-editorial-title">小屋正在读</h2></div><RouterLink to="/room/notes">全部手记 ↗</RouterLink></div><div class="editorial-cards"><RouterLink v-for="note in editorial" :key="note.slug" :to="`/room/notes/${note.slug}`"><small>{{note.category}} · {{note.readingLabel||'慢慢读'}}</small><h3>{{note.title}}</h3><p>{{note.summary}}</p><span>翻开这一页 →</span></RouterLink></div></section>
-    <section id="activity-directory" class="activity-browser" aria-labelledby="activity-browser-title">
+    <section ref="directory" id="activity-directory" class="activity-browser" aria-labelledby="activity-browser-title">
       <header class="activity-browser-head">
         <h2 id="activity-browser-title" tabindex="-1">找到今天想做的事</h2>
         <div class="activity-filters" role="group" aria-label="活动分类">
@@ -116,6 +119,12 @@ function clearCardHighlight(id) {
 </template>
 
 <style scoped>
+#activity-directory { position:relative; overflow-anchor:none; }
+#activity-directory .activity-filters button { transition:none; font-weight:700; }
+#activity-directory .activity-filters button[aria-pressed="false"] { color:#583344; background:#fff8ed; }
+#activity-directory .activity-filters button:active { box-shadow:inset 0 0 0 2px currentColor; }
+#activity-directory .activity-filters button[aria-pressed="true"] { background:var(--room-berry); color:#fffaf5; }
+
 .room-featured-topics {
   display: grid;
   grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);

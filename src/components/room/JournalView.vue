@@ -1,22 +1,61 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { journalNotes } from '../../data/journal.js';
 import { articleCover, articleUrl } from '../../services/articlePage.js';
 import { journalStartId, songCardLocation, songForNote, songNoteLocation, songSectionId } from '../../services/listeningNavigation.js';
 import { loadLocal, saveLocal } from '../../room/storage.js';
 import '../../styles/journal-reading.css';
-const share=ref('');
+const share = ref('');
 const route = useRoute(), router = useRouter(), query = ref(''), category = ref('all'), message = ref('');
 const song = computed(() => songForNote(route));
+const copyState = ref('idle'), manual = ref(false);
+let request = 0, waiting, restore, feedback = 0;
+function clearCopy() {
+  request++;
+  clearTimeout(waiting);
+  clearTimeout(restore);
+  copyState.value = 'idle';
+}
+function resetArticle() {
+  clearCopy();
+  share.value = message.value = '';
+  manual.value = false;
+}
+function visibilityChanged() {
+  if (!document.hidden) return;
+  clearTimeout(waiting);
+  if (copyState.value === 'copied') clearCopy();
+}
+onMounted(() => document.addEventListener('visibilitychange', visibilityChanged));
+onBeforeUnmount(() => {
+  clearCopy();
+  document.removeEventListener('visibilitychange', visibilityChanged);
+});
 async function shareArticle() {
   if (!article.value) return;
+  clearCopy();
+  const token = request, notice = ++feedback;
+  manual.value = false;
+  message.value = '';
   share.value = song.value ? new URL(router.resolve(songNoteLocation(song.value)).href, location.href).href : articleUrl(article.value.slug);
+  waiting = setTimeout(() => { if (token === request) copyState.value = 'pending'; }, 150);
   try {
     await navigator.clipboard.writeText(share.value);
-    message.value = song.value ? '这首歌的札记链接已复制。' : '文章分享链接已复制，打开后可直接阅读全文。';
+    if (token !== request) return;
+    clearTimeout(waiting);
+    if (notice === feedback) message.value = song.value ? '札记链接已复制。' : '文章链接已复制。';
+    if (document.hidden) { copyState.value = 'idle'; return; }
+    copyState.value = 'copied';
+    restore = setTimeout(() => {
+      if (token === request) copyState.value = 'idle';
+    }, 1500);
   } catch {
-    message.value = '请复制下面的文章地址。';
+    if (token !== request) return;
+    clearTimeout(waiting);
+    copyState.value = 'idle';
+    manual.value = true;
+    message.value = matchMedia('(pointer:coarse)').matches ? '请长按下方地址复制。' : '选中并复制下方地址。';
   }
 }
 const read = ref(loadLocal('hitori-room:journal-read:v1', [], value => {
@@ -25,6 +64,7 @@ const read = ref(loadLocal('hitori-room:journal-read:v1', [], value => {
 }));
 const categories = [...new Set(journalNotes.map(note => note.category))];
 const article = computed(() => journalNotes.find(note => note.slug === route.params.slug));
+watch([article, song], resetArticle, { flush: 'sync' });
 const cover = computed(() => articleCover(article.value));
 const coverSrc = computed(() => cover.value ? import.meta.env.BASE_URL + cover.value.src : '');
 const categoryInk = { '角色小记': '#87495a', '听歌札记': '#42647d', '收藏专题': '#5d6748', '观后随笔': '#7a563f', '小屋更新': '#694961' };
@@ -35,7 +75,9 @@ const readingTime = note => Math.max(1,Math.ceil(note.sections.reduce((sum,secti
 function markRead() {
   if (!article.value) return;
   read.value = read.value.includes(article.value.slug) ? read.value.filter(slug => slug !== article.value.slug) : [...read.value,article.value.slug];
-  message.value = saveLocal('hitori-room:journal-read:v1',read.value) ? '阅读标记已保存。' : '当前浏览器无法保存阅读标记。';
+  feedback++;
+  const result = saveLocal('hitori-room:journal-read:v1',read.value) ? '阅读标记已保存。' : '当前浏览器无法保存阅读标记。';
+  message.value = manual.value ? result + ' 请复制下方地址。' : result;
 }
 </script>
 <template>
@@ -101,13 +143,15 @@ function markRead() {
         <ul><li v-for="image in article.gallery" :key="image.id"><RouterLink :to="{ path:'/', query:{ image:image.id }, hash:'#gallery' }">{{ image.label }} ↗</RouterLink></li></ul>
       </section>
       <div class="journal-actions">
-        <button type="button" @click="shareArticle">复制文章分享链接</button>
+        <button type="button" class="journal-copy" aria-label="复制文章分享链接" :data-state="copyState" @click="shareArticle">
+          <span aria-hidden="true" :key="copyState">{{ copyState === 'copied' ? '✓ 已复制' : copyState === 'pending' ? '正在复制' : '复制文章分享链接' }}</span>
+        </button>
         <a :href="articleUrl(article.slug)">打开独立阅读页 ↗</a>
         <button type="button" :aria-pressed="read.includes(article.slug)" @click="markRead">{{ read.includes(article.slug) ? '取消已读标记' : '标为已读' }}</button>
         <RouterLink v-if="article.activity" :to="`/room/${article.activity}`">把灵感带去活动室 ↗</RouterLink>
       </div>
       <p class="room-status" role="status">{{ message }}</p>
-      <input v-if="share" :value="share" readonly aria-label="文章分享地址" @focus="$event.target.select()">
+      <input v-if="manual" :value="share" readonly aria-label="文章分享地址" @focus="$event.target.select()">
       <section v-if="article.related" class="journal-reference">
         <h3 class="journal-section-heading">下一页，也许会喜欢</h3>
         <ul><template v-for="slug in article.related" :key="slug">
@@ -140,6 +184,16 @@ function markRead() {
 .journal-has-read::after { content:""; position:absolute; top:0; right:0; width:20px; height:20px; background:linear-gradient(225deg,#cba990 49%,#e9d7bd 50%,#fff8e6 60%); pointer-events:none; }
 .journal-empty { color:#634652; background:#fff9eb; padding:16px; border:1px solid #c9b6a1; }
 .journal-actions button { min-height:44px; }
+.journal-sheet .room-status { color:#59404b; min-height:24px; line-height:24px; }
+.journal-copy { display:grid; place-items:center; transition:none; }
+.journal-copy::before { content:'复制文章分享链接'; visibility:hidden; grid-area:1/1; }
+.journal-copy span { grid-area:1/1; }
+.journal-actions button:active { transition:none; box-shadow:inset 0 0 0 2px currentColor; }
+.journal-actions .journal-copy[data-state=copied] { color:#fffaf0; background:#36584e; border-color:#36584e; }
+@media(prefers-reduced-motion:no-preference) {
+  :global(html[data-motion=normal] .journal-copy[data-state=copied] span) { animation:copy-in 140ms ease-out; }
+}
+@keyframes copy-in { from { opacity:.55; } to { opacity:1; } }
 .journal-sheet>input { width:100%; }
 .journal-song-insert { margin-top:1.35em; }
 .journal-song-insert nav { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0 10px; }

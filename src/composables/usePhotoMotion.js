@@ -59,7 +59,7 @@ export function usePhotoMotion({ lightbox, section }) {
       onComplete: () => { if(token===revision) clean(); } });
   }
   function beforeStep(direction) {
-    stepDirection = direction; revision++; clean();
+    stepDirection = direction; interrupt();
     const current = image(), rect = current?.getBoundingClientRect();
     if (!preference?.matches && current && validRect(rect)) makeFlight(current.currentSrc || current.src, rect);
   }
@@ -75,7 +75,7 @@ export function usePhotoMotion({ lightbox, section }) {
   }
   function close(id) {
     const token = ++revision; clean();
-    if (!lightbox.value?.open || preference?.matches) return Promise.resolve();
+    if (!lightbox.value?.open || preference?.matches || document.hidden) return Promise.resolve();
     const current = image(), rect = current?.getBoundingClientRect();
     // Only a connected photo in the current filtered layout can receive it.
     const origin = !sourceId ? null : sourceId === id && sourceButton?.isConnected ? sourceButton :
@@ -97,9 +97,22 @@ export function usePhotoMotion({ lightbox, section }) {
         width: destination.width, height: destination.height, duration: .3, ease: 'power3.inOut', onComplete: finish, onInterrupt: resolve });
     });
   }
-  function reset() { revision++; cancelFrame(); clean(); captured = null; sourceId = ''; sourceButton = null; if(lightbox.value) { lightbox.value.style.removeProperty('opacity'); lightbox.value.style.removeProperty('background-color'); } }
-  function preferenceChanged() { if (preference.matches) { revision++; clean(); if(lightbox.value) { lightbox.value.style.removeProperty('opacity'); lightbox.value.style.removeProperty('background-color'); } } }
-  onMounted(() => { preference = motionPreference(); preference.addEventListener('change', preferenceChanged); });
-  onBeforeUnmount(() => { reset(); preference?.removeEventListener('change', preferenceChanged); });
-  return { capture, open, close, beforeStep, changed, reset };
+  function interrupt() {
+    revision++; cancelFrame(); clean();
+    lightbox.value?.style.removeProperty('opacity');
+    lightbox.value?.style.removeProperty('background-color');
+  }
+  function reset() { interrupt(); captured = null; sourceId = ''; sourceButton = null; }
+  function preferenceChanged() { if (preference.matches || document.hidden) interrupt(); }
+  onMounted(() => {
+    preference = motionPreference();
+    preference.addEventListener('change', preferenceChanged);
+    document.addEventListener('visibilitychange', preferenceChanged);
+  });
+  onBeforeUnmount(() => {
+    reset();
+    preference?.removeEventListener('change', preferenceChanged);
+    document.removeEventListener('visibilitychange', preferenceChanged);
+  });
+  return { capture, open, close, beforeStep, changed, interrupt, reset };
 }

@@ -18,6 +18,43 @@ const playing=ref(false),starting=ref(false),message=ref('按下播放，再让�
 const removed = shallowRef(null);
 const lastLoaded = shallowRef(null);
 const lights = Object.fromEntries(ambientLights.map(light => [light.id, light]));
+const monitor = ref(null);
+const active = ref(ambientLayers[0]);
+const mobile = ref(false), compact = ref(false), offscreen = ref({});
+const showDetail = computed(() => mobile.value && offscreen.value[active.value.id]);
+const crops = {
+  rain: [30, 98, 345, 170], street: [45, 231, 282, 179],
+  tuning: [327, 259, 356, 281], crowd: [490, 287, 201, 268]
+};
+let visibility, resize, narrow, short;
+function watchStreet() {
+  mobile.value = narrow.matches;
+  compact.value = short.matches;
+  visibility?.disconnect();
+  if (!mobile.value) return;
+  const inset = Math.ceil(document.querySelector('.site-navigation-header')?.getBoundingClientRect().bottom || 0);
+  monitor.value?.style.setProperty('--nav-bottom', inset + 'px');
+  visibility = new IntersectionObserver(entries => {
+    for (const entry of entries) offscreen.value[entry.target.dataset.detail] = !entry.isIntersecting;
+  }, { rootMargin: `-${inset}px 0px 0px 0px` });
+  stage.value.querySelectorAll('[data-detail]').forEach(el => visibility.observe(el));
+}
+onMounted(() => {
+  narrow = matchMedia('(max-width:760px), (max-height:480px) and (pointer:coarse)');
+  short = matchMedia('(max-height:540px)');
+  narrow.addEventListener('change', watchStreet);
+  short.addEventListener('change', watchStreet);
+  resize = new ResizeObserver(watchStreet);
+  const header = document.querySelector('.site-navigation-header');
+  if (header) resize.observe(header);
+  watchStreet();
+});
+onBeforeUnmount(() => {
+  narrow.removeEventListener('change', watchStreet);
+  short.removeEventListener('change', watchStreet);
+  resize.disconnect();
+  visibility?.disconnect();
+});
 const percent = level => Math.round(level * 100);
 const matchingScene = computed(() => {
   const { current, scenes } = state.value;
@@ -91,7 +128,11 @@ onBeforeUnmount(()=>{alive=false;stop();engine.dispose();document.removeEventLis
         <rect x="13" y="13" width="694" height="814" fill="none" :stroke="palette[1]" opacity=".74"/>
         <text x="31" y="58" font-family="sans-serif" :font-size="state.current.name.length > 19 ? 23 : 31" font-weight="730" :fill="palette[2]">{{ state.current.name }}</text>
         <text x="688" y="78" text-anchor="end" font-family="monospace" font-size="13" letter-spacing="2" fill="#f5e6dd">HITORI ROOM / STARRY</text>
-        <AmbientStreet :light="state.current.light" :levels="state.current.levels"/>
+        <g id="ambient-street-art"><AmbientStreet :light="state.current.light" :levels="state.current.levels"/></g>
+        <g data-editor-only fill="none" pointer-events="none">
+          <rect v-for="(crop, id) in crops" :key="id" :data-detail="id" :x="crop[0]" :y="crop[1]"
+            :width="crop[2]" :height="crop[3]"/>
+        </g>
         <g v-for="(layer, index) in ambientLayers" :key="layer.id"
           :transform="`translate(${33 + index % 2 * 334},${631 + Math.floor(index / 2) * 83})`">
           <text :fill="palette[2]" font-family="sans-serif" font-size="22" font-weight="700">{{ layer.label }}</text>
@@ -100,10 +141,34 @@ onBeforeUnmount(()=>{alive=false;stop();engine.dispose();document.removeEventLis
           <path :d="`M1 19h${292 * state.current.levels[layer.id]}`" :stroke="palette[2]" stroke-width="4.5"/>
         </g>
       </svg>
-      <div class="room-actions ambient-transport"><button v-if="!playing" id="ambient-play" type="button" class="primary" :disabled="starting" @click="play">{{starting?'准备声音…':'播放今晚的氛围'}}</button><button v-else id="ambient-stop" type="button" class="primary" @click="stop();message='已暂停，窗外的夜晚留在这里。'">暂停氛围</button><button type="button" :disabled="busy" @click="card">保存氛围卡 ↓</button></div>
+
+      <div id="ambient-desktop-transport"></div>
     </div><div class="ambient-controls">
-      <h3 class="play-subheading">街景的四层声音</h3>
-      <div class="ambient-layer" v-for="layer in ambientLayers" :key="layer.id"><label :for="`ambient-${layer.id}`"><strong>{{layer.label}}</strong><span>{{percent(state.current.levels[layer.id])}}%</span></label><input :id="`ambient-${layer.id}`" v-model.number="state.current.levels[layer.id]" class="play-range" type="range" min="0" max="1" step="0.01"><p>{{layer.hint}}</p></div>
+      <div class="ambient-bank" ref="monitor">
+        <div class="ambient-monitor" :class="{ pinned: showDetail && !compact }">
+          <div class="ambient-detail" aria-hidden="true">
+            <template v-if="showDetail && !compact">
+              <div>{{ active.label }}<b>{{ percent(state.current.levels[active.id]) }}%</b></div>
+              <svg :viewBox="crops[active.id].join(' ')"><use href="#ambient-street-art"/></svg>
+            </template>
+          </div>
+          <Teleport defer to="#ambient-desktop-transport" :disabled="mobile">
+            <div class="room-actions ambient-transport">
+              <button v-if="!playing" id="ambient-play" type="button" class="primary" :disabled="starting" @click="play">{{starting?'准备声音…':'播放今晚的氛围'}}</button>
+              <button v-else id="ambient-stop" type="button" class="primary" @click="stop();message='已暂停，窗外的夜晚留在这里。'">暂停氛围</button>
+              <button type="button" :disabled="busy" @click="card">保存氛围卡 ↓</button>
+            </div>
+          </Teleport>
+        </div>
+        <h3 class="play-subheading">街景的四层声音</h3>
+        <div class="ambient-layer" v-for="layer in ambientLayers" :key="layer.id">
+          <label :for="`ambient-${layer.id}`"><strong>{{layer.label}}</strong><span>{{percent(state.current.levels[layer.id])}}%</span></label>
+          <input @focus="active = layer" @pointerdown="active = layer" @input="active = layer"
+            :id="`ambient-${layer.id}`" v-model.number="state.current.levels[layer.id]" class="play-range" type="range" min="0" max="1" step="0.01" :aria-valuetext="`${percent(state.current.levels[layer.id])}%`">
+          <p>{{layer.hint}}</p>
+          <svg v-if="showDetail && compact && active.id === layer.id" class="ambient-inline" :viewBox="crops[layer.id].join(' ')" aria-hidden="true"><use href="#ambient-street-art"/></svg>
+        </div>
+      </div>
       <label class="room-field" for="ambient-volume">音量 {{Math.round(sounds.preferences.ambience*200)}}%<input id="ambient-volume" class="play-range" type="range" min="0" max="0.5" step="0.01" :value="sounds.preferences.ambience" @input="sounds.update({ambience:Number($event.target.value)})"></label>
       <h3 class="play-subheading">灯光，也换一种颜色</h3><div class="play-toolbar"><button v-for="{ id, label } in ambientLights" :key="id" type="button" :aria-pressed="state.current.light===id" @click="state.current.light=id">{{label}}</button></div>
       <h3 class="play-subheading">从一个夜晚开始</h3><div class="play-toolbar"><button v-for="item in ambientPresets" :key="item.id" type="button" @click="preset(item)">{{item.name}}</button></div>
@@ -173,10 +238,29 @@ onBeforeUnmount(()=>{alive=false;stop();engine.dispose();document.removeEventLis
 .ambient-recipe-track { background:#e7d6d5; }
 .ambient-recipe-track > span { background:#966681; }
 .ambient-receipt .ambient-remove { min-width:44px; min-height:44px; padding:.4rem .6rem; white-space:nowrap; font-size:.875rem; }
-@media(max-width:760px) {
+.ambient-detail { display:none; }
+.ambient-inline { position:absolute; right:6px; bottom:2px; width:92px; height:56px; pointer-events:none; }
+@media(max-width:760px), (max-height:480px) and (pointer:coarse) {
+  .ambient-bank { --detail-height:98px; display:flow-root; }
+  .ambient-monitor { pointer-events:none; margin-top:calc(-1 * var(--detail-height) - 18px); position:relative; z-index:3; }
+  .ambient-monitor.pinned { position:sticky; top:var(--nav-bottom); }
+  .ambient-monitor .ambient-transport button { pointer-events:auto; }
+  .ambient-monitor .ambient-transport { background:#2d2533; padding:5px; margin:0; }
+  .ambient-detail { display:flex; height:var(--detail-height); pointer-events:none; }
+  .ambient-detail:not(:empty) { background:#2d2533; padding:5px 10px; color:#fff4e2; align-items:center; justify-content:space-between; font-size:13px; }
+  .ambient-detail b { display:block; color:#ffdc86; font:700 23px var(--mono,monospace); font-variant-numeric:tabular-nums; }
+  .ambient-detail svg { height:100%; width:62%; }
+  .ambient-layer input, .ambient-layer { scroll-margin-top:calc(var(--nav-bottom) + 164px); }
+  #ambient-desktop-transport { display:none; }
+
   .ambient-spread { grid-template-columns:minmax(0,1fr); }
   .ambient-preview { padding:5px; }
   .ambient-controls .play-toolbar { flex-wrap:wrap; }
   .ambient-recipe-levels { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(max-height:540px) {
+  .ambient-bank { --detail-height:0px; }
+  .ambient-layer { position:relative; scroll-margin-top:calc(var(--nav-bottom) + 8px); }
+  .ambient-layer p { min-height:58px; padding-right:96px; }
 }
 </style>

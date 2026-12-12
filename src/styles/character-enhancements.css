@@ -147,11 +147,14 @@
   align-items: center;
   padding: .45rem 0 .85rem;
 }
-.cast-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; min-width: 0; }
-.cast-tabs > button { display: flex; align-items: center; gap: 10px; position: relative; text-align: left; min-width: 0; min-height: 58px; color: var(--room-ink); background: transparent; border: 1px solid transparent; border-bottom-color: color-mix(in srgb, var(--cast-ink) 35%, transparent); padding: 6px 3px; transition: transform .18s, background .18s, border-color .18s; }
-.cast-tabs > button[aria-selected='true'] { border-bottom: 3px solid var(--tab-ink); background: var(--room-paper); font-weight: 700; }
+.cast-handoff { z-index: -3; }
+.cast-tab-line { position: absolute; left: 0; height: 3px; background: var(--room-ink); pointer-events: none; }
+.cast-tabs > button:focus-visible { outline: 2px solid var(--room-ink); outline-offset: 3px; }
+.cast-tabs { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; min-width: 0; }
+.cast-tabs > button { display: flex; align-items: center; gap: 10px; position: relative; text-align: left; min-width: 0; min-height: 58px; color: var(--room-ink); background: transparent; border: 1px solid transparent; border-bottom-color: color-mix(in srgb, var(--cast-ink) 35%, transparent); padding: 6px 3px; transition: transform .14s; }
+.cast-tabs > button[aria-selected='true'] { border-bottom-color: transparent; background: var(--room-paper); font-weight: 700; }
 .cast-tabs > button[data-pending='true'] { border-top-color: var(--tab-ink); }
-.cast-tabs > button:active { transform: scale(.96); }
+.cast-tabs > button:active { transition: none; box-shadow: inset 0 0 0 2px var(--tab-ink); transform: scale(.96); }
 /* 透明发丝周围直接透出当前按钮背景，避免各角色固定底色形成色块。 */
 .cast-tab-portrait { display: block; width: 43px; height: 49px; overflow: hidden; flex-shrink: 0; background: transparent; border-radius: 50% 50% 0 0; }
 .cast-tab-portrait img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 15%; transform: scale(1.85); transform-origin: 50% 14%; }

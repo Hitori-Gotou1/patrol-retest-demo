@@ -1,5 +1,5 @@
 import {motionPreference as createMotionQuery} from '../room/preferences.js';
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { gsap } from 'gsap';
 
 /** 使用最远角的距离，而不是视口宽度，保证长手机页面和边缘点击也能完全覆盖。 */
@@ -15,10 +15,23 @@ export function useCharacterTransition({ members, scene, art, baseLayer, revealL
   const member = computed(() => members[selectedIndex.value]);
   const busy = ref(false);
   let disposed = false, visible = false, generation = 0;
-  let timeline, finishTimeline, idleTween, reactionTween, media, observer, resizeObserver;
-  let originElement, geometry, normalizedOrigin = { x: .5, y: .85 };
+  let tween, idleTween, reactionTween, media, observer, resizeObserver;
+  let geometry, normalizedOrigin = { x: .5, y: .85 };
   const revealProgress = { value: 0 };
-  const pressTweens = new Map();
+  const portrait = ref(members[0].portrait);
+  let frozen, overlay, preload, ready, revealed;
+  const activeTab = () => scene.value?.querySelector(`#tab-${members[requestedIndex.value].id}`);
+  function placeLine(animate = false) {
+    const tab = activeTab(), line = scene.value?.querySelector('.cast-tab-line');
+    if (!tab || !line) return;
+    const top = tab.offsetTop + tab.offsetHeight - 3;
+    const left = tab.offsetLeft, width = tab.offsetWidth;
+    line.style.transition = animate && !media.matches && line.offsetTop === top
+      ? 'transform 160ms cubic-bezier(.2,.75,.25,1), width 160ms cubic-bezier(.2,.75,.25,1)' : 'none';
+    line.style.top = top + 'px';
+    line.style.width = width + 'px';
+    line.style.transform = `translateX(${left}px)`;
+  }
   let parallaxX, parallaxY;
   let previousPrimary = '', previousInk = '';
   const $ = selector => content.value?.querySelector(selector);
@@ -30,11 +43,6 @@ export function useCharacterTransition({ members, scene, art, baseLayer, revealL
     baseLayer.value.style.backgroundColor = member.value.theme.primary;
     document.body.style.setProperty('--active-character-primary', member.value.theme.primary);
     document.body.style.setProperty('--active-character-ink', member.value.theme.ink);
-  }
-  function stopTimeline() {
-    timeline?.kill(); timeline = null;
-    // kill() 不触发 onComplete，主动释放等待，过期任务再由 generation 拦截。
-    finishTimeline?.(); finishTimeline = null;
   }
   function stopAmbient() {
     idleTween?.kill(); idleTween = null;
@@ -54,25 +62,17 @@ export function useCharacterTransition({ members, scene, art, baseLayer, revealL
       parallaxY = gsap.quickTo(parallax, 'y', { duration: .65, ease: 'power2.out' });
     }
   }
-  function showAll() {
-    if (!content.value) return;
-    gsap.set($$('.cast-reveal-item, .cast-portrait-motion, .cast-decorations, .cast-peripheral'), { clearProps: 'transform,opacity,visibility' });
-    revealLayer.value.style.opacity = '0';
-    revealLayer.value.style.clipPath = 'none';
+  function clearLayers() {
+    tween?.kill(); tween = null;
+    frozen?.remove(); frozen = null;
+    overlay?.remove(); overlay = null;
+    revealLayer.value?.removeAttribute('style');
     revealProgress.value = 0;
   }
-  function animate(build) {
-    return new Promise(resolve => {
-      finishTimeline = resolve;
-      timeline = gsap.timeline({ onComplete: () => { timeline = null; finishTimeline = null; resolve(); } });
-      build(timeline);
-    });
-  }
-  function updateGeometry() {
-    if (!art.value) return;
-    const bounds = art.value.getBoundingClientRect();
+  function updateGeometry(bounds = art.value?.getBoundingClientRect()) {
+    if (!bounds) return;
     geometry = revealGeometry(bounds.width, bounds.height, normalizedOrigin.x * bounds.width, normalizedOrigin.y * bounds.height);
-    if (busy.value) renderReveal();
+    if (busy.value && !overlay) renderReveal();
   }
   function renderReveal() {
     if (!geometry || !revealLayer.value) return;
@@ -87,81 +87,84 @@ export function useCharacterTransition({ members, scene, art, baseLayer, revealL
       x: Math.min(1, Math.max(0, (anchor.left + anchor.width / 2 - bounds.left) / bounds.width)),
       y: Math.min(1, Math.max(0, (anchor.top + anchor.height / 2 - bounds.top) / bounds.height))
     } : { x: .5, y: .85 };
-    updateGeometry();
+    updateGeometry(bounds);
   }
-  function feedback(element) {
-    if (!element || media?.matches) return;
-    pressTweens.get(element)?.kill();
-    const tween = gsap.fromTo(element, { scale: .94 }, { scale: 1, duration: .25, ease: 'back.out(1.8)', onComplete: () => { element.style.removeProperty('transform'); pressTweens.delete(element); } });
-    pressTweens.set(element, tween);
-  }
-
-  async function settleInstant(index) {
-    const token = ++generation;
-    stopTimeline(); stopAmbient();
-    selectedIndex.value = normalize(index);
-    busy.value = true;
-    await nextTick();
-    if (disposed || token !== generation) return;
-    synchronizeTheme(); showAll(); busy.value = false;
+  function commit() {
+    if (!busy.value || !ready || !revealed || disposed) return;
+    selectedIndex.value = requestedIndex.value;
+    portrait.value = ready;
+    synchronizeTheme();
+    clearLayers();
+    busy.value = false;
     startAmbient();
   }
 
-  async function transition(index, origin) {
-    const token = ++generation;
-    busy.value = true;
+  function finishMotion() {
     stopAmbient();
-    const outgoing = member.value;
-    const incoming = members[index];
-    chooseOrigin(origin);
-    revealLayer.value.style.backgroundColor = incoming.theme.primary;
-    revealProgress.value = 0; renderReveal();
-    revealLayer.value.style.opacity = '1';
-    // 姓名、立绘与主题色一起切换，转场中的人物文字仍可阅读。
-    // 新选择取消旧事务，以已经提交的人物为起点；generation 拦截过期提交。
-    await animate(tl => {
-      tl.to($$('.cast-reveal-item'), { y: -3, opacity: .86, duration: .13, stagger: .006, ease: 'power2.in' }, 0)
-        .to($$('.cast-portrait-motion'), { x: outgoing.motion.exitX * .3, opacity: .88, duration: .17, ease: 'power2.in' }, 0)
-        .to($$('.cast-decorations, .cast-peripheral'), { opacity: .4, duration: .17 }, 0)
-        .to(revealProgress, { value: 1, duration: .24, ease: 'power3.inOut', onUpdate: renderReveal }, .02);
-    });
-    if (disposed || token !== generation) return;
-    selectedIndex.value = index;
-    await nextTick();
-    if (disposed || token !== generation) return;
-    updateGeometry(); revealProgress.value = 1; renderReveal();
-    synchronizeTheme();
-    const poster = $('.cast-portrait-motion');
-    const details = $$('.cast-reveal-item');
-    const accents = $$('.cast-decorations, .cast-peripheral');
-    gsap.set(poster, { x: incoming.motion.enterX * .3, opacity: .88 });
-    gsap.set(details, { y: 4, opacity: .86 });
-    gsap.set(accents, { opacity: .4 });
-    // 底层已是相同颜色，再撤走遮罩；没有透明中间帧或旧色角落。
-    revealLayer.value.style.opacity = '0';
-    await animate(tl => {
-      tl.to(poster, { x: 0, opacity: 1, duration: .24, ease: incoming.motion.ease }, 0)
-        .to(details, { y: 0, opacity: 1, duration: .19, stagger: .012, ease: 'power3.out' }, .025)
-        .to(accents, { opacity: 1, duration: .2, ease: 'sine.out' }, .03);
-    });
-    if (disposed || token !== generation) return;
-    showAll(); busy.value = false;
-    if (requestedIndex.value !== selectedIndex.value) transition(requestedIndex.value, originElement);
-    else startAmbient();
+    placeLine();
+    if (!busy.value) return;
+    clearLayers();
+    revealed = true;
+    commit();
   }
 
-  function selectMember(index, { origin } = {}) {
-    if (disposed) return;
-    const target = normalize(index);
-    requestedIndex.value = target;
-    originElement = origin || scene.value?.querySelector(`#tab-${members[target].id}`);
-    feedback(originElement);
-    if (media?.matches || !visible || document.hidden) { settleInstant(target); return; }
-    if (busy.value) {
-      generation++; stopTimeline(); showAll(); synchronizeTheme(); busy.value = false;
+  function reveal(color, origin, token) {
+    const layer = revealLayer.value;
+    const complete = () => {
+      if (token !== generation) return;
+      revealed = true;
+      commit();
+    };
+    // Freeze the visible circle before reusing its mask. Further interruptions
+    // retarget a single translucent wash, leaving both lower surfaces intact.
+    if (frozen) {
+      if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.className = 'cast-background cast-handoff';
+        overlay.setAttribute('aria-hidden', 'true');
+        layer.after(overlay);
+        gsap.set(overlay, { backgroundColor: color, opacity: 0 });
+      }
+      tween = gsap.to(overlay, { backgroundColor: color, opacity: 1, duration: .14, ease: 'power2.out', onComplete: complete });
+      return;
     }
-    if (selectedIndex.value !== target) transition(target, originElement);
-    else startAmbient();
+    if (layer.style.opacity === '1') {
+      frozen = layer.cloneNode(false);
+      frozen.className = 'cast-background cast-handoff';
+      layer.before(frozen);
+    }
+    revealProgress.value = 0;
+    chooseOrigin(origin);
+    layer.style.backgroundColor = color;
+    layer.style.opacity = '1';
+    tween = gsap.to(revealProgress, { value: 1, duration: .22, ease: 'power2.out', onUpdate: renderReveal, onComplete: complete });
+  }
+
+  async function selectMember(index, { origin } = {}) {
+    const target = normalize(index);
+    if (disposed || target === requestedIndex.value) return;
+    const token = ++generation;
+    requestedIndex.value = target;
+    busy.value = true;
+    tween?.kill();
+    preload?.removeAttribute('src');
+    stopAmbient();
+    placeLine(true);
+    const incoming = members[target];
+    ready = null;
+    revealed = media.matches || !visible || document.hidden || suspended.value;
+    if (revealed) clearLayers();
+    else reveal(incoming.theme.primary, origin || activeTab(), token);
+
+    const image = preload = new Image();
+    image.src = import.meta.env.BASE_URL + incoming.portrait;
+    let source = incoming.portrait;
+    try { await image.decode(); }
+    catch { source = incoming.thumbnail || incoming.portrait; }
+    if (disposed || token !== generation) return;
+    preload = null;
+    ready = source;
+    commit();
   }
   function react() {
     if (busy.value || media?.matches || !visible || suspended.value) return;
@@ -180,21 +183,18 @@ export function useCharacterTransition({ members, scene, art, baseLayer, revealL
   }
   function pointerLeave() { parallaxX?.(0); parallaxY?.(0); }
   function motionChanged() {
-    if (media.matches) {
-      pressTweens.forEach((tween, element) => { tween.kill(); element.style.removeProperty('transform'); }); pressTweens.clear();
-      settleInstant(requestedIndex.value);
-    } else startAmbient();
+    if (media.matches) finishMotion();
+    else startAmbient();
   }
   function visibilityChanged() {
     scene.value?.classList.toggle('cast-is-visible', visible && !document.hidden && !suspended.value);
-    if (document.hidden) { stopAmbient(); if (busy.value) settleInstant(requestedIndex.value); }
+    if (document.hidden) finishMotion();
     else startAmbient();
   }
 
-  // 舞台模态窗口只暂停环境动画，保留原先选中的人物及圆形转场状态。
   watch(suspended, paused => {
     scene.value?.classList.toggle('cast-is-visible', visible && !paused && !document.hidden);
-    if (paused) { stopAmbient(); if (busy.value) settleInstant(requestedIndex.value); }
+    if (paused) finishMotion();
     else startAmbient();
   });
 
@@ -209,16 +209,17 @@ export function useCharacterTransition({ members, scene, art, baseLayer, revealL
       visible = entry.isIntersecting;
       scene.value?.classList.toggle('cast-is-visible', visible && !suspended.value && !document.hidden);
       if (visible) startAmbient();
-      else { stopAmbient(); if (busy.value) settleInstant(requestedIndex.value); }
+      else finishMotion();
     }, { threshold: 0 });
     observer.observe(scene.value);
-    resizeObserver = new ResizeObserver(updateGeometry);
+    resizeObserver = new ResizeObserver(() => { updateGeometry(); placeLine(); });
+    scene.value.querySelectorAll('.cast-tabs, .cast-tabs > button').forEach(el => resizeObserver.observe(el));
     resizeObserver.observe(art.value);
   });
   onBeforeUnmount(() => {
     disposed = true; generation++;
-    stopTimeline(); stopAmbient();
-    pressTweens.forEach(tween => tween.kill()); pressTweens.clear();
+    preload?.removeAttribute('src');
+    clearLayers(); stopAmbient();
     observer?.disconnect(); resizeObserver?.disconnect();
     media?.removeEventListener('change', motionChanged);
     document.removeEventListener('visibilitychange', visibilityChanged);
@@ -226,5 +227,5 @@ export function useCharacterTransition({ members, scene, art, baseLayer, revealL
       if (oldValue) document.body.style.setProperty(key, oldValue); else document.body.style.removeProperty(key);
     }
   });
-  return { selectedIndex, requestedIndex, member, busy, selectMember, react, pointerMove, pointerLeave };
+  return { portrait, selectedIndex, requestedIndex, member, busy, selectMember, react, pointerMove, pointerLeave };
 }

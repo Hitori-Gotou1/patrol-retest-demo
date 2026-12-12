@@ -35,10 +35,10 @@
 .lightbox.gallery-lightbox {
   width: 100%; max-width: none; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0;
   padding: 0 max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
-  background: rgb(35 30 40 / .98); color: #f5e6ed; overflow: auto;
+  background: #231e28; color: #f5e6ed; overflow: auto;
   overscroll-behavior: contain; scroll-padding-block-start: calc(64px + env(safe-area-inset-top));
 }
-.gallery-lightbox::backdrop { background: transparent; }
+.gallery-lightbox::backdrop { background: transparent; backdrop-filter: none; }
 .lightbox-content { width: min(100%, 88rem); margin-inline: auto; }
 .gallery-lightbox .lightbox-toolbar {
   position: sticky; inset-block-start: 0; z-index: 10; padding: max(8px, env(safe-area-inset-top)) 0 8px;
@@ -58,8 +58,13 @@
 }
 .lightbox-zoom-surface.is-zoomed { cursor:grab; }
 .lightbox-zoom-surface.is-dragging { cursor:grabbing; }
-.gallery-lightbox .lightbox-zoom-surface > img { max-width: none; max-height: none; object-fit: contain; pointer-events: none; transform-origin: center; }
-.lightbox-image-error { max-width: 17rem; padding: 12px; text-align: center; line-height: 1.7; }
+.lightbox-track,.lightbox-neighbor { position:absolute; inset:0; display:grid; grid-template:minmax(0,1fr)/minmax(0,1fr); place-items:center; pointer-events:none; }
+.lightbox-neighbor { transform:translateX(calc(100% + 12px)); }
+.lightbox-neighbor.previous { transform:translateX(calc(-100% - 12px)); }
+.lightbox-neighbor img { position:absolute; width:100%; height:100%; object-fit:contain; background:#2d2731; }
+.lightbox-swipe-hint { position:absolute; bottom:12px; padding:8px; background:#231e28; color:#fff; pointer-events:none; }
+.gallery-lightbox .lightbox-track > img { max-width: none; max-height: none; object-fit: contain; pointer-events: none; transform-origin: center; }
+.lightbox-image-error { position:absolute; max-width: 17rem; padding: 12px; text-align: center; line-height: 1.7; }
 .lightbox-navigation,.lightbox-bottom { width: min(100%, 54rem); margin-inline: auto; position: relative; z-index: 9; }
 .lightbox-navigation { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; border-bottom: 1px solid #564959; }
 .lightbox-navigation .icon-button,.lightbox-fit { min-height: 44px; border: 0; background: transparent; color: #f0c5da; }
