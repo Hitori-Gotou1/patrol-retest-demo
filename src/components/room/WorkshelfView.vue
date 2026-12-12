@@ -55,15 +55,32 @@ const slots = computed(() => {
   return rows;
 });
 useCardReflow(shelf, slots, 'data-work-id');
-const safeTop = () => Math.max(0, document.querySelector('.site-navigation-header')?.getBoundingClientRect().bottom || 0) + 8;
+// Pinch zoom can pan the visual viewport inside the layout viewport.
+const dockStyle = ref({});
+function safeArea() {
+  const view = window.visualViewport;
+  const left = view?.offsetLeft || 0, top = view?.offsetTop || 0;
+  const header = document.querySelector('.site-navigation-header');
+  return {
+    top: Math.max(top, header?.getBoundingClientRect().bottom || 0) + 8,
+    bottom: top + (view?.height || innerHeight) - 8,
+    left, right: left + (view?.width || innerWidth)
+  };
+}
 let observer, headerObserver;
 function observeTicket() {
   observer?.disconnect();
   const node = shelf.value?.querySelector('.undo-slot');
   if (!node || !removed.value) return;
-  observer = new IntersectionObserver(([entry]) => {
-    if (entry.target.isConnected) docked.value = entry.intersectionRatio < .99;
-  }, { threshold: .99, rootMargin: `-${safeTop()}px 0px -8px 0px` });
+  const { top, bottom, left, right } = safeArea();
+  const below = Math.max(0, innerHeight - bottom), aside = Math.max(0, innerWidth - right);
+  dockStyle.value = {
+    left: left + 10 + 'px', right: aside + 10 + 'px',
+    bottom: `calc(${below + 58}px + env(safe-area-inset-bottom))`
+  };
+  observer = new IntersectionObserver(([entry], current) => {
+    if (current === observer && entry.target.isConnected) docked.value = entry.intersectionRatio < .99;
+  }, { threshold: .99, rootMargin: `-${top}px -${aside}px -${below}px -${left}px` });
   observer.observe(node);
 }
 watch(filterKey, () => { if (removed.value) nextTick(observeTicket); });
@@ -71,8 +88,15 @@ onMounted(() => {
   const header = document.querySelector('.site-navigation-header');
   headerObserver = new ResizeObserver(observeTicket);
   if (header) headerObserver.observe(header);
+  window.visualViewport?.addEventListener('resize', observeTicket);
+  window.visualViewport?.addEventListener('scroll', observeTicket);
 });
-onBeforeUnmount(() => { observer?.disconnect(); headerObserver?.disconnect(); });
+onBeforeUnmount(() => {
+  observer?.disconnect();
+  headerObserver?.disconnect();
+  window.visualViewport?.removeEventListener('resize', observeTicket);
+  window.visualViewport?.removeEventListener('scroll', observeTicket);
+});
 
 async function remove(work) {
   const index = visible.value.indexOf(work);
@@ -89,8 +113,8 @@ async function remove(work) {
     await nextTick();
     const slot = shelf.value?.querySelector('.undo-slot');
     if (!slot) return;
-    const rect = slot.getBoundingClientRect(), top = safeTop();
-    const shift = Math.min(0, rect.top - top) || Math.max(0, rect.bottom - innerHeight + 8);
+    const rect = slot.getBoundingClientRect(), { top, bottom } = safeArea();
+    const shift = Math.min(0, rect.top - top) || Math.max(0, rect.bottom - bottom);
     if (shift) window.scrollBy({ top: shift, behavior: 'instant' });
     slot.querySelector('button').focus({ preventScroll: true });
     observeTicket();
@@ -114,7 +138,8 @@ async function undo() {
     if (menu) {
       menu.focus({ preventScroll: true });
       const rect = menu.getBoundingClientRect();
-      if (rect.top < safeTop() || rect.bottom > innerHeight) menu.scrollIntoView({ block:'center', behavior:'instant' });
+      const { top, bottom } = safeArea();
+      if (rect.top < top || rect.bottom > bottom) menu.scrollIntoView({ block:'center', behavior:'instant' });
     } else shelf.value?.querySelector('input[type=search]')?.focus();
   } catch (e) { ticket.error = e.message; }
 }
@@ -223,7 +248,7 @@ onBeforeUnmount(()=>{alive=false;window.removeEventListener('storage',refresh);w
     <div v-if="slots.length" class="works-grid">
       <template v-for="work in slots" :key="work.id">
       <div v-if="work === removed" class="undo-slot" :data-removed-id="work.work.id" :class="{ detached: filterKey !== work.filter }">
-        <div class="undo-ticket" :class="{ docked: docked || filterKey !== work.filter }">
+        <div class="undo-ticket" :style="dockStyle" :class="{ docked: docked || filterKey !== work.filter }">
           <div><strong>已移出《{{ work.work.title }}》</strong><small>编辑页草稿仍然保留</small>
             <span v-if="work.error" role="alert">{{ work.error }}</span>
           </div>
@@ -299,7 +324,7 @@ onBeforeUnmount(()=>{alive=false;window.removeEventListener('storage',refresh);w
 .undo-ticket button:active { transition:none; box-shadow:inset 0 0 0 2px currentColor; }
 .undo-ticket button { min-height:44px; flex:none; background:#fff8ed; color:#402c42; padding:6px 10px; font-size:13px; }
 .undo-ticket button:focus-visible { outline:2px solid #ffdf89; outline-offset:3px; }
-.undo-ticket.docked { position:fixed; inset:auto 10px calc(66px + env(safe-area-inset-bottom)); max-width:26rem; margin:auto; z-index:30; }
+.undo-ticket.docked { position:fixed; max-width:26rem; margin:auto; z-index:30; }
 .works-notice:empty { display:none; }
 .works-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; align-items:start; }
 .work-card { background:#fff9ed; border:1px solid #bda58f; min-width:0; box-shadow:0 3px 0 #cbb498; }

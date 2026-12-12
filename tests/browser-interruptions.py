@@ -73,7 +73,8 @@ def check(page, base):
     image = page.locator('#lightbox-image')
     count = page.locator('#lightbox-count')
     expect(image).to_be_visible()
-    page.wait_for_timeout(500)
+    expect(page.locator('.photo-flight')).to_have_count(0)
+    expect(image).to_have_attribute('data-state', 'ready')
     first = page.url
     history = page.evaluate('history.length')
 
@@ -86,8 +87,9 @@ def check(page, base):
                         ('reverse', 134, 0), ('pinch', 134, 0), ('pointerup', 134, 0)]:
         pointer('pointerdown', 296)
         pointer('pointermove', 296-dx, 265+dy)
-        page.wait_for_timeout(80)
-        assert abs(image.bounding_box()['x'] - start + (0 if dy else dx)) < 1
+        # Sample at the next paint, even on a busy software renderer.
+        actual = image.evaluate("el=>new Promise(r=>requestAnimationFrame(()=>r(el.getBoundingClientRect().x)))")
+        assert abs(actual - start + (0 if dy else dx)) < 1, (end, dx, dy, start, actual)
         assert page.url == first and count.inner_text().startswith('01')
         if end == 'reverse':
             pointer('pointermove', 296)
@@ -104,7 +106,10 @@ def check(page, base):
             page.locator('.lightbox-fit').click()
         else:
             pointer(end, 296-dx, 265+dy)
-        page.wait_for_timeout(240)
+        surface.evaluate("""async el => {
+            await new Promise(requestAnimationFrame);
+            await Promise.allSettled(el.querySelector('.lightbox-track').getAnimations().map(a=>a.finished));
+        }""")
         if (end, dx, dy) != ('pointerup', 134, 0):
             assert page.url == first
     assert count.inner_text().startswith('02')
