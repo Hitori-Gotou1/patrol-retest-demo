@@ -5,7 +5,7 @@ import { gsap } from 'gsap';
 import { characterReactions, easterEggSettings as settings } from '../data/interactions.js';
 import { createInteractionCounter } from '../composables/interactionCounter.js';
 
-const props = defineProps({ member: { type: Object, required: true }, blocked: Boolean });
+const props = defineProps({ member: { type: Object, required: true }, blocked: Boolean, figure: { type: Function, required: true } });
 const emit = defineEmits(['message']);
 const root = ref(null), portrait = ref(null), box = ref(null), effects = ref(null);
 const state = ref('idle');
@@ -21,7 +21,7 @@ const asset = path => `${import.meta.env.BASE_URL}${path}`;
 function clearAnimation() {
   animation?.kill(); animation = null;
   clearTimeout(timer); timer = null;
-  if (portrait.value) gsap.set(portrait.value, { clearProps: 'transform,opacity,visibility,clipPath' });
+  if (props.figure()) gsap.set(props.figure(), { clearProps: 'transform,opacity,visibility,clipPath' });
   if (box.value) gsap.set(box.value, { clearProps: 'transform,opacity,visibility' });
   if (effects.value) gsap.set(effects.value.children, { clearProps: 'transform,opacity,visibility' });
 }
@@ -47,13 +47,13 @@ async function hideInBox() {
     if (restoreFocus && (document.activeElement === document.body || portrait.value?.contains(document.activeElement))) nextTick(() => box.value?.focus({ preventScroll: true }));
   };
   if (media?.matches) {
-    gsap.set(portrait.value, { autoAlpha: 0 }); complete(); return;
+    gsap.set(props.figure(), { autoAlpha: 0 }); complete(); return;
   }
   // 本层仅控制彩蛋容器；外面的转场、漂浮、视差容器不被覆盖。
   animation = gsap.timeline({ onComplete: complete });
-  animation.to(portrait.value, { x: 4, duration: .055, repeat: 5, yoyo: true })
+  animation.to(props.figure(), { x: 4, duration: .055, repeat: 5, yoyo: true })
     .fromTo(box.value, { y: 110, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: .4, ease: 'back.out(1.25)' }, .15)
-    .to(portrait.value, { yPercent: 46, scale: .92, autoAlpha: 0, clipPath: 'inset(0 0 62% 0)', duration: .45, ease: 'power2.in' }, .32)
+    .to(props.figure(), { yPercent: 46, scale: .92, autoAlpha: 0, clipPath: 'inset(0 0 62% 0)', duration: .45, ease: 'power2.in' }, .32)
     .to(box.value, { rotation: 3, duration: .09, repeat: 3, yoyo: true }, .8)
     .set(box.value, { rotation: 0 });
 }
@@ -68,10 +68,10 @@ function trigger() {
   if (!media?.matches) {
     const id = props.member.id;
     animation = gsap.timeline();
-    if (id === 'hitori') animation.to(portrait.value, { x: kind === 'panic' ? 5 : 2, duration: .065, repeat: 5, yoyo: true }).to(portrait.value, { x: 0, duration: .12 });
-    else if (id === 'nijika') animation.to(portrait.value, { y: -9, duration: .16, ease: 'power2.out' }).to(portrait.value, { y: 0, duration: .3, ease: 'back.out(1.3)' });
-    else if (id === 'ryo') animation.to(portrait.value, { x: -4, rotation: -.5, duration: .25 }).to(portrait.value, { x: 0, rotation: 0, duration: .4 });
-    else animation.to(portrait.value, { scale: 1.025, duration: .18 }).to(portrait.value, { scale: 1, duration: .4, ease: 'back.out(1.5)' });
+    if (id === 'hitori') animation.to(props.figure(), { x: kind === 'panic' ? 5 : 2, duration: .065, repeat: 5, yoyo: true }).to(props.figure(), { x: 0, duration: .12 });
+    else if (id === 'nijika') animation.to(props.figure(), { y: -9, duration: .16, ease: 'power2.out' }).to(props.figure(), { y: 0, duration: .3, ease: 'back.out(1.3)' });
+    else if (id === 'ryo') animation.to(props.figure(), { x: -4, rotation: -.5, duration: .25 }).to(props.figure(), { x: 0, rotation: 0, duration: .4 });
+    else animation.to(props.figure(), { scale: 1.025, duration: .18 }).to(props.figure(), { scale: 1, duration: .4, ease: 'back.out(1.5)' });
     animation.fromTo(effects.value.children, { scale: .55, opacity: 0, y: 8 }, { scale: 1.15, opacity: .8, y: -5, duration: .35, stagger: .05 }, 0)
       .to(effects.value.children, { opacity: 0, y: -16, duration: .5, stagger: .04 }, .55);
   }
@@ -88,7 +88,7 @@ async function release() {
   if (media?.matches) { complete(); return; }
   animation = gsap.timeline({ onComplete: complete })
     .to(box.value, { y: 70, autoAlpha: 0, duration: .25 })
-    .fromTo(portrait.value, { y: 35, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: .42, ease: 'power2.out' }, .1);
+    .fromTo(props.figure(), { y: 35, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: .42, ease: 'power2.out' }, .1);
 }
 function hidden() { if (document.hidden) reset(); }
 watch(() => [props.member.id, props.blocked], reset, { flush: 'sync' });

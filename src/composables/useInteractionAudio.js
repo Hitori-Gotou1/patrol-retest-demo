@@ -38,7 +38,7 @@ function getEngine() {
 export function useInteractionAudio(owner = 'interaction') {
   const ownerId = Symbol(owner);
   const audio = getEngine();
-  let disposed = false;
+  let disposed = false, playbackVersion = 0;
   users++;
   onScopeDispose(() => {
     disposed = true; audio.release(ownerId); users--;
@@ -53,7 +53,16 @@ export function useInteractionAudio(owner = 'interaction') {
     enabled: readonly(enabled), volume: readonly(preferredVolume), message: readonly(message), activeVoices: readonly(activeVoices),
     setEnabled: value => { if(disposed)return Promise.resolve(false); sounds.update({effectsEnabled:Boolean(value)}); if(value&&sounds.preferences.muted){message.value='总静音已开启，请在声音设置中关闭总静音后播放。';return Promise.resolve(false);} return audio.setEnabled(value); },
     setVolume: value => { if (!disposed) { sounds.update({effects:Math.max(0,Math.min(.5,Number(value)||0))}); audio.setVolume(sounds.effective('effects').value); } },
-    play: async (type, frequency) => { if(disposed)return false; if(!enabled.value&&sounds.preferences.effectsEnabled&&!sounds.preferences.muted){if(!await audio.setEnabled(true))return false;} return audio.play(type,frequency,ownerId); },
-    stop: () => audio.stop(ownerId)
+    play: async (type, frequency) => {
+      if (disposed) return false;
+      // A member switch can stop the instrument during the first AudioContext
+      // resume, before the engine has registered a voice for this owner.
+      const version = playbackVersion;
+      if (!enabled.value && sounds.preferences.effectsEnabled && !sounds.preferences.muted) {
+        if (!await audio.setEnabled(true) || disposed || version !== playbackVersion) return false;
+      }
+      return audio.play(type, frequency, ownerId);
+    },
+    stop: () => { playbackVersion++; audio.stop(ownerId); }
   };
 }

@@ -1,4 +1,4 @@
-/* 角色资料与立绘共用一张展开的纸面，转场只在立绘区内展开。 */
+/* 纸张与控件固定，带实底的海报和单份正文同步交接。 */
 .about.scene.character-scene {
   --cast-primary: #f48fb1;
   --cast-deep: #ac456e;
@@ -15,9 +15,30 @@
   background: #e8dfd3;
 }
 .about.character-scene::before { display: none; }
-.cast-background { position: absolute; inset: 0; pointer-events: none; }
-.cast-background-base { z-index: -4; background: var(--cast-primary); }
-.cast-background-reveal { z-index: -3; opacity: 0; clip-path: circle(0px at 50% 50%); }
+.cast-poster {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  display: none;
+  background: var(--cast-primary);
+  pointer-events: none;
+}
+.cast-actions { z-index: 5; }
+.cast-figure { position: absolute; inset: 0; transform-origin: 50% 80%; }
+.cast-box-still { position: absolute; width: clamp(150px,66%,260px); left: 50%; transform: translateX(-50%); bottom: calc(4% + 1.5rem); }
+.cast-unavailable, .cast-retry {
+  position: absolute;
+  top: 45%;
+  left: 50%;
+  width: 90%;
+  transform: translate(-50%, -50%);
+  color: var(--cast-ink);
+  text-align: center;
+  font-size: .875rem;
+}
+.cast-unavailable { padding: .5rem; background: var(--room-paper); }
+.cast-retry { top: 75%; padding: .65rem; max-width: 14rem; border: 1px solid; background: var(--cast-paper); }
+.character-scene[data-transitioning=true] .instrument-toggle:disabled { opacity: 1; }
 .cast-paper-texture {
   position: absolute;
   inset: 0;
@@ -101,7 +122,7 @@
   opacity: .55;
 }
 .cast-response p { margin: .3rem 0 0; font-size: 1.05em; line-height: 1.55; font-weight: 650; }
-@media (width > 50rem) { .cast-view.has-response .cast-quote { display: none; } }
+@media (width > 50rem) { .cast-identity { align-content: flex-start; } .cast-view.has-response .cast-quote { display: none; } }
 .cast-connection { margin: 0; max-width: 34em; font-size: calc(.875rem * var(--reader-scale, 1)); line-height: 1.75; }
 .cast-connection > span { display: block; margin-bottom: .15rem; }
 .cast-art {
@@ -132,12 +153,12 @@
 .cast-portrait-motion { inset: 23px 3% 38px; }
 .cast-portrait-trigger { width: 100%; height: 100%; background: transparent; border: 0; padding: 0; position: relative; cursor: pointer; }
 .cast-portrait-trigger:focus-visible { outline: 2px dashed var(--cast-ink); outline-offset: -3px; }
-.about.character-scene .cast-portrait-image { display: block; position: static; width: 100%; height: 100%; max-width: 100%; object-fit: contain; object-position: var(--portrait-position); bottom: auto; left: auto; transform: translate(var(--portrait-x), var(--portrait-y)) scale(var(--portrait-scale)); transform-origin: 50% 100%; filter: drop-shadow(10px 12px 0 color-mix(in srgb, var(--cast-deep) 17%, transparent)); animation: none; }
+.about.character-scene .cast-main { display: block; position: static; width: 100%; height: 100%; max-width: 100%; object-fit: contain; object-position: var(--portrait-position); bottom: auto; left: auto; transform: translate(var(--portrait-x), var(--portrait-y)) scale(var(--portrait-scale)); transform-origin: 50% 100%; filter: drop-shadow(10px 12px 0 color-mix(in srgb, var(--cast-deep) 17%, transparent)); animation: none; }
 /* Q 版在原立绘右下方完整展示；不参与排版，不额外创建循环动画。 */
 .cast-companion { position: absolute; right: 6%; bottom: 6%; width: 28%; max-width: 178px; height: 34%; pointer-events: none; }
-.cast-art:has([data-kind="ripple"]) .cast-companion { right: 8%; bottom: 12%; }
+.cast-poster[data-id="hitori"] .cast-companion { right: 8%; bottom: 12%; }
 .cast-companion img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; transform: translateX(var(--companion-x)) scale(var(--companion-scale)); transform-origin: 50% 100%; }
-.cast-art-caption { position: absolute; bottom: 16px; left: 0; right: 0; text-align: center; display: flex; justify-content: center; gap: 15px; font-size: .75rem; letter-spacing: .025em; }
+.cast-art-caption { z-index: 6; position: absolute; bottom: 16px; left: 0; right: 0; text-align: center; display: flex; justify-content: center; gap: 15px; font-size: .75rem; letter-spacing: .025em; }
 .cast-art-caption small { font: .6875rem/1.4 var(--mono); }
 .cast-selector {
   position: relative;
@@ -147,14 +168,16 @@
   align-items: center;
   padding: .45rem 0 .85rem;
 }
-.cast-handoff { z-index: -3; }
+
 .cast-tab-line { position: absolute; left: 0; height: 3px; background: var(--room-ink); pointer-events: none; }
 .cast-tabs > button:focus-visible { outline: 2px solid var(--room-ink); outline-offset: 3px; }
 .cast-tabs { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; min-width: 0; }
-.cast-tabs > button { display: flex; align-items: center; gap: 10px; position: relative; text-align: left; min-width: 0; min-height: 58px; color: var(--room-ink); background: transparent; border: 1px solid transparent; border-bottom-color: color-mix(in srgb, var(--cast-ink) 35%, transparent); padding: 6px 3px; transition: transform .14s; }
+.cast-tabs > button { display: flex; align-items: center; gap: 10px; position: relative; text-align: left; min-width: 0; min-height: 58px; color: var(--room-ink); background: transparent; border: 1px solid transparent; border-bottom-color: color-mix(in srgb, var(--cast-ink) 35%, transparent); padding: 6px 3px; }
 .cast-tabs > button[aria-selected='true'] { border-bottom-color: transparent; background: var(--room-paper); font-weight: 700; }
 .cast-tabs > button[data-pending='true'] { border-top-color: var(--tab-ink); }
-.cast-tabs > button:active { transition: none; box-shadow: inset 0 0 0 2px var(--tab-ink); transform: scale(.96); }
+.cast-tabs > button[data-pending=true] .cast-tab-indicator { font-size: 0; }
+.cast-tabs > button[data-pending=true] .cast-tab-indicator::after { content: "…"; font-size: .9rem; }
+.cast-tabs > button:active { box-shadow: inset 0 0 0 2px var(--tab-ink); }
 /* 透明发丝周围直接透出当前按钮背景，避免各角色固定底色形成色块。 */
 .cast-tab-portrait { display: block; width: 43px; height: 49px; overflow: hidden; flex-shrink: 0; background: transparent; border-radius: 50% 50% 0 0; }
 .cast-tab-portrait img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 15%; transform: scale(1.85); transform-origin: 50% 14%; }
@@ -167,10 +190,10 @@
 .cast-controls #character-counter { grid-column: 1 / -1; margin: 0; color: var(--cast-ink); text-align: center; font: .6875rem/1 var(--mono); letter-spacing: 1px; }
 .cast-controls button { width: 44px; height: 44px; border: 1px solid color-mix(in srgb, var(--cast-ink) 55%, transparent); border-radius: 50%; color: var(--cast-ink); background: transparent; font-size: 20px; transition: color .18s, background .18s, transform .18s; }
 .cast-controls button:hover { color: var(--cast-paper); background: var(--cast-ink); }
-.cast-controls button:active { transform: scale(.92); }
+:root:not([data-motion=reduce]) .cast-controls button:active { transform: scale(.92); }
 .character-scene button:focus-visible { outline: 2px solid var(--cast-ink); outline-offset: 4px; }
 body[data-active-scene='about'] .scene-navigation { color: var(--active-character-ink, #321723); }
-@media (hover:hover) and (pointer:fine) { .cast-tabs > button:hover { transform: translateY(-3px); background: color-mix(in srgb, var(--cast-paper) 22%, transparent); } }
+@media (hover:hover) and (pointer:fine) { .cast-tabs > button:hover { background: color-mix(in srgb, var(--cast-paper) 22%, transparent); } }
 @media (max-width: 74rem) {
   .about.scene.character-scene { padding-inline: clamp(1rem, 4.2vw, 2.75rem); }
 }
@@ -196,14 +219,14 @@ body[data-active-scene='about'] .scene-navigation { color: var(--active-characte
   .cast-role { margin-top: .3rem; font-size: .875rem; }
   .cast-art { min-height: clamp(13rem, 63vw, 19rem); }
   .cast-portrait-motion { inset: 17px 6px 30px; }
-  .about.character-scene .cast-portrait-image {
+  .about.character-scene .cast-main {
     height: 145%;
     object-position: 50% 0%;
     transform: translateX(var(--portrait-x)) scale(var(--portrait-scale));
     transform-origin: 50% 0%;
     filter: drop-shadow(4px 6px 0 color-mix(in srgb, var(--cast-deep) 18%, transparent));
   }
-  .cast-companion, .cast-art:has([data-kind="ripple"]) .cast-companion { right: 2%; bottom: 0; width: 37%; height: 39%; }
+  .cast-companion, .cast-poster[data-id="hitori"] .cast-companion { right: 2%; bottom: 0; width: 37%; height: 39%; }
   .cast-english-name { bottom: 12%; font-size: clamp(1.75rem, 9vw, 4.2rem); }
   .cast-art-caption {
     inset: auto 0 0;
@@ -244,6 +267,5 @@ body[data-active-scene='about'] .scene-navigation { color: var(--active-characte
   .cast-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cast-tabs > button, .cast-controls button { transition: none; }
-  .cast-tabs > button:hover { transform: none; }
+  .cast-controls button { transition: none; }
 }
