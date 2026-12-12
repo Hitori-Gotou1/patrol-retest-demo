@@ -105,13 +105,18 @@ def test_transitions(browser):
     expect(page.locator('#about')).to_have_attribute('data-transitioning','false',timeout=6000)
     expect(page.locator('#character-box')).to_be_hidden()
     unhidden_portrait(page)
-    # Verify a real in-progress circle, rather than a static theme replacement.
-    page.locator('#tab-kita').click()
-    page.wait_for_function(r'''() => {
-      const style = getComputedStyle(document.querySelector('.cast-background-reveal'));
-      const radius = style.clipPath.match(/^circle\(([0-9.]+)px/);
-      return radius && Number(radius[1]) > 1 && Number(style.opacity) > 0;
-    }''')
+    # Check a rendered handoff on a warm pair, including both image nodes.
+    assert page.evaluate("""async () => {
+      document.querySelector('#tab-kita').click();
+      for (let i = 0; i < 20; i++) {
+        await new Promise(requestAnimationFrame);
+        const sheets = [...document.querySelectorAll('.cast-poster')].filter(p => p.offsetWidth);
+        if (sheets.length === 2 && sheets.every(p => +p.style.opacity > 0)) {
+          return sheets.every(p => [...p.querySelectorAll('img')].every(img => img.naturalWidth));
+        }
+      }
+      return false;
+    }""")
     expect(page.locator('#about')).to_have_attribute('data-transitioning','false',timeout=6000)
     no_overflow(page)
     page.close()
@@ -143,6 +148,37 @@ def test_eggs(browser):
     expect(page.locator('#about')).to_be_visible()
     expect(page.locator('#character-box')).to_be_hidden()
     unhidden_portrait(page)
+    page.close()
+
+def test_switch_audio(browser):
+    page=browser.new_page(viewport={'width':1440,'height':900})
+    page.add_init_script(AUDIO_SPY)
+    page.add_init_script("""(() => {
+      localStorage.setItem('hitori-room:sound:v1',JSON.stringify({
+        version:1, muted:false, effectsEnabled:true, effects:.18, music:.35, ambience:.18
+      }));
+      const resume=AudioContext.prototype.resume;
+      AudioContext.prototype.resume=async function() {
+        await resume.call(this);
+        await new Promise(resolve=>window.finishResume=resolve);
+      };
+    })()""")
+    page.goto(BASE+'#/#about', wait_until='networkidle')
+    choose(page,'nijika')
+    open_instrument(page)
+    page.locator('.instrument-pad').first.click()
+    page.wait_for_function('!!window.finishResume',timeout=3000)
+    choose(page,'ryo')
+    expect(page.locator('.instrument-toggle')).to_have_attribute('aria-expanded','false')
+    page.evaluate('finishResume()')
+    page.wait_for_timeout(120)
+    assert page.evaluate('__audioQA().starts')==0
+    open_instrument(page)
+    page.locator('.instrument-pad').first.click()
+    assert page.evaluate('__audioQA().starts')>0
+    page.locator('#tab-kita').evaluate('el=>el.click()')
+    page.wait_for_timeout(80)
+    assert page.evaluate('__audioQA().active')==0
     page.close()
 
 def test_audio_instruments(browser):
@@ -382,7 +418,7 @@ def run_case(browser,name,fn):
 with sync_playwright() as playwright:
     chromium_path = os.environ.get('HITORI_CHROMIUM', '/usr/bin/chromium' if Path('/usr/bin/chromium').exists() else None)
     browser=playwright.chromium.launch(executable_path=chromium_path,args=['--no-sandbox'])
-    for name,fn in [('original transitions',test_transitions),('character eggs',test_eggs),('audio and instruments',test_audio_instruments),('stage lifecycle',test_stage),('visibility cleanup (simulated event)',test_hidden_cleanup),('mobile and reduced motion',test_layouts_reduced),('mobile touch eggs',test_mobile_eggs),('keyboard egg focus',test_keyboard_egg),('existing gallery and music',test_existing_media_smoke)]:
+    for name,fn in [('original transitions',test_transitions),('character eggs',test_eggs),('member switch audio',test_switch_audio),('audio and instruments',test_audio_instruments),('stage lifecycle',test_stage),('visibility cleanup (simulated event)',test_hidden_cleanup),('mobile and reduced motion',test_layouts_reduced),('mobile touch eggs',test_mobile_eggs),('keyboard egg focus',test_keyboard_egg),('existing gallery and music',test_existing_media_smoke)]:
         if not os.environ.get('HITORI_QA_CASE') or name==os.environ.get('HITORI_QA_CASE'):run_case(browser,name,fn)
     browser.close()
 REPORT['result']='PASS' if all(r['result']=='PASS' for r in REPORT['results']) and not REPORT['errors'] and not REPORT['httpErrors'] else 'FAIL'

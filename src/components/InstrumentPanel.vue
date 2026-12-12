@@ -14,7 +14,7 @@ const { enabled, play, stop } = useInteractionAudio('character-instrument');
 let animation, timer, observer, media, lastPress = -Infinity, pointer = null, suppressUntil = 0;
 function clearVisual() {
   // 保留每根弦的 CSS 粗细变量，只清除 GSAP 自己写入的属性。
-  if (panel.value) gsap.set(panel.value.querySelectorAll('.instrument-vibration, .instrument-wave, .instrument-mic'), { clearProps: 'transform,opacity,visibility' });
+  if (open.value && panel.value) gsap.set(panel.value.querySelectorAll('.instrument-vibration, .instrument-wave, .instrument-mic'), { clearProps: 'transform,opacity,visibility' });
 }
 
 function clear() {

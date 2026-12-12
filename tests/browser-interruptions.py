@@ -16,55 +16,133 @@ class Handler(SimpleHTTPRequestHandler):
         pass
 
 
-def check(page, base):
-    page.set_default_timeout(5000)
+def check_characters(page, base):
+    # Hold the actual Q-version node after native decode. The thumbnail in the
+    # tab is a separate node and must not satisfy readiness for this sheet.
+    page.add_init_script("""(() => {
+      const decode = HTMLImageElement.prototype.decode;
+      window.decoded = [];
+      HTMLImageElement.prototype.decode = async function() {
+        await decode.call(this);
+        if (!this.closest('.cast-poster')) return;
+        decoded.push(this);
+        if (this.src.includes('ryo-portrait')) await new Promise(r => window.releaseMain = r);
+        if (this.src.includes('ryo-thumbnail')) await new Promise(r => window.releaseRyo = r);
+        if (this.src.includes('kita-portrait') && !window.allowKita) throw new Error('decode failed');
+      };
+    })()""")
     page.goto(base + '#/#about')
     about = page.locator('#about')
-    expect(page.locator('#tab-ryo')).to_be_visible()
+    page.wait_for_function('window.releaseRyo && window.releaseMain && decoded.length === 8')
     page.wait_for_timeout(750)
-    for ms in [80, 180, 250, 80, 190]:
-        page.locator('#tab-hitori').evaluate('el=>el.click()')
+    def choose(member):
+        page.locator('#tab-' + member).evaluate('el => el.click()')
+    def settled(member):
         expect(about).to_have_attribute('data-transitioning', 'false')
-        result = page.evaluate("""async delay => {
+        expect(about).to_have_attribute('data-member', member)
+        expect(page.locator('.cast-poster:visible')).to_have_count(1)
+        expect(page.locator('.cast-poster:visible')).to_have_attribute('data-id', member)
+        expect(page.locator('.cast-tabs [aria-selected=true]')).to_have_id('tab-' + member)
+
+    choose('nijika')
+    settled('nijika')
+    for target in ['nijika', 'kita']:
+        choose('ryo')
+        page.wait_for_timeout(270)
+        expect(page.locator('#tab-ryo')).to_have_attribute('data-pending', 'true')
+        expect(about).to_have_attribute('data-member', 'nijika')
+        expect(page.locator('.cast-poster:visible')).to_have_attribute('data-id', 'nijika')
+        expect(page.locator('.cast-identity')).to_have_css('opacity', '1')
+        if target == 'kita':
+            page.evaluate('releaseMain()')
+            page.wait_for_timeout(200)
+            expect(about).to_have_attribute('data-member', 'nijika')
+            expect(page.locator('#tab-ryo')).to_have_attribute('data-pending', 'true')
+        choose(target)
+        settled(target)
+    page.evaluate('releaseRyo()')
+    expect(page.locator('.cast-unavailable')).to_contain_text('喜多郁代')
+    page.evaluate('window.allowKita = true')
+    page.locator('.cast-retry').click()
+    expect(page.locator('.cast-retry')).to_have_count(0)
+    settled('kita')
+    assert page.evaluate("decoded.filter(img=>img.src.includes('ryo-thumbnail')).length") == 1
+    choose('nijika')
+    settled('nijika')
+
+    # Sample browser frames, not only end states. Capture after Vue's microtask
+    # flush so the painted copy, instrument, art and caption must agree.
+    frames = page.evaluate("""async () => {
+      const $ = s => document.querySelector(s);
+      const frames = [], startY = scrollY, tabY = $('#tab-ryo').getBoundingClientRect().top;
+      const panel = $('#character-panel'), art = $('.cast-art').getBoundingClientRect();
+      $('#tab-ryo').click();
+      do {
+        await new Promise(requestAnimationFrame);
+        const posters = [...document.querySelectorAll('.cast-poster')].filter(p => p.offsetWidth);
+        const ryo = posters.find(p => p.dataset.id === 'ryo');
+        const boxes = $('.cast-art').getBoundingClientRect();
+        frames.push({
+          name: $('.cast-identity h3').textContent, instrument: $('.instrument-panel').dataset.instrument,
+          caption: $('.cast-art-caption span').textContent, count: $('#character-counter').textContent,
+          image: $('.cast-portrait-image').src, weight: ryo ? +ryo.style.opacity : 0,
+          status: $('#character-status').textContent, busy: $('#about').dataset.transitioning,
+          solid: posters.some(p => +p.style.opacity === 1),
+          complete: posters.every(p => p.inert && p.getAttribute('aria-hidden') === 'true' &&
+            p.querySelector('.cast-score') && p.querySelector('.cast-english-name') &&
+            [...p.querySelectorAll('img')].every(img => decoded.includes(img) && img.naturalWidth && img.src.includes(p.dataset.id))),
+          ink: ['.cast-identity','.cast-bio','.cast-quote','.cast-details','.cast-art-caption span']
+            .map(s => +getComputedStyle($(s)).opacity),
+          stable: panel === $('#character-panel') && document.querySelectorAll('#about [role=tabpanel]').length === 1 &&
+            document.querySelectorAll('.cast-description').length === 1 && startY === scrollY &&
+            tabY === $('#tab-ryo').getBoundingClientRect().top && boxes.y === art.y && boxes.height === art.height
+        });
+      } while ($('#about').dataset.transitioning === 'true' && frames.length < 80);
+      return frames;
+    }""")
+    assert any(0 < f['weight'] < 1 for f in frames), frames
+    for f in frames:
+        assert f['solid'] and f['complete'] and f['stable'], f
+        assert min(f['ink']) >= .349 and len(set(f['ink'])) == 1, f
+        if f['busy'] == 'true':
+            assert '虹夏' in f['status'], f
+        if f['weight'] >= .5:
+            assert f['name'] == '山田凉' and 'ryo-portrait' in f['image'], f
+            assert f['instrument'] == 'bass' and '蓝色' in f['caption'] and f['count'] == '03 / 04', f
+        else:
+            assert f['name'] == '伊地知虹夏' and 'nijika-portrait' in f['image'], f
+            assert f['instrument'] == 'drums' and '金色' in f['caption'] and f['count'] == '02 / 04', f
+    settled('ryo')
+    for delay, last in [(35, 'nijika'), (65, 'kita'), (80, 'nijika'), (100, 'kita')]:
+        choose('nijika')
+        settled('nijika')
+        assert page.evaluate("""async ([delay, last]) => {
           const select = id => document.getElementById('tab-'+id).click();
           select('ryo');
           await new Promise(done => setTimeout(done, delay));
-          const layer = document.querySelector('.cast-background-reveal');
-          const before = layer.style.clipPath;
-          select('kita');
-          return !before || [...document.querySelectorAll('.cast-handoff')].some(
-            node => node.style.clipPath === before && node.style.opacity === '1');
-        }""", ms)
-        assert result, ms
-        expect(about).to_have_attribute('data-transitioning', 'false')
-        expect(about).to_have_attribute('data-member', 'kita')
-        expect(page.locator('.cast-portrait-image')).to_have_attribute('src', '/patrol-retest-demo/assets/characters/kita-portrait.webp')
-        expect(page.locator('.cast-tabs [aria-selected=true]')).to_have_count(1)
-        expect(page.locator('.cast-handoff')).to_have_count(0)
+          const state = () => [...document.querySelectorAll('.cast-poster, .cast-identity, .cast-tab-line')]
+            .map(n => [getComputedStyle(n).opacity, getComputedStyle(n).transform]);
+          const before = state();
+          select(last);
+          select(last);
+          return JSON.stringify(before) === JSON.stringify(state());
+        }""", [delay, last])
+        settled(last)
     page.locator('#tab-kita').focus()
     for key in ['Home', 'ArrowRight', 'ArrowRight', 'End', 'Home']:
         page.keyboard.press(key)
     page.emulate_media(reduced_motion='reduce')
     expect(page.locator('#tab-hitori')).to_be_focused()
-    expect(about).to_have_attribute('data-member', 'hitori')
-    expect(page.locator('.cast-handoff')).to_have_count(0)
+    settled('hitori')
+    choose('nijika')
+    settled('nijika')
+    expect(page.locator('.cast-poster:visible')).to_have_css('transform', 'none')
     page.emulate_media(reduced_motion='no-preference')
-    page.evaluate("""() => {
-        const decode = HTMLImageElement.prototype.decode;
-        HTMLImageElement.prototype.decode = function(){
-          if(this.src.includes('ryo-portrait')) return new Promise(r=>window.releaseRyo=r);
-          if(this.src.includes('nijika-portrait')) return Promise.reject();
-          return decode.call(this);
-        };
-    }""")
-    page.locator('#tab-ryo').click()
-    page.wait_for_timeout(300)
-    expect(about).to_have_attribute('data-member', 'hitori')
-    page.locator('#tab-nijika').click()
-    page.evaluate('releaseRyo()')
-    expect(about).to_have_attribute('data-transitioning', 'false')
-    expect(about).to_have_attribute('data-member', 'nijika')
-    assert 'nijika-thumbnail' in page.locator('.cast-portrait-image').get_attribute('src')
+
+
+def check(page, base):
+    page.set_default_timeout(5000)
+    check_characters(page, base)
 
     page.goto(base + '#/#gallery')
     trigger = page.locator('.gallery-image-button').first

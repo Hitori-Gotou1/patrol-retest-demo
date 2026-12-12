@@ -5,36 +5,27 @@ import { useSceneMotion } from '../composables/useSceneMotion.js';
 import { useCharacterTransition } from '../composables/useCharacterTransition.js';
 import { liveModeActive } from '../composables/useInteractionSession.js';
 import { easterEggSettings, interactionFeatures } from '../data/interactions.js';
+import CharacterPoster from './CharacterPoster.vue';
 import CharacterEasterEgg from './CharacterEasterEgg.vue';
 import InstrumentPanel from './InstrumentPanel.vue';
 import '../styles/character-enhancements.css';
 
 const scene = ref(null);
 useSceneMotion(scene, { entrance: false });
-const art = ref(null);
-const baseLayer = ref(null);
-const revealLayer = ref(null);
 const content = ref(null);
 const reaction = ref('');
 const easterEgg = ref(null);
 const interactionBlocked = computed(() => busy.value || liveModeActive.value);
-const { portrait, selectedIndex, requestedIndex, member, busy, selectMember, react, pointerMove, pointerLeave } = useCharacterTransition({ members, scene, art, baseLayer, revealLayer, content, suspended: liveModeActive });
+const {
+  selectedIndex, requestedIndex, member, announced, busy, pending, failures, boxed,
+  selectMember, retry, react, pointerMove, pointerLeave, activeFigure
+} = useCharacterTransition({ members, scene, content, suspended: liveModeActive });
 const counter = computed(() => `${String(selectedIndex.value + 1).padStart(2, '0')} / ${String(members.length).padStart(2, '0')}`);
 const themeStyle = computed(() => ({
   '--cast-primary': member.value.theme.primary,
   '--cast-deep': member.value.theme.deep,
   '--cast-ink': member.value.theme.ink,
   '--cast-paper': member.value.theme.paper
-}));
-const portraitStyle = computed(() => ({
-  '--portrait-scale': member.value.portraitLayout.scale,
-  '--portrait-x': `${member.value.portraitLayout.x}%`,
-  '--portrait-y': `${member.value.portraitLayout.y}%`,
-  '--portrait-position': member.value.portraitLayout.objectPosition
-}));
-const companionStyle = computed(() => ({
-  '--companion-scale': member.value.companionLayout?.scale ?? 1,
-  '--companion-x': `${member.value.companionLayout?.x ?? 0}%`
 }));
 const asset = path => `${import.meta.env.BASE_URL}${path}`;
 let reactionIndex = 0;
@@ -45,7 +36,7 @@ let lastSwipe = -Infinity;
 function choose(index, { focus = false } = {}) {
   const normalized = (index + members.length) % members.length;
   const tab = scene.value?.querySelector(`#tab-${members[normalized].id}`);
-  selectMember(normalized, { origin: tab });
+  selectMember(normalized, Math.sign(index - requestedIndex.value));
   if (focus) nextTick(() => tab?.focus({ preventScroll: true }));
 }
 function onTabKey(event) {
@@ -99,7 +90,7 @@ onBeforeUnmount(() => clearTimeout(reactionTimer));
       <header class="cast-topline"><h2 id="about-title">结束乐队</h2><span>KESSOKU BAND</span></header>
       <div class="cast-selector">
         <div id="character-tabs" class="cast-tabs" role="tablist" aria-label="结束乐队成员">
-          <button v-for="(person, index) in members" :id="`tab-${person.id}`" :key="person.id" type="button" role="tab" :data-member="person.id" :data-pending="busy && index === requestedIndex" :style="{ '--tab-color': person.theme.primary, '--tab-ink': person.theme.ink }" aria-controls="character-panel" :aria-selected="index === requestedIndex" :tabindex="index === requestedIndex ? 0 : -1" @click="choose(index)" @keydown="onTabKey">
+          <button v-for="(person, index) in members" :id="`tab-${person.id}`" :key="person.id" type="button" role="tab" :data-member="person.id" :data-pending="pending && index === requestedIndex" :style="{ '--tab-color': person.theme.primary, '--tab-ink': person.theme.ink }" aria-controls="character-panel" :aria-selected="index === requestedIndex" :tabindex="index === requestedIndex ? 0 : -1" @click="choose(index)" @keydown="onTabKey">
             <span class="cast-tab-portrait" aria-hidden="true"><img :src="asset(person.thumbnail || person.portrait)" :style="{ objectPosition: person.portraitLayout.thumbnailPosition, transform: `scale(${person.portraitLayout.thumbnailScale})`, transformOrigin: person.portraitLayout.thumbnailOrigin }" :width="(person.thumbnailSize || person.portraitSize)?.width" :height="(person.thumbnailSize || person.portraitSize)?.height" alt="" loading="lazy" decoding="async"></span><span class="cast-tab-copy"><strong>{{ person.name }}</strong><small>{{ person.shortRole }}</small></span><span class="cast-tab-indicator" aria-hidden="true">↗</span>
           </button>
           <span class="cast-tab-line" aria-hidden="true"></span>
@@ -118,52 +109,22 @@ onBeforeUnmount(() => clearTimeout(reactionTimer));
               <p>{{ reaction }}</p>
             </template>
           </div>
-          <div ref="art" class="cast-art" @pointerdown="startSwipe" @pointerup="finishSwipe" @pointercancel="pointerStart = null">
-            <div ref="baseLayer" class="cast-background cast-background-base" aria-hidden="true"></div>
-            <div ref="revealLayer" class="cast-background cast-background-reveal" aria-hidden="true"></div>
-            <div class="cast-paper-texture" aria-hidden="true"></div>
-            <div class="cast-decorations" :data-kind="member.decoration" aria-hidden="true">
-              <svg class="cast-score" viewBox="0 0 800 560" preserveAspectRatio="xMidYMid slice">
-                <g v-if="member.id === 'hitori'" fill="none" stroke="currentColor">
-                  <path d="M811 28L422 248M811 38L424 252M811 48L426 256M811 58L428 260M811 68L430 264M811 78L432 268" opacity=".48" stroke-width="2"/>
-                  <path d="M0 555L411 273M0 530L410 266M0 505L409 259" opacity=".23" stroke-width="2"/>
-                  <path d="M805 361L616 408M805 367L616 411M805 373L617 414M805 379L618 417M805 385L618 420M805 391L619 423" opacity=".7" stroke-width="1.6"/>
-                </g>
-                <g v-else-if="member.id === 'nijika'" fill="none" stroke="currentColor">
-                  <circle cx="413" cy="132" r="174" stroke-width="22" opacity=".19"/>
-                  <circle cx="413" cy="132" r="151" stroke-width="3" opacity=".56"/>
-                  <circle cx="413" cy="132" r="191" stroke-width="7" stroke-dasharray="2 24" opacity=".8"/>
-                  <ellipse cx="651" cy="424" rx="146" ry="24" stroke-width="3" opacity=".4" transform="rotate(-8 651 424)"/>
-                  <path d="M67 477H274" stroke-width="2" opacity=".38"/>
-                </g>
-                <g v-else-if="member.id === 'ryo'" fill="none" stroke="currentColor" opacity=".68">
-                  <path d="M-4 269H805" stroke-width="3"/>
-                  <path d="M-4 296H805" stroke-width="6"/>
-                  <path d="M-4 328H805" stroke-width="9"/>
-                  <path d="M-4 365H805" stroke-width="12"/>
-                  <path d="M141 249V387M680 249V387" stroke-width="1.5" opacity=".6"/>
-                </g>
-                <g v-else>
-                  <path d="M836 -50H656L102 560H490Z" fill="#fff4df" opacity=".68"/>
-                  <path d="M830 -15H742L377 560H562Z" fill="#fff4df" opacity=".56"/>
-                  <path d="M588 0L164 560H6L552 0Z" fill="currentColor" opacity=".19"/>
-                  <path d="M794 13L519 540" fill="none" stroke="#fff4df" stroke-width="3" opacity=".72"/>
-                </g>
-              </svg>
-              <p class="cast-english-name"><span v-for="line in member.nameLines" :key="line">{{ line }}</span></p>
-            </div>
-            <div class="cast-portrait-motion"><div class="cast-portrait-parallax"><div class="cast-portrait-float">
-              <CharacterEasterEgg ref="easterEgg" :member="member" :blocked="interactionBlocked" @message="reaction = $event">
-                <button class="cast-portrait-trigger" type="button" :aria-label="`轻点${member.name}，听听她的回应`" @click="portraitReaction">
-                  <img class="character-portrait cast-portrait-image" :key="member.id" :src="asset(portrait)" @error="portrait = member.thumbnail || portrait" :alt="member.portraitAlt" :style="portraitStyle" :width="member.portraitSize?.width" :height="member.portraitSize?.height">
-                  <!-- 共用人物的转场和反应容器，切换、漂浮及躲箱时两种形象保持同步。 -->
-                  <span v-if="member.thumbnail" class="cast-companion" :style="companionStyle" aria-hidden="true">
-                    <img :key="`${member.id}-chibi`" :src="asset(member.thumbnail)" :width="member.thumbnailSize?.width" :height="member.thumbnailSize?.height" alt="" loading="lazy" decoding="async">
-                  </span>
+          <div class="cast-art" @pointerdown="startSwipe" @pointerup="finishSwipe" @pointercancel="pointerStart = null">
+            <CharacterPoster v-for="(person, index) in members" :key="person.id" :member="person"
+              :active="index === selectedIndex" :failed="failures[index]"
+              :boxed="boxed && person.id === 'hitori' ? asset(easterEggSettings.boxAsset) : undefined" />
+            <div class="cast-portrait-motion cast-actions">
+              <CharacterEasterEgg ref="easterEgg" :member="member" :blocked="interactionBlocked" :figure="activeFigure" @message="reaction = $event">
+                <button v-if="failures[selectedIndex]" class="cast-retry" type="button" :disabled="busy" @click="retry">重试加载{{ member.name }}的插画</button>
+                <button v-else class="cast-portrait-trigger" type="button" :aria-label="`轻点${member.name}，听听她的回应`" aria-describedby="cast-portrait-alt" @click="portraitReaction">
+                  <span id="cast-portrait-alt" class="visually-hidden">{{ member.portraitAlt }}</span>
                 </button>
               </CharacterEasterEgg>
-            </div></div></div>
-            <div class="cast-art-caption cast-peripheral"><span>{{ member.artNote }}</span><small v-if="member.placeholder">原创图形占位</small><small v-else>轻点人物，听听她的心声</small></div>
+            </div>
+            <div class="cast-art-caption cast-peripheral">
+              <span>{{ failures[selectedIndex] ? '插画暂不可用' : member.artNote }}</span>
+              <small>{{ failures[selectedIndex] ? '可重试加载' : member.placeholder ? '原创图形占位' : '轻点人物，听听她的心声' }}</small>
+            </div>
           </div>
           <div class="cast-bio">
             <p class="cast-description cast-reveal-item">{{ member.description }}</p>
@@ -176,7 +137,7 @@ onBeforeUnmount(() => clearTimeout(reactionTimer));
           </div>
         </article>
       </div>
-      <p id="character-status" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{{ member.name }}，{{ member.role }}</p>
+      <p id="character-status" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{{ announced.name }}，{{ announced.role }}</p>
     </div>
   </section>
 </template>
