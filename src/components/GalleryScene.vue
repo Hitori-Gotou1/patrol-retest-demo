@@ -152,7 +152,22 @@ const rows = computed(() => [0, 1, 2].map(offset => {
 }));
 const asset = path => path.startsWith('https://') ? path : `${import.meta.env.BASE_URL}${path}`;
 const displayedId = ref('');
+const displayedImage = ref(null);
 const progressiveImage = createProgressiveImage({ onChange: state => { imageState.value = state; } });
+function onImageEvent(event) {
+  // A detached image can still finish after Escape or a fast page change.
+  const image = event.currentTarget;
+  const item = selectedImage.value;
+  if (!item || image !== displayedImage.value || image.dataset.imageId !== item.id) return;
+  const source = image.getAttribute('src');
+  if (source !== imageState.value.source) return;
+  if (event.type === 'error') {
+    progressiveImage.displayError(source);
+    return;
+  }
+  displayedId.value = item.id;
+  zoom.imageLoaded(event);
+}
 watch(selectedImage, item => {
   displayedId.value = '';
   if (item) progressiveImage.load(asset(item.preview || item.src), item.thumbnail ? asset(item.thumbnail) : undefined);
@@ -512,7 +527,10 @@ onBeforeUnmount(() => {
                     <span>{{ item.title }}</span>
                     <img :src="asset(item.thumbnail || item.preview || item.src)" alt="" draggable="false" decoding="async" @error="$event.target.hidden = true">
                   </div>
-                  <img v-show="!imageState.unavailable" id="lightbox-image" :key="selectedImage.id" :src="imageState.source" :data-state="imageState.status" :alt="selectedImage.alt" :style="zoom.imageTransform.value" decoding="async" draggable="false" @load="displayedId = selectedImage.id; zoom.imageLoaded($event)" @error="progressiveImage.displayError($event.currentTarget.getAttribute('src'))">
+                  <img v-show="!imageState.unavailable" id="lightbox-image" ref="displayedImage"
+                    :key="selectedImage.id" :data-image-id="selectedImage.id" :src="imageState.source"
+                    :data-state="imageState.status" :alt="selectedImage.alt" :style="zoom.imageTransform.value"
+                    decoding="async" draggable="false" @load="onImageEvent" @error="onImageEvent">
                   <p v-if="imageState.unavailable || (displayedId !== selectedImage.id && imageState.status === 'loading')" class="lightbox-image-error" role="status">《{{ selectedImage.title }}》{{ imageState.status === 'error' ? '这张图片暂时没有加载成功，可以切换到下一张。' : '加载中' }}</p>
                 </div>
                 <span v-if="hint" class="lightbox-swipe-hint" aria-hidden="true">{{ hint }}</span>

@@ -152,7 +152,11 @@ def test_flow_exhibits(browser):
     expect(page.locator('.gallery-motion-toggle')).to_have_count(0)
     page.keyboard.press('Enter')
     expect(page.locator('#lightbox-count')).to_have_text('01 / 01')
+    closing_image = page.locator('#lightbox-image').element_handle()
     page.keyboard.press('Escape')
+    expect(page.locator('#lightbox')).to_be_hidden()
+    # Deliver late completion deterministically, even if the fixture loaded from cache.
+    closing_image.evaluate("img => img.dispatchEvent(new Event('load'))")
     expect(opener).to_be_focused()
     expect(search).to_have_value(COLLECTION[0]['title'])
 
