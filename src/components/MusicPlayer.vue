@@ -3,6 +3,7 @@ import { useMediaFocus } from '../composables/useMediaFocus.js';
 import {motionPreference as createMotionQuery} from '../room/preferences.js';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useSoundPreferences } from '../composables/useSoundPreferences.js'
+import { useLocalMotion } from '../composables/useLocalMotion.js'
 import tracks from '../data/music.json'
 import '../styles/music-player.css'
 const claimMedia=useMediaFocus('music',pause);
@@ -26,6 +27,18 @@ const assetUrl = path => `${import.meta.env.BASE_URL}${path.replace(/^\/+/, '')}
 const displayedDuration = computed(() => duration.value || track.value.duration)
 const progress = computed(() => displayedDuration.value > 0 ? currentTime.value / displayedDuration.value * 100 : 0)
 
+const motion = useLocalMotion()
+const list = ref(null)
+const title = ref(null)
+const audioFailed = ref(false)
+const playback = computed(() => isLoading.value ? '加载中' : isPlaying.value ? '播放中'
+  : audioFailed.value ? '读取失败' : currentTime.value ? '已暂停' : '未播放')
+const labels = tracks.map(({ title, subtitle }, i) => {
+  const [style, name] = subtitle.split(' / ')
+  const number = value => String(value).padStart(2, '0')
+  return { name: `${number(i + 1)} / ${number(tracks.length)} · ${name}`, style, title: title.replace(/ · Demo$/, '') }
+})
+
 let context
 let source
 let analyser
@@ -34,6 +47,7 @@ let animationFrame = 0
 let mediaQuery
 let requestId = 0
 let wantsPlayback = false
+let continuing = false
 let disposed = false
 
 function formatTime(seconds) {
@@ -74,7 +88,7 @@ function drawSpectrum(live = false) {
 
 function startVisualization() {
   stopVisualization()
-  if (!analyser || reducedMotion.value || !isPlaying.value || document.hidden || !props.visualActive) {
+  if (isLoading.value || !analyser || reducedMotion.value || !isPlaying.value || document.hidden || !props.visualActive) {
     drawSpectrum(false)
     return
   }
@@ -121,9 +135,10 @@ async function startPlayback(token = ++requestId) {
     isLoading.value = false
   } catch (error) {
     if (token !== requestId || disposed) return
-    wantsPlayback = false
+    wantsPlayback = continuing = false
     isLoading.value = false
     isPlaying.value = false
+    if (audio.error) audioFailed.value = true
     audio.pause()
     stopVisualization()
     drawSpectrum(false)
@@ -135,7 +150,7 @@ async function startPlayback(token = ++requestId) {
 
 function pause() {
   requestId += 1
-  wantsPlayback = false
+  wantsPlayback = continuing = false
   isLoading.value = false
   audioElement.value?.pause()
   isPlaying.value = false
@@ -153,7 +168,10 @@ function togglePlayback() {
 async function selectTrack(index) {
   const nextIndex = (index + tracks.length) % tracks.length
   if (nextIndex === selectedIndex.value) return
-  const resumeAfterChange = wantsPlayback && !audioElement.value?.paused
+  const previous = list.value?.querySelector('.music-tab')?.getBoundingClientRect()
+  const destination = list.value?.children[nextIndex]?.querySelector('button')?.getBoundingClientRect()
+  const resumeAfterChange = wantsPlayback && (isPlaying.value || continuing)
+  audioFailed.value = false
   pause()
   const token = requestId
   selectedIndex.value = nextIndex
@@ -162,10 +180,19 @@ async function selectTrack(index) {
   message.value = ''
   await nextTick()
   if (token !== requestId || disposed) return
+  const marker = list.value?.querySelector('.music-tab')
+  if (previous && destination && marker) {
+    motion.clear()
+    motion.play(marker, [{ transform: `translate(${previous.x - destination.x}px,${previous.y - destination.y}px)` }, { transform: 'none' }])
+    motion.play(title.value, [{ opacity: .55 }, { opacity: 1 }], 125)
+  }
   audioElement.value?.load()
   drawSpectrum(false)
   // 暂停状态下换歌仍保持暂停，只有原本正在播放时才续播。
-  if (resumeAfterChange) startPlayback(token)
+  if (resumeAfterChange) {
+    continuing = true
+    startPlayback(token)
+  }
 }
 
 function onMetadata() {
@@ -178,23 +205,32 @@ function onTimeUpdate() {
 }
 
 function onPlay() {
+  if (audioElement.value?.paused) return
   if (disposed || !wantsPlayback) {
     audioElement.value?.pause()
     return
   }
   claimMedia()
-  isPlaying.value = true
-  emit('play')
+}
+
+function onWaiting() {
+  if (!wantsPlayback || audioElement.value?.paused) return
+  isLoading.value = true
   startVisualization()
 }
 
 function onPlaying() {
-  if (!wantsPlayback) return
+  if (!wantsPlayback || audioElement.value?.paused) return
+  audioFailed.value = false
+  continuing = false
+  isPlaying.value = true
+  emit('play')
   isLoading.value = false
   startVisualization()
 }
 
 function onPause() {
+  if (!audioElement.value?.paused) return
   isPlaying.value = false
   stopVisualization()
   drawSpectrum(false)
@@ -202,13 +238,16 @@ function onPause() {
 }
 
 function onEnded() {
+  if (!audioElement.value?.ended) return
   pause()
   currentTime.value = duration.value
   message.value = '这一段练习结束了。要再听一次吗？'
 }
 
 function onError() {
-  if (disposed) return
+  const audio = audioElement.value
+  if (disposed || !audio?.error || audio.currentSrc !== audio.src) return
+  audioFailed.value = true
   pause()
   message.value = '音频暂时无法读取，请切换曲目或稍后再试。'
 }
@@ -231,7 +270,10 @@ function changeVolume(event) {
   if (audioElement.value) audioElement.value.volume = effectiveVolume.value
 }
 
-watch(() => props.visualActive, startVisualization)
+watch(() => props.visualActive, active => {
+  if (!active) motion.clear()
+  startVisualization()
+})
 watch(effectiveVolume, value => { if(audioElement.value) audioElement.value.volume=value; })
 
 function updateMotionPreference() {
@@ -284,11 +326,18 @@ onBeforeUnmount(() => {
     <div class="music-deck">
       <div class="music-art" aria-hidden="true">
         <img class="music-sleeve" :src="assetUrl(track.cover)" alt="" width="240" height="240" loading="lazy" decoding="async">
-        <div class="music-vinyl" :class="{ 'is-spinning': isPlaying && !reducedMotion && visualActive }"><span class="music-vinyl-label">HITORI ROOM<strong>DEMO</strong><small>{{ String(selectedIndex + 1).padStart(2, '0') }} / 03</small></span></div>
+        <div class="music-vinyl" :class="{ 'is-spinning': isPlaying && !isLoading && !reducedMotion && visualActive }"><span class="music-vinyl-label">HITORI ROOM<strong>DEMO</strong><small>{{ String(selectedIndex + 1).padStart(2, '0') }} / 03</small></span></div>
       </div>
       <div class="music-console">
         <div class="music-now">
-          <div><p class="music-now-label">{{ isPlaying ? '正在播放' : '当前曲目' }}</p><h4 class="music-track-title">{{ track.title }}</h4><p class="music-track-subtitle">{{ track.subtitle }}</p></div>
+          <div ref="title" class="music-labels" aria-live="polite" aria-atomic="true">
+            <div v-for="(label, index) in labels" :key="label.name" :class="{ 'music-reserve': index !== selectedIndex }"
+              :aria-hidden="index !== selectedIndex">
+              <p class="music-now-label">{{ label.name }}</p>
+              <h4 class="music-track-title" :aria-label="tracks[index].title">{{ label.title }}</h4>
+              <p class="music-track-subtitle">{{ label.style }} · {{ playback }}</p>
+            </div>
+          </div>
           <div class="music-transport">
             <button type="button" class="music-skip" aria-label="上一首" @click="selectTrack(selectedIndex - 1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14M19 5 8 12l11 7Z"/></svg></button>
             <button type="button" class="music-play" :aria-label="isPlaying || (isLoading && wantsPlayback) ? '暂停音乐' : '播放音乐'" :aria-busy="isLoading" @click="togglePlayback"><svg v-if="isPlaying || isLoading" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7Z"/></svg></button>
@@ -305,11 +354,18 @@ onBeforeUnmount(() => {
           <label class="music-volume" for="music-volume"><span>音量</span><input id="music-volume" class="music-range" type="range" min="0" max="1" step="0.01" :value="volume" :aria-valuetext="`${Math.round(volume * 100)}%`" :style="{ '--range-progress': `${volume * 100}%` }" @input="changeVolume"></label>
         </div>
       </div>
-      <ol class="music-tracklist" aria-label="原创演示曲目">
-        <li v-for="(item, index) in tracks" :key="item.id"><button type="button" :class="{ 'is-current': index === selectedIndex }" :aria-current="index === selectedIndex ? 'true' : undefined" @click="selectTrack(index)"><span class="music-track-index">{{ String(index + 1).padStart(2, '0') }}</span><span class="music-track-name">{{ item.title }}<small>{{ item.subtitle }}</small></span><span class="music-track-length">{{ formatTime(item.duration) }}</span></button></li>
+      <ol ref="list" class="music-tracklist" aria-label="原创演示曲目">
+        <li v-for="(item, index) in tracks" :key="item.id">
+          <span v-if="index === selectedIndex" class="music-tab" aria-hidden="true"></span>
+          <button type="button" :class="{ 'is-current': index === selectedIndex }" :aria-current="index === selectedIndex ? 'true' : undefined" @click="selectTrack(index)">
+            <span class="music-track-index">{{ String(index + 1).padStart(2, '0') }}</span>
+            <span class="music-track-name">{{ item.title }}<small>{{ item.subtitle }}</small></span>
+            <span class="music-track-length">{{ formatTime(item.duration) }}</span>
+          </button>
+        </li>
       </ol>
     </div>
-    <p class="music-status" role="status" aria-live="polite">{{ message || (isLoading ? '正在准备音频…' : '按下播放，才让声音响起。') }}</p>
-    <audio ref="audioElement" :src="assetUrl(track.src)" preload="metadata" @loadedmetadata="onMetadata" @durationchange="onMetadata" @timeupdate="onTimeUpdate" @play="onPlay" @playing="onPlaying" @pause="onPause" @waiting="isLoading = wantsPlayback" @ended="onEnded" @error="onError"></audio>
+    <p class="music-status" role="status" aria-live="polite">{{ message || (isPlaying ? '正在播放本站原创 Demo。' : '按下播放，才让声音响起。') }}</p>
+    <audio ref="audioElement" :src="assetUrl(track.src)" preload="metadata" @loadedmetadata="onMetadata" @durationchange="onMetadata" @timeupdate="onTimeUpdate" @play="onPlay" @playing="onPlaying" @pause="onPause" @waiting="onWaiting" @ended="onEnded" @error="onError"></audio>
   </section>
 </template>
