@@ -9,6 +9,10 @@ import { withAttribution } from '../data/galleryAttributions.js';
 import { galleryCollectionExamples } from '../data/galleryCollections.js';
 import { galleryManager } from '../services/galleryManagement.js';
 import { cloudConfigured, findCloudGalleryImage } from '../services/galleryCloud.js';
+import GalleryLightbox from '../components/GalleryLightbox.vue';
+import { useGalleryFavorites } from '../composables/useGalleryFavorites.js';
+const { favorites, status, favoriteLabel, toggleFavorite } = useGalleryFavorites();
+const viewer = ref(null), section = ref(null);
 const route=useRoute();
 const collections=ref([...galleryCollectionExamples]);const cloudImages=ref([]);const busy=ref(false);const error=ref('');const shareMessage=ref('');
 let alive=true;let request=0;
@@ -33,14 +37,22 @@ async function share(){const url=selected.value?.static?collectionUrl(selected.v
 watch(()=>selected.value?.title,title=>{document.title=`${title||'主题合集'} · 一里小屋`;},{immediate:true});
 onMounted(load);onBeforeUnmount(()=>{alive=false;request++;});
 </script>
-<template><main id="main" class="collections-page collection-folio-page" tabindex="-1"><div class="collections-paper"><header><RouterLink to="/room/play">← 回到活动室</RouterLink><h1>{{route.params.id?(selected?.title||'寻找这份合集'):'把喜欢，串成一册'}}</h1><p v-if="!route.params.id">演出前、放学后，还有四个人在一起的日常。</p></header><p v-if="busy" role="status">正在读取云端合集…</p><p v-if="error" role="alert" class="collections-error">{{error}} <button @click="load">重试</button></p>
-<template v-if="route.params.id"><template v-if="selected"><p class="collection-description">{{selected.description}}</p><div class="collection-controls"><RouterLink to="/collections">全部合集</RouterLink><button type="button" @click="share">复制合集链接</button><span>{{items.length}} 张可用图片</span></div><p v-if="shareMessage" role="status">{{shareMessage}}</p><div v-if="items.length" class="collection-image-grid" :data-layout="layout">
+<template><main ref="section" id="main" class="collections-page collection-folio-page" tabindex="-1"><div class="collections-paper"><header><RouterLink to="/room/play">← 回到活动室</RouterLink><h1>{{route.params.id?(selected?.title||'寻找这份合集'):'把喜欢，串成一册'}}</h1><p v-if="!route.params.id">演出前、放学后，还有四个人在一起的日常。</p></header><p v-if="busy" role="status">正在读取云端合集…</p><p v-if="error" role="alert" class="collections-error">{{error}} <button @click="load">重试</button></p>
+<template v-if="route.params.id"><template v-if="selected"><p class="collection-description">{{selected.description}}</p><div class="collection-controls"><RouterLink to="/collections">全部合集</RouterLink><button type="button" @click="share">复制合集链接</button><span>{{items.length}} 张可用图片</span></div><p v-if="shareMessage" role="status">{{shareMessage}}</p><p v-if="viewer?.linkNotice" role="status">{{ viewer.linkNotice }} <button type="button" @click="viewer.closeImage()">回本册</button></p>
+    <p v-else-if="!busy && items.length && items.length < selected.imageIds.length" role="status">本册部分画作暂时不可用，仅展示可读的作品。</p>
+    <p class="visually-hidden" role="status">{{ status }}</p>
+    <GalleryLightbox :key="selected.id" ref="viewer" :section="section" :images="items" :all-images="items"
+      :loading="busy" :album="selected" :favorites="favorites" :favorite-label="favoriteLabel" @favorite="toggleFavorite" />
+    <div v-if="items.length" class="collection-image-grid"  :data-layout="layout">
       <figure v-for="image in items" :key="image.id" class="collection-leaf" :data-image-id="image.id">
-        <RouterLink class="collection-picture" :to="{path:'/',query:{image:image.id},hash:'#gallery'}">
+        <a class="collection-picture" :data-photo-id="image.id" :href="$router.resolve({ path:route.path, query:{image:image.id} }).href"
+          @click.exact.left.prevent="viewer.openImage(image, $event)">
           <img :src="imageSrc(image,layout==='index')" :alt="image.alt||image.title" loading="lazy">
-          <span>在收藏墙放大 ↗</span>
-        </RouterLink>
-        <figcaption><strong>{{ image.title }}</strong><small>{{ [image.credit,image.creator].filter(Boolean).join(' · ') || '沿用站内来源记录' }}</small></figcaption>
+          <span>在本册放大</span>
+        </a>
+        <figcaption><strong>{{ image.title }}</strong><small>{{ [image.credit,image.creator].filter(Boolean).join(' · ') || '沿用站内来源记录' }}</small>
+          <RouterLink :to="{path:'/',query:{image:image.id},hash:'#gallery'}">到收藏墙查看 ↗</RouterLink>
+        </figcaption>
       </figure>
     </div><p v-else-if="!busy" class="collection-empty">这册还在慢慢收集。图片可能已下架，或尚未加入，稍后再来看看。</p></template><p v-else-if="!busy" class="collection-empty">这份合集暂时不可用，可能尚未公开或已移除。<RouterLink to="/collections">去看其他合集 ↗</RouterLink></p></template>
 <div v-else class="collection-card-grid">
@@ -66,6 +78,8 @@ onMounted(load);onBeforeUnmount(()=>{alive=false;request++;});
 .collections-paper h1 { font-size:clamp(27px,5vw,46px); line-height:1.28; margin:5px 0 8px; }
 .collections-paper p { font-size:14px; line-height:1.75; overflow-wrap:anywhere; }
 .collections-paper a { color:inherit; }
+.collection-picture { scroll-margin-top:var(--header-height, 7rem); }
+.collection-leaf figcaption a { font-size:.84rem; text-underline-offset:3px; }
 .collections-paper footer a { color:#fff8ee; }
 .collection-card-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin-top:20px; }
 .collection-card-grid>a { display:block; min-width:0; border:1px solid #bca3af; background:#fff8ec; padding:12px; text-decoration:none; }

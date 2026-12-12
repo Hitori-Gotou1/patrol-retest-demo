@@ -2,7 +2,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router';
 import { galleryRouteImage } from '../services/galleryDiscovery.js';
 
-export function useGalleryPreview({ allImages, images, section, lightbox, loading, findImage, motion }) {
+export function useGalleryPreview({ allImages, images, section, lightbox, loading, findImage, album, motion }) {
   const route = useRoute();
   const router = useRouter();
   const selectedId = ref('');
@@ -10,6 +10,7 @@ export function useGalleryPreview({ allImages, images, section, lightbox, loadin
   const dialogOpen = ref(false);
   const linkNotice = ref('');
   const previewImages = computed(() => {
+    if (album) return images.value;
     const entries = new Map(allImages.value.map(item => [item.id, item]));
     return pool.value.map(id => entries.get(id)).filter(Boolean);
   });
@@ -26,6 +27,18 @@ export function useGalleryPreview({ allImages, images, section, lightbox, loadin
   let lookupId = null;
   let hiding = false;
   let gestureTarget;
+  let entryScroll, openedAt;
+  const albumEntry = () => album && window.history.state?.hitoriAlbum === album.id;
+  function restoreLeaf(id) {
+    const button = [...(section.value?.querySelectorAll('[data-photo-id]') || [])].find(el => el.dataset.photoId === id);
+    if (!button) return;
+    if (entryScroll != null) window.scrollTo({ top: entryScroll, behavior: 'instant' });
+    button.focus({ preventScroll: true });
+    const rect = button.getBoundingClientRect();
+    if (id !== openedAt || entryScroll == null || rect.bottom < 0 || rect.top > innerHeight) {
+      button.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    }
+  }
   const lookedUp = new Set();
 
   function releaseDialog() {
@@ -33,10 +46,12 @@ export function useGalleryPreview({ allImages, images, section, lightbox, loadin
     revision++;
     gestureTarget = null;
     motion?.reset();
+    const last = selectedId.value;
     selectedId.value = '';
     if (!dialogOpen.value) return;
     dialogOpen.value = false;
     document.body.style.overflow = originalOverflow;
+    if (mounted && album) { restoreLeaf(last); return; }
     const originId = returnFocus?.dataset.photoId || returnFocus?.dataset.previewId;
     const stillInResults = !originId || images.value.some(item => item.id === originId);
     const validFocus = returnFocus?.isConnected && stillInResults && !returnFocus.closest('.photo-card-leave-active');
@@ -80,10 +95,14 @@ export function useGalleryPreview({ allImages, images, section, lightbox, loadin
     }
     if (!id || !allImages.value.some(item => item.id === id)) {
       hideDialog();
+      if (album) {
+        if (raw != null) linkNotice.value = loading.value ? '正在读取本册作品…' : '本册中找不到这张画，可能已被移除。';
+        return;
+      }
       if (raw != null) linkNotice.value = id && (loading.value || lookupId === id) ? '正在查找分享的图片…' : '这张分享的图片暂时无法找到，仍可浏览其他收藏。';
       return;
     }
-    if (!pool.value.includes(id)) pool.value = allImages.value.map(item => item.id);
+    if (!album && !pool.value.includes(id)) pool.value = allImages.value.map(item => item.id);
     const changing = dialogOpen.value && selectedId.value !== id;
     selectedId.value = id;
     if (changing && id !== gestureTarget) motion?.changed();
@@ -93,7 +112,10 @@ export function useGalleryPreview({ allImages, images, section, lightbox, loadin
     const fromButton = trigger?.id === id;
     returnFocus = fromButton ? trigger.element : section.value?.querySelector('h2');
     trigger = undefined;
-    window.scrollTo({ top: fromButton ? window.scrollY : section.value.getBoundingClientRect().top + window.scrollY, behavior: 'instant' });
+    if (album) {
+      entryScroll = albumEntry() ? window.history.state.albumScroll : null;
+      openedAt = albumEntry() ? window.history.state.albumStart : null;
+    } else window.scrollTo({ top: fromButton ? window.scrollY : section.value.getBoundingClientRect().top + window.scrollY, behavior: 'instant' });
     originalOverflow = document.body.style.overflow;
     lightbox.value.showModal();
     dialogOpen.value = true;
@@ -112,6 +134,8 @@ export function useGalleryPreview({ allImages, images, section, lightbox, loadin
     motion?.capture(item.id, element);
     trigger = { id: item.id, element: element?.closest('[aria-hidden="true"]')
       ? section.value?.querySelector(`[data-preview-id="${item.id}"]`) : element };
+    if (album) return navigate({ path: route.path, query: { ...route.query, image: item.id },
+      state: { hitoriAlbum: album.id, albumScroll: window.scrollY, albumStart: item.id } });
     pool.value = images.value.map(image => image.id);
     return navigate({ path: '/', query: { ...route.query, image: item.id }, hash: route.hash || '#gallery', state: { hitoriGalleryPreview: true } });
   }
@@ -119,6 +143,7 @@ export function useGalleryPreview({ allImages, images, section, lightbox, loadin
   function clearLink() {
     const query = { ...route.query };
     delete query.image;
+    if (album) return navigate({ path: route.path, query, state: { hitoriAlbum: null } }, true);
     return navigate({ path: '/', query, hash: '#gallery', state: { hitoriGalleryPreview: false } }, true);
   }
 
@@ -126,7 +151,7 @@ export function useGalleryPreview({ allImages, images, section, lightbox, loadin
     if (closing) return;
     if (route.query.image == null) { hideDialog(); return; }
     closing = true;
-    if (window.history.state?.hitoriGalleryPreview === true) router.back();
+    if (album ? albumEntry() : window.history.state?.hitoriGalleryPreview === true) router.back();
     else clearLink();
   }
 
@@ -142,7 +167,7 @@ export function useGalleryPreview({ allImages, images, section, lightbox, loadin
     gestureTarget = gesture ? previewImages.value[index].id : null;
     if (gesture) motion?.interrupt();
     else motion?.beforeStep(step);
-    return navigate({ path: '/', query: { ...route.query, image: previewImages.value[index].id }, hash: route.hash }, true);
+    return navigate({ path: album ? route.path : '/', query: { ...route.query, image: previewImages.value[index].id }, hash: route.hash }, true);
   }
 
   watch([() => route.query.image, allImages, loading], syncRoute, { flush: 'post' });

@@ -1,21 +1,22 @@
 <script setup>
 import {motionPreference as createMotionQuery} from '../room/preferences.js';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
+
+import GalleryLightbox from './GalleryLightbox.vue';
+import { useGalleryFavorites } from '../composables/useGalleryFavorites.js';
 import {withAttribution} from '../data/galleryAttributions.js';
 import { galleryImages } from '../data/gallery.js';
 import { cloudConfigured, loadCloudGalleryPage, findCloudGalleryImage, galleryMetadataCacheKey } from '../services/galleryCloud.js';
 import { createGalleryPager, clearGalleryMetadataCache } from '../services/galleryPager.js';
-import { usePhotoMotion } from '../composables/usePhotoMotion.js';
+
 import { useSceneMotion } from '../composables/useSceneMotion.js';
 import SceneAtmosphere from './motion/SceneAtmosphere.vue';
 import SmoothFold from './motion/SmoothFold.vue';
 import FluidPanel from './motion/FluidPanel.vue';
-import { useGalleryZoom } from '../composables/useGalleryZoom.js';
+
 import { cloudServiceMessage } from '../services/cloudConnection.js';
-import { createProgressiveImage } from '../services/progressiveImage.js';
-import { useGalleryPreview } from '../composables/useGalleryPreview.js';
-import { filterGallery, galleryCharacters, galleryImageLocation, favoritesStorageKey, maxBackupBytes, readSavedFavorites, createFavoritesBackup, parseFavoritesBackup, mergeFavorites } from '../services/galleryDiscovery.js';
+
+import { filterGallery, galleryCharacters, maxBackupBytes, createFavoritesBackup, parseFavoritesBackup, mergeFavorites } from '../services/galleryDiscovery.js';
 const pagedImages = ref([]);
 const locatedImages = ref([]);
 const remoteImages = computed(() => [...new Map([...locatedImages.value, ...pagedImages.value].map(item => [item.id, item])).values()]);
@@ -70,8 +71,10 @@ import '../styles/gallery-discovery.css';
 const section = ref(null);
 useSceneMotion(section);
 const filtersOpen = ref(false), toolsOpen = ref(false);
-const lightbox = ref(null);
-const zoomSurface = ref(null);
+const viewer = ref(null);
+const dialogOpen = computed(() => viewer.value?.dialogOpen);
+function openImage(item, event) { viewer.value?.openImage(item, event); }
+function retryLink() { viewer.value?.retryLink(); }
 const activeFilter = ref('all');
 const query = ref('');
 const character = ref('all');
@@ -81,9 +84,9 @@ const paused = ref(false);
 const reducedMotion = ref(false);
 const inView = ref(false);
 const pageVisible = ref(true);
-const favorites = ref(new Set());
-const status = ref('');
-const imageState = ref({ source: '', status: 'idle', unavailable: false });
+
+const { favorites, status, toggleFavorite, saveFavorites, favoriteLabel } = useGalleryFavorites();
+
 const wallPageSize = 9;
 const wallLimit = ref(wallPageSize);
 const filters = [{ id: 'all', label: '全部' }, { id: 'collection', label: '站主收藏' }, { id: 'illustration', label: '同人插画' }, { id: 'poster', label: '设计海报' }];
@@ -105,28 +108,12 @@ const filterChips = computed(() => [
 ].filter(Boolean));
 const knownFavoriteCount = computed(() => allImages.value.filter(item => favorites.value.has(item.id)).length);
 const visibleImages = computed(() => images.value.slice(0, wallLimit.value));
-const photoMotion = usePhotoMotion({ lightbox, section });
-const { selectedImage, imageCounter, dialogOpen, previewImages, linkNotice, openImage, closeImage, stepImage, onDialogClose, clearLink, retryLink } = useGalleryPreview({ allImages, images, section, lightbox, loading: cloudLoading, findImage: locateCloudImage, motion: photoMotion });
-const zoom = useGalleryZoom({ selectedImage, dialogOpen, surface: zoomSurface, stepImage, section, previewImages, reducedMotion, pageVisible, motion: photoMotion });
-const { track, neighbors, hint } = zoom.swipe;
-const lightboxTags = computed(() => {
-  const image = selectedImage.value;
-  return image ? [...new Set([image.tag, ...(image.tags || [])].filter(Boolean))] : [];
-});
-const lightboxAttribution = computed(() => {
-  const image = selectedImage.value;
-  return image ? [...new Set([image.creator || '原作者待确认', image.method].filter(Boolean))].join(' · ') : '';
-});
-const router = useRouter();
 const backupInput = ref(null);
 const importing = ref(false);
 const backupMessage = ref('');
 const backupError = ref(false);
-const shareLink = ref('');
-const shareInput = ref(null);
-const shareMessage = ref('');
 let importRevision = 0;
-let shareRevision = 0;
+
 const readingResults = computed(() => cloudLoading.value || (hasFilters.value && !cloudComplete.value && !cloudError.value));
 const flowDisplay = computed(previous => {
   const options = filterOptions.value;
@@ -151,28 +138,6 @@ const rows = computed(() => [0, 1, 2].map(offset => {
   return Array.from({ length }, (_, index) => group[index % group.length]);
 }));
 const asset = path => path.startsWith('https://') ? path : `${import.meta.env.BASE_URL}${path}`;
-const displayedId = ref('');
-const displayedImage = ref(null);
-const progressiveImage = createProgressiveImage({ onChange: state => { imageState.value = state; } });
-function onImageEvent(event) {
-  // A detached image can still finish after Escape or a fast page change.
-  const image = event.currentTarget;
-  const item = selectedImage.value;
-  if (!item || image !== displayedImage.value || image.dataset.imageId !== item.id) return;
-  const source = image.getAttribute('src');
-  if (source !== imageState.value.source) return;
-  if (event.type === 'error') {
-    progressiveImage.displayError(source);
-    return;
-  }
-  displayedId.value = item.id;
-  zoom.imageLoaded(event);
-}
-watch(selectedImage, item => {
-  displayedId.value = '';
-  if (item) progressiveImage.load(asset(item.preview || item.src), item.thumbnail ? asset(item.thumbnail) : undefined);
-  else progressiveImage.clear();
-}, { flush: 'sync' });
 const isSmallImage = item => Number.isFinite(item.width) && Number.isFinite(item.height) && Math.max(item.width, item.height) <= 300;
 const imageStyle = item => isSmallImage(item) ? { '--gallery-image-width': `${item.width}px`, '--gallery-image-height': `${item.height}px` } : undefined;
 const exhibitSource = item => asset(item.cloudManaged ? item.preview || item.thumbnail || item.src : item.src);
@@ -240,7 +205,7 @@ watch([activeFilter, query, character, creator, favoritesOnly], () => {
   clearTimeout(filterTimer);
   if (cloudConfigured && hasFilters.value && !cloudComplete.value) filterTimer = setTimeout(() => cloudPager.ensureComplete(), 180);
 });
-watch(selectedImage, () => { shareRevision++; shareLink.value = ''; shareMessage.value = ''; });
+
 watch(flowDisplay, async () => {
   if (mode.value !== 'flow') return;
   const entry = document.activeElement;
@@ -269,26 +234,6 @@ async function loadMore() {
   await nextTick();
   // 加载按钮被新增照片向下推移时，将键盘焦点交给第一张新照片。
   if (mounted) section.value?.querySelectorAll('#gallery-grid .gallery-image-button')[firstNewIndex]?.focus({ preventScroll: true });
-}
-function toggleFavorite(item, event) {
-  const next = new Set(favorites.value);
-  next.has(item.id) ? next.delete(item.id) : next.add(item.id);
-  try { if (saveFavorites(mergeFavorites(new Set(), next)) && !reducedMotion.value) event?.currentTarget?.animate([{transform:'scale(1)'},{transform:'scale(1.22)'},{transform:'scale(1)'}], {duration:280,easing:'ease-out'}); }
-  catch (error) { status.value = error.message; }
-}
-function saveFavorites(next) {
-  favorites.value = next;
-  try {
-    localStorage.setItem(favoritesStorageKey, JSON.stringify([...next]));
-    status.value = `已收藏 ${next.size} 张`;
-    return true;
-  } catch {
-    status.value = '当前浏览器无法保存收藏，仅本次有效';
-    return false;
-  }
-}
-function favoriteLabel(item) {
-  return `${favorites.value.has(item.id) ? '取消收藏' : '收藏'}：${item.title}`;
 }
 function exportFavorites() {
   backupError.value = false;
@@ -323,57 +268,12 @@ async function importFavorites(event) {
     if (mounted && revision === importRevision) { importing.value = false; event.target.value = ''; }
   }
 }
-function syncFavorites(event) {
-  try {
-    if (event.storageArea !== localStorage || (event.key !== favoritesStorageKey && event.key !== null)) return;
-    favorites.value = readSavedFavorites(event.newValue);
-    status.value = '已同步其他标签页的收藏。';
-  } catch { /* Ignore malformed changes without replacing this tab's favorites. */ }
-}
-async function copyShareLink() {
-  if (!selectedImage.value) return;
-  const revision = ++shareRevision;
-  const url = new URL(router.resolve(galleryImageLocation(selectedImage.value.id)).href, window.location.href).href;
-  shareLink.value = url;
-  try {
-    if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable');
-    await navigator.clipboard.writeText(url);
-    if (mounted && revision === shareRevision) shareMessage.value = '分享链接已复制。';
-  } catch {
-    if (!mounted || revision !== shareRevision) return;
-    shareMessage.value = '请选中下方链接复制，或在手机上长按复制。';
-    await nextTick();
-    shareInput.value?.focus();
-    shareInput.value?.select();
-  }
-}
-function dialogKeydown(event) {
-  if (event.target.closest('input, textarea, select, [contenteditable="true"]') || event.ctrlKey || event.metaKey || event.altKey) return;
-  if (zoom.panKeyboard(event)) return;
-  if (event.key === '+' || event.key === '=') { event.preventDefault(); zoom.setZoom(zoom.scale.value * 1.4); return; }
-  if (event.key === '-') { event.preventDefault(); zoom.setZoom(zoom.scale.value / 1.4); return; }
-  if (event.key === '0') { event.preventDefault(); zoom.fit(); return; }
-  if (event.key === '1') { event.preventDefault(); zoom.oneToOne(); return; }
-  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-    event.preventDefault();
-    stepImage(event.key === 'ArrowLeft' ? -1 : 1);
-  }
-}
-function dialogBackdrop(event) {
-  if (event.target !== lightbox.value) return;
-  const bounds = lightbox.value.getBoundingClientRect();
-  if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) closeImage();
-}
 function syncMotion() { reducedMotion.value = motionQuery.matches; }
 function syncVisibility() { pageVisible.value = document.visibilityState === 'visible'; }
 
 onMounted(() => {
   mounted = true;
   if (cloudConfigured) cloudPager.start();
-  try {
-    favorites.value = readSavedFavorites(localStorage.getItem(favoritesStorageKey));
-  } catch { /* 隐私模式下仍可在当前页面收藏。 */ }
-  window.addEventListener('storage', syncFavorites);
   window.addEventListener('online', reconnectCloud);
   window.addEventListener('hitori:gallery-changed', invalidateCloud);
   motionQuery = createMotionQuery();
@@ -386,15 +286,14 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   mounted = false;
-  importRevision++; shareRevision++;
-  progressiveImage.cancel();
+  importRevision++;
   cloudPager.dispose();
   clearTimeout(filterTimer);
   for (const request of locating.values()) request.controller.abort();
   observer?.disconnect();
   motionQuery?.removeEventListener('change', syncMotion);
   document.removeEventListener('visibilitychange', syncVisibility);
-  window.removeEventListener('storage', syncFavorites);
+
   window.removeEventListener('online', reconnectCloud);
   window.removeEventListener('hitori:gallery-changed', invalidateCloud);
 });
@@ -445,7 +344,7 @@ onBeforeUnmount(() => {
           </div>
         </details>      <div v-if="cloudConfigured" class="gallery-cloud-controls"><span>{{ cloudComplete ? '云端收藏已全部读取' : `云端已读取 ${remoteImages.length} 张 · 可继续翻阅` }}</span><button type="button" :disabled="cloudLoading" @click="refreshCloud">刷新云端收藏</button><span v-if="cloudUpdatedAt">本次数据缓存在页面间保留 5 分钟</span></div>
 <RouterLink to="/manage-gallery" class="gallery-upload-link">站主上传与管理 ↗</RouterLink></div></SmoothFold>
-      <p v-if="linkNotice" class="gallery-link-notice" role="status">{{ linkNotice }} <button type="button" @click="clearLink">清除图片定位</button></p>
+      <p v-if="viewer?.linkNotice" class="gallery-link-notice" role="status">{{ viewer.linkNotice }} <button type="button" @click="viewer.clearLink">清除图片定位</button></p>
       <FluidPanel><Transition name="gallery-mode"><div v-if="mode === 'wall'" key="wall" class="gallery-wall-panel" data-arrive="1"><TransitionGroup tag="div" name="photo-card" id="gallery-grid" class="gallery-grid">
         <article v-for="{ item, ratio, shape, full } in wallCards" :key="item.id" class="gallery-card" :data-category="item.category"
           :data-frame="shape" :data-full-row="full" :data-mat="hasMat(item)" :style="{ '--frame-ratio': ratio }">
@@ -509,93 +408,9 @@ onBeforeUnmount(() => {
       <p class="gallery-note"><span aria-hidden="true">↗</span> 点击图片放大 · 左右滑动预览 · 收藏留在这台设备 <span id="gallery-status" role="status" aria-live="polite">{{ status }}</span></p>
       <div v-if="mode === 'wall'" class="gallery-stamp" aria-hidden="true">KEEP<br>THE FEELING.</div>
     </div>
-    <Teleport to="body">
-      <dialog id="lightbox" ref="lightbox" class="lightbox gallery-lightbox" aria-labelledby="lightbox-title" @close="onDialogClose" @cancel.prevent="closeImage" @keydown="dialogKeydown" @click="dialogBackdrop">
-        <div v-if="selectedImage" class="lightbox-content" :class="{ 'is-fitted': zoom.fitted.value }" :style="{ '--art-ratio': zoom.imageRatio.value }">
-          <div class="lightbox-toolbar">
-            <div class="lightbox-context">
-              <span>心动收藏</span>
-              <span id="lightbox-count" aria-live="polite">{{ imageCounter }}</span>
-            </div>
-            <button id="lightbox-close" type="button" class="icon-button" aria-label="关闭图片" autofocus @click="closeImage">×</button>
-          </div>
-          <div class="lightbox-view">
-            <div class="lightbox-image-wrap">
-              <div ref="zoomSurface" class="lightbox-zoom-surface" :class="{ 'is-zoomed': zoom.zoomed.value, 'is-dragging': zoom.dragging.value }" :style="{ touchAction: zoom.zoomed.value ? 'none' : 'pan-y' }" @dblclick="zoom.doubleClick" @pointerdown="zoom.pointerDown" @pointermove="zoom.pointerMove" @pointerup="zoom.pointerUp" @pointercancel="zoom.pointerCancel" @lostpointercapture="zoom.pointerCancel">
-                <div ref="track" class="lightbox-track">
-                  <div v-for="{side, item} in neighbors" :key="side + item.id" class="lightbox-neighbor" :class="{previous: side < 0}" aria-hidden="true">
-                    <span>{{ item.title }}</span>
-                    <img :src="asset(item.thumbnail || item.preview || item.src)" alt="" draggable="false" decoding="async" @error="$event.target.hidden = true">
-                  </div>
-                  <img v-show="!imageState.unavailable" id="lightbox-image" ref="displayedImage"
-                    :key="selectedImage.id" :data-image-id="selectedImage.id" :src="imageState.source"
-                    :data-state="imageState.status" :alt="selectedImage.alt" :style="zoom.imageTransform.value"
-                    decoding="async" draggable="false" @load="onImageEvent" @error="onImageEvent">
-                  <p v-if="imageState.unavailable || (displayedId !== selectedImage.id && imageState.status === 'loading')" class="lightbox-image-error" role="status">《{{ selectedImage.title }}》{{ imageState.status === 'error' ? '这张图片暂时没有加载成功，可以切换到下一张。' : '加载中' }}</p>
-                </div>
-                <span v-if="hint" class="lightbox-swipe-hint" aria-hidden="true">{{ hint }}</span>
-              </div>
-            </div>
-            <div class="lightbox-navigation" role="group" aria-label="翻阅图片与适配">
-              <button v-if="previewImages.length > 1" id="lightbox-prev" type="button" class="icon-button" aria-label="上一张" @click="stepImage(-1)">←</button>
-              <div class="lightbox-fit-control">
-                <button type="button" class="lightbox-fit" @click="zoom.fit">适配屏幕</button>
-                <output id="lightbox-zoom-level" :class="{ 'visually-hidden': zoom.scale.value === 1 }" aria-live="polite">{{ zoom.zoomLabel.value }}</output>
-              </div>
-              <button v-if="previewImages.length > 1" id="lightbox-next" type="button" class="icon-button" aria-label="下一张" @click="stepImage(1)">→</button>
-            </div>
-          </div>
-          <div class="lightbox-bottom">
-            <div class="lightbox-paper">
-              <div class="lightbox-caption">
-                <p class="lightbox-paper-count" aria-hidden="true">{{ imageCounter }}</p>
-                <h3 id="lightbox-title">{{ selectedImage.title }}</h3>
-                <p v-if="imageState.status === 'loading'" class="visually-hidden" role="status">正在加载高清图片…</p>
-                <p v-if="imageState.status === 'fallback'" class="lightbox-preview-notice" role="status">高清图片暂时无法加载，正在显示预览图。</p>
-              </div>
-              <details class="lightbox-details lightbox-source-details">
-                <summary>作品来源与信息</summary>
-                <div class="lightbox-details-copy">
-                  <p v-if="selectedImage.subtitle">{{ selectedImage.subtitle }}</p>
-                  <ul v-if="lightboxTags.length" class="lightbox-tags" aria-label="作品标签">
-                    <li v-for="tag in lightboxTags" :key="tag">{{ tag }}</li>
-                  </ul>
-                  <p id="lightbox-credit">{{ selectedImage.credit }}</p>
-                  <p class="source-label">{{ lightboxAttribution }}</p>
-                  <p v-if="selectedImage.note">{{ selectedImage.note }}</p>
-                  <div class="source-links">
-                    <a v-if="selectedImage.sourceUrl" :href="selectedImage.sourceUrl" target="_blank" rel="noopener noreferrer">原作发布页 ↗</a>
-                    <a v-if="selectedImage.creatorUrl" :href="selectedImage.creatorUrl" target="_blank" rel="noopener noreferrer">画师主页 ↗</a>
-                    <RouterLink to="/room/sources">查看来源档案 ↗</RouterLink>
-                  </div>
-                </div>
-              </details>
-            </div>
-            <div class="lightbox-actions">
-              <button type="button" class="lightbox-favorite" :aria-label="favoriteLabel(selectedImage)" :aria-pressed="favorites.has(selectedImage.id)" @click="toggleFavorite(selectedImage, $event)">{{ favorites.has(selectedImage.id) ? '♥ 已收藏' : '♡ 收藏这张' }}</button>
-              <button type="button" class="lightbox-share" @click="copyShareLink">复制分享链接 ↗</button>
-              <a v-if="selectedImage.originalSrc" class="lightbox-original" :href="asset(selectedImage.originalSrc)" target="_blank" rel="noopener noreferrer">查看原图 <span aria-hidden="true">↗</span></a>
-            </div>
-            <div v-if="shareLink" class="lightbox-share-field">
-              <label for="gallery-share-link">图片分享链接</label>
-              <input id="gallery-share-link" ref="shareInput" :value="shareLink" readonly @focus="$event.target.select()">
-              <p role="status">{{ shareMessage }}</p>
-            </div>
-            <details class="lightbox-details lightbox-zoom-details">
-              <summary>图片缩放与手势</summary>
-              <div class="lightbox-details-copy">
-                <div class="lightbox-zoom-controls" role="group" aria-label="图片缩放">
-                  <button type="button" aria-label="缩小图片" :disabled="zoom.scale.value <= zoom.minScale.value" @click="zoom.setZoom(zoom.scale.value / 1.4)">−</button>
-                  <button type="button" aria-label="放大图片" :disabled="zoom.scale.value >= zoom.maxScale.value" @click="zoom.setZoom(zoom.scale.value * 1.4)">＋</button>
-                  <button type="button" @click="zoom.oneToOne">1:1 查看</button>
-                </div>
-                <p class="lightbox-gesture-hint">适配时左右滑动切图。双击放大或还原，放大后可拖动或用双指调整。键盘按 + / − 缩放，0 适配，Shift + 方向键移动。</p>
-              </div>
-            </details>
-          </div>
-        </div>
-      </dialog>
-    </Teleport>
+    <GalleryLightbox ref="viewer" :section="section" :all-images="allImages" :images="images"
+      :loading="cloudLoading" :find-image="locateCloudImage" :favorites="favorites"
+      :favorite-label="favoriteLabel" @favorite="toggleFavorite" />
   </section>
 </template>
 

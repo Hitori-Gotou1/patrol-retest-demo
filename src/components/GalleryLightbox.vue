@@ -1,0 +1,252 @@
+<script setup>
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRefs, watch } from 'vue';
+import { galleryImageLocation } from '../services/galleryDiscovery.js';
+import { motionPreference } from '../room/preferences.js';
+import { useLocalMotion } from '../composables/useLocalMotion.js';
+import '../styles/gallery-discovery.css';
+import { useRouter } from 'vue-router';
+import { usePhotoMotion } from '../composables/usePhotoMotion.js';
+import { useGalleryZoom } from '../composables/useGalleryZoom.js';
+import { createProgressiveImage } from '../services/progressiveImage.js';
+import { useGalleryPreview } from '../composables/useGalleryPreview.js';
+
+const props = defineProps({
+  album: Object, section: HTMLElement, allImages: Array, images: Array,
+  loading: Boolean, findImage: Function, favorites: Set, favoriteLabel: Function
+});
+defineEmits(['favorite']);
+const { section, allImages, images, loading } = toRefs(props);
+const asset = path => path.startsWith('https://') ? path : `${import.meta.env.BASE_URL}${path}`;
+let mounted = false;
+const preference = motionPreference();
+const reducedMotion = ref(preference.matches), pageVisible = ref(!document.hidden);
+function syncMotion() { reducedMotion.value = preference.matches; }
+function syncVisibility() { pageVisible.value = !document.hidden; }
+const lightbox = ref(null);
+const zoomSurface = ref(null);
+const imageState = ref({ source: '', status: 'idle', unavailable: false });
+const shareLink = ref('');
+const shareInput = ref(null);
+const shareMessage = ref('');
+let shareRevision = 0;
+const photoMotion = usePhotoMotion({ lightbox, section });
+const { selectedImage, imageCounter, dialogOpen, previewImages, linkNotice, openImage, closeImage, stepImage, onDialogClose, clearLink, retryLink } = useGalleryPreview({ allImages, images, section, lightbox, loading, findImage: props.findImage, album: props.album, motion: photoMotion });
+const zoom = useGalleryZoom({ selectedImage, dialogOpen, surface: zoomSurface, stepImage, section, previewImages, reducedMotion, pageVisible, motion: photoMotion });
+const { track, neighbors, hint } = zoom.swipe;
+const lightboxTags = computed(() => {
+  const image = selectedImage.value;
+  return image ? [...new Set([image.tag, ...(image.tags || [])].filter(Boolean))] : [];
+});
+const lightboxAttribution = computed(() => {
+  const image = selectedImage.value;
+  return image ? [...new Set([image.creator || '原作者待确认', image.method].filter(Boolean))].join(' · ') : '';
+});
+const router = useRouter();
+const displayedId = ref('');
+const displayedImage = ref(null);
+const progressiveImage = createProgressiveImage({ onChange: state => { imageState.value = state; } });
+function onImageEvent(event) {
+  // A detached image can still finish after Escape or a fast page change.
+  const image = event.currentTarget;
+  const item = selectedImage.value;
+  if (!item || image !== displayedImage.value || image.dataset.imageId !== item.id) return;
+  const source = image.getAttribute('src');
+  if (source !== imageState.value.source) return;
+  if (event.type === 'error') {
+    progressiveImage.displayError(source);
+    return;
+  }
+  displayedId.value = item.id;
+  zoom.imageLoaded(event);
+}
+watch(selectedImage, item => {
+  displayedId.value = '';
+  if (item) progressiveImage.load(asset(item.preview || item.src || item.thumbnail), item.thumbnail ? asset(item.thumbnail) : undefined);
+  else progressiveImage.clear();
+}, { flush: 'sync' });
+watch(selectedImage, () => { shareRevision++; shareLink.value = ''; shareMessage.value = ''; });
+async function copyShareLink() {
+  if (!selectedImage.value) return;
+  const revision = ++shareRevision;
+  const url = new URL(router.resolve(galleryImageLocation(selectedImage.value.id)).href, window.location.href).href;
+  shareLink.value = url;
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable');
+    await navigator.clipboard.writeText(url);
+    if (mounted && revision === shareRevision) shareMessage.value = '分享链接已复制。';
+  } catch {
+    if (!mounted || revision !== shareRevision) return;
+    shareMessage.value = '请选中下方链接复制，或在手机上长按复制。';
+    await nextTick();
+    shareInput.value?.focus();
+    shareInput.value?.select();
+  }
+}
+function dialogKeydown(event) {
+  if (event.target.closest('input, textarea, select, [contenteditable="true"]') || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (zoom.panKeyboard(event)) return;
+  if (event.key === '+' || event.key === '=') { event.preventDefault(); zoom.setZoom(zoom.scale.value * 1.4); return; }
+  if (event.key === '-') { event.preventDefault(); zoom.setZoom(zoom.scale.value / 1.4); return; }
+  if (event.key === '0') { event.preventDefault(); zoom.fit(); return; }
+  if (event.key === '1') { event.preventDefault(); zoom.oneToOne(); return; }
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    event.preventDefault();
+    stepImage(event.key === 'ArrowLeft' ? -1 : 1);
+  }
+}
+function dialogBackdrop(event) {
+  if (event.target !== lightbox.value) return;
+  const bounds = lightbox.value.getBoundingClientRect();
+  if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) closeImage();
+}
+
+const strip = ref(null);
+const tabs = useLocalMotion();
+function selectLeaf(index) {
+  const current = previewImages.value.indexOf(selectedImage.value);
+  if (current !== index) stepImage(index - current);
+}
+watch(selectedImage, async item => {
+  if (!props.album) return;
+  await nextTick();
+  const bar = strip.value;
+  const active = bar?.querySelector('[aria-current]');
+  if (!active || item !== selectedImage.value) return;
+  const previous = bar.querySelector('.album-current');
+  const before = previous?.getBoundingClientRect();
+  previous?.classList.remove('album-current');
+  active.classList.add('album-current');
+  const rect = active.getBoundingClientRect(), bounds = bar.getBoundingClientRect();
+  bar.scrollLeft += Math.min(0, rect.left - bounds.left) + Math.max(0, rect.right - bounds.right);
+  bar.scrollTop += Math.min(0, rect.top - bounds.top) + Math.max(0, rect.bottom - bounds.bottom);
+  tabs.clear();
+  if (before && Math.abs(rect.x - before.x) < bounds.width && Math.abs(rect.y - before.y) < bounds.height) {
+    tabs.play(active, [{ transform: `translate(${(before.x-rect.x)*.12}px, ${(before.y-rect.y)*.12}px)` }, { transform: 'none' }], 180);
+  }
+});
+onMounted(() => {
+  mounted = true;
+  preference.addEventListener('change', syncMotion);
+  document.addEventListener('visibilitychange', syncVisibility);
+});
+onBeforeUnmount(() => {
+  mounted = false;
+  shareRevision++;
+  progressiveImage.cancel();
+  preference.removeEventListener('change', syncMotion);
+  document.removeEventListener('visibilitychange', syncVisibility);
+});
+defineExpose({ openImage, dialogOpen, linkNotice, clearLink, retryLink, closeImage });
+</script>
+<template>
+    <Teleport to="body">
+      <dialog id="lightbox" ref="lightbox" class="lightbox gallery-lightbox" :class="{ 'album-lightbox': album }" aria-labelledby="lightbox-title" @close="onDialogClose" @cancel.prevent="closeImage" @keydown="dialogKeydown" @click="dialogBackdrop">
+        <div v-if="selectedImage" class="lightbox-content" :class="{ 'is-fitted': zoom.fitted.value }" :style="{ '--art-ratio': zoom.imageRatio.value }">
+          <div class="lightbox-toolbar">
+            <div class="lightbox-context">
+              <button v-if="album" class="album-back" type="button" @click="closeImage">← 回本册</button>
+              <span>{{ album?.title || '心动收藏' }}</span>
+              <span id="lightbox-count" aria-live="polite">{{ imageCounter }}</span>
+            </div>
+            <button id="lightbox-close" type="button" class="icon-button" aria-label="关闭图片" autofocus @click="closeImage">×</button>
+          </div>
+          <div class="lightbox-view">
+            <div class="lightbox-image-wrap">
+              <div ref="zoomSurface" class="lightbox-zoom-surface" :class="{ 'is-zoomed': zoom.zoomed.value, 'is-dragging': zoom.dragging.value }" :style="{ touchAction: zoom.zoomed.value ? 'none' : 'pan-y' }" @dblclick="zoom.doubleClick" @pointerdown="zoom.pointerDown" @pointermove="zoom.pointerMove" @pointerup="zoom.pointerUp" @pointercancel="zoom.pointerCancel" @lostpointercapture="zoom.pointerCancel">
+                <div ref="track" class="lightbox-track">
+                  <div v-for="{side, item} in neighbors" :key="side + item.id" class="lightbox-neighbor" :class="{previous: side < 0}" aria-hidden="true">
+                    <span>{{ item.title }}</span>
+                    <img :src="asset(item.thumbnail || item.preview || item.src)" alt="" draggable="false" decoding="async" @error="$event.target.hidden = true">
+                  </div>
+                  <img v-show="!imageState.unavailable" id="lightbox-image" ref="displayedImage"
+                    :key="selectedImage.id" :data-image-id="selectedImage.id" :src="imageState.source"
+                    :data-state="imageState.status" :alt="selectedImage.alt" :style="zoom.imageTransform.value"
+                    decoding="async" draggable="false" @load="onImageEvent" @error="onImageEvent">
+                  <p v-if="imageState.unavailable || (displayedId !== selectedImage.id && imageState.status === 'loading')" class="lightbox-image-error" role="status">《{{ selectedImage.title }}》{{ imageState.status === 'error' ? '这张图片暂时没有加载成功，可以切换到下一张。' : '加载中' }}</p>
+                </div>
+                <span v-if="hint" class="lightbox-swipe-hint" aria-hidden="true">{{ hint }}</span>
+              </div>
+            </div>
+            <nav v-if="album && previewImages.length > 1" ref="strip" class="album-strip" aria-label="本册作品">
+              <button v-for="(item, index) in previewImages" :key="item.id" type="button"
+                :aria-current="item.id === selectedImage.id ? 'true' : undefined"
+                :aria-label="`第 ${index + 1} 幅，${item.title}`" @click="selectLeaf(index)">
+                <img :src="asset(item.thumbnail || item.preview || item.src)" alt="" loading="lazy">
+                {{ String(index + 1).padStart(2, '0') }}
+              </button>
+            </nav>
+            <div class="lightbox-navigation" role="group" aria-label="翻阅图片与适配">
+              <button v-if="previewImages.length > 1" id="lightbox-prev" type="button" class="icon-button" aria-label="上一张" @click="stepImage(-1)">←</button>
+              <div class="lightbox-fit-control">
+                <button type="button" class="lightbox-fit" @click="zoom.fit">适配屏幕</button>
+                <output id="lightbox-zoom-level" :class="{ 'visually-hidden': zoom.scale.value === 1 }" aria-live="polite">{{ zoom.zoomLabel.value }}</output>
+              </div>
+              <button v-if="previewImages.length > 1" id="lightbox-next" type="button" class="icon-button" aria-label="下一张" @click="stepImage(1)">→</button>
+            </div>
+          </div>
+          <div class="lightbox-bottom">
+            <div class="lightbox-paper">
+              <div class="lightbox-caption">
+                <p class="lightbox-paper-count" aria-hidden="true">{{ imageCounter }}</p>
+                <h3 id="lightbox-title">{{ selectedImage.title }}</h3>
+                <p v-if="imageState.status === 'loading'" class="visually-hidden" role="status">正在加载高清图片…</p>
+                <p v-if="imageState.status === 'fallback'" class="lightbox-preview-notice" role="status">高清图片暂时无法加载，正在显示预览图。</p>
+              </div>
+              <details class="lightbox-details lightbox-source-details">
+                <summary>作品来源与信息</summary>
+                <div class="lightbox-details-copy">
+                  <p v-if="selectedImage.subtitle">{{ selectedImage.subtitle }}</p>
+                  <ul v-if="lightboxTags.length" class="lightbox-tags" aria-label="作品标签">
+                    <li v-for="tag in lightboxTags" :key="tag">{{ tag }}</li>
+                  </ul>
+                  <p id="lightbox-credit">{{ selectedImage.credit }}</p>
+                  <p class="source-label">{{ lightboxAttribution }}</p>
+                  <p v-if="selectedImage.note">{{ selectedImage.note }}</p>
+                  <div class="source-links">
+                    <a v-if="selectedImage.sourceUrl" :href="selectedImage.sourceUrl" target="_blank" rel="noopener noreferrer">原作发布页 ↗</a>
+                    <a v-if="selectedImage.creatorUrl" :href="selectedImage.creatorUrl" target="_blank" rel="noopener noreferrer">画师主页 ↗</a>
+                    <RouterLink to="/room/sources">查看来源档案 ↗</RouterLink>
+                  </div>
+                </div>
+              </details>
+            </div>
+            <div class="lightbox-actions">
+              <button type="button" class="lightbox-favorite" :aria-label="favoriteLabel(selectedImage)" :aria-pressed="favorites.has(selectedImage.id)" @click="$emit('favorite', selectedImage, $event)">{{ favorites.has(selectedImage.id) ? '♥ 已收藏' : '♡ 收藏这张' }}</button>
+              <button type="button" class="lightbox-share" @click="copyShareLink">复制分享链接 ↗</button>
+              <a v-if="selectedImage.originalSrc" class="lightbox-original" :href="asset(selectedImage.originalSrc)" target="_blank" rel="noopener noreferrer">查看原图 <span aria-hidden="true">↗</span></a>
+            </div>
+            <div v-if="shareLink" class="lightbox-share-field">
+              <label for="gallery-share-link">图片分享链接</label>
+              <input id="gallery-share-link" ref="shareInput" :value="shareLink" readonly @focus="$event.target.select()">
+              <p role="status">{{ shareMessage }}</p>
+            </div>
+            <details class="lightbox-details lightbox-zoom-details">
+              <summary>图片缩放与手势</summary>
+              <div class="lightbox-details-copy">
+                <div class="lightbox-zoom-controls" role="group" aria-label="图片缩放">
+                  <button type="button" aria-label="缩小图片" :disabled="zoom.scale.value <= zoom.minScale.value" @click="zoom.setZoom(zoom.scale.value / 1.4)">−</button>
+                  <button type="button" aria-label="放大图片" :disabled="zoom.scale.value >= zoom.maxScale.value" @click="zoom.setZoom(zoom.scale.value * 1.4)">＋</button>
+                  <button type="button" @click="zoom.oneToOne">1:1 查看</button>
+                </div>
+                <p class="lightbox-gesture-hint">适配时左右滑动切图。双击放大或还原，放大后可拖动或用双指调整。键盘按 + / − 缩放，0 适配，Shift + 方向键移动。</p>
+              </div>
+            </details>
+          </div>
+        </div>
+      </dialog>
+    </Teleport>
+</template>
+<style>
+.album-lightbox .lightbox-context { gap:8px; min-width:0; overflow-wrap:anywhere; }
+.album-lightbox #lightbox-count { white-space:nowrap; padding-left:8px; }
+.album-back { background:none; color:#ffd6df; border:none; min-height:44px; font:inherit; flex:none; cursor:pointer; }
+.album-strip { display:flex; gap:6px; padding:5px; overflow:auto; min-width:0; overscroll-behavior:contain; }
+.album-strip button { display:flex; gap:6px; align-items:center; padding:4px 8px; min-height:48px; color:#f4dccd; background:#362e3e; border:2px solid transparent; font: bold .85rem var(--mono); cursor:pointer; }
+.album-strip img { width:48px; height:36px; object-fit:contain; }
+.album-strip [aria-current] { background:#ffefd8; color:#482737; border-color:#d1949a; }
+@media(min-width:980px) {
+  .album-lightbox .lightbox-view:has(.album-strip) { display:grid; grid-template-columns:112px minmax(0,1fr); }
+  .album-strip { flex-direction:column; grid-area:1/1; height:0; min-height:100%; }
+  .album-lightbox .lightbox-navigation { grid-column:1/-1; }
+}
+</style>
