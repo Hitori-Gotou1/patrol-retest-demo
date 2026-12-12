@@ -1,7 +1,8 @@
 <script setup>
 import '../../styles/review-folio.css';
 import StoryFrame from './StoryFrame.vue';
-import { computed, nextTick, ref, watch } from 'vue';
+import { useLocalMotion } from '../../composables/useLocalMotion.js';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { roomStories } from '../../data/roomStories.js';
 import { storyNode, storyEndings, validateStoryProgress } from '../../room/story.js';
 import { loadLocal, saveLocal } from '../../room/storage.js';
@@ -21,8 +22,59 @@ const choices = computed(() => node.value.choices?.map((choice, index) => {
 }));
 const total = computed(() => roomStories.reduce((sum, story) => sum + storyEndings(story).length, 0));
 const unlocked = computed(() => Object.values(saved.value.progress).reduce((sum, item) => sum + item.endings.length, 0));
+const reader = ref(null), stage = ref(null);
+const motion = useLocalMotion();
+const ticket = computed(() => {
+  const path = progress.value.path;
+  if (!node.value.ending || !path.length) return null;
+  const from = storyNode(story.value, path.slice(0, -1));
+  return { from, line: from.choices[path.at(-1)].text };
+});
+let revision = 0, observer;
+function resetSpace() {
+  reader.value?.style.removeProperty('min-height');
+  stage.value?.querySelector('.story-ticket')?.style.removeProperty('min-height');
+}
+function typography() {
+  const style = document.documentElement.style;
+  return [style.getPropertyValue('--reader-scale'), style.getPropertyValue('--reader-line')].join('/');
+}
+let font = typography();
+function checkFont() {
+  const current = typography();
+  if (font !== current) resetSpace();
+  font = current;
+}
+onMounted(() => {
+  let width = reader.value.offsetWidth;
+  observer = new ResizeObserver(() => {
+    const next = reader.value.offsetWidth;
+    if (width !== next) resetSpace();
+    width = next;
+  });
+  observer.observe(reader.value);
+  window.addEventListener('hitori:preferences', checkFont);
+});
+onBeforeUnmount(() => {
+  revision++;
+  observer?.disconnect();
+  window.removeEventListener('hitori:preferences', checkFont);
+});
+
 async function update(path, { footprints = progress.value.footprints, returning = false } = {}) {
   const current = storyNode(story.value, path);
+  const token = ++revision;
+  let choiceBottom;
+  motion.clear();
+  if (current.ending) {
+    // Reserve both the whole reading area (scroll clamp) and the actual
+    // tapped rectangle, which can include a returning reader's bookmark.
+    const button = stage.value.querySelectorAll('.story-choice')[path.at(-1)];
+    const bottom = button.getBoundingClientRect().bottom;
+    const top = stage.value.querySelector('.story-copy').getBoundingClientRect().top;
+    reader.value.style.minHeight = reader.value.offsetHeight + 'px';
+    choiceBottom = Math.ceil(bottom - top);
+  } else resetSpace();
   showReturningBookmarks.value = returning;
   newEnding.value = !!current.ending && !progress.value.endings.includes(current.ending);
   const endings = [...new Set([...progress.value.endings, ...(current.ending ? [current.ending] : [])])];
@@ -30,7 +82,17 @@ async function update(path, { footprints = progress.value.footprints, returning 
   saveFailed.value = !saveLocal(key, saved.value);
   if (saveFailed.value) note.value = newEnding.value ? `本次已读到新结局。${saveFailure}` : saveFailure;
   else note.value = newEnding.value ? '已解锁这个结局，进度已保存。' : '剧情进度已保存。';
-  await nextTick(); heading.value?.focus({ preventScroll: true });
+  await nextTick();
+  if (token !== revision) return;
+  if (current.ending) {
+    const ticket = stage.value.querySelector('.story-ticket');
+    const gap = choiceBottom - ticket.offsetTop;
+    ticket.style.minHeight = Math.max(94, gap) + 'px';
+  }
+  heading.value?.focus({ preventScroll: true });
+  const paper = stage.value.querySelector('.story-ticket, .story-choices');
+  motion.play(paper, [{ opacity: .55, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], 180);
+  motion.play(stage.value.querySelector(':scope > .story-frame'), [{ opacity: .72 }, { opacity: 1 }], 145);
 }
 
 function choose(index) {
@@ -45,6 +107,9 @@ function previous() {
 }
 
 watch(selected, () => {
+  revision++;
+  resetSpace();
+  motion.clear();
   newEnding.value = false;
   showReturningBookmarks.value = false;
   saved.value.lastStory = selected.value;
@@ -53,10 +118,10 @@ watch(selected, () => {
 });
 </script>
 <template>
-  <section class="room-panel review-folio stories-room" aria-labelledby="stories-title"><h2 id="stories-title">把故事，接下去。</h2><p class="room-intro">三篇本站原创同人短篇。选一条路，看看今天会走到哪个结局。</p>
+  <section ref="reader" class="room-panel review-folio stories-room" aria-labelledby="stories-title"><h2 id="stories-title">把故事，接下去。</h2><p class="room-intro">三篇本站原创同人短篇。选一条路，看看今天会走到哪个结局。</p>
     <div class="room-actions" role="group" aria-label="选择短篇"><button v-for="item in roomStories" :key="item.id" type="button" :aria-pressed="selected === item.id" @click="selected = item.id">{{ item.title }}</button></div>
     <p class="room-hint">{{ story.intro }} · 已解锁 {{ unlocked }} / {{ total }} 个结局</p>
-    <article class="story-stage" :class="{ 'is-ending': node.ending }">
+    <article ref="stage" class="story-stage" :class="{ 'is-ending': node.ending }">
       <StoryFrame :story="story.id" :node="node.id" />
       <div class="story-copy">
         <div class="story-speaker">
@@ -78,7 +143,11 @@ watch(selected, () => {
             </span>
           </button>
         </div>
-        <div v-else class="room-actions story-ending-actions">
+        <div v-else-if="ticket" class="story-ticket">
+          <StoryFrame :story="story.id" :node="ticket.from.id" decorative />
+          <div><small>上一幕　/　{{ ticket.from.speaker }}</small><strong>{{ ticket.line }}</strong></div>
+        </div>
+        <div v-if="node.ending" class="room-actions story-ending-actions">
           <button type="button" @click="previous">回到上一幕</button>
           <button type="button" @click="update([])">从头再读</button>
         </div>
@@ -99,9 +168,19 @@ watch(selected, () => {
 </template>
 <style scoped>
 .story-stage { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:clamp(10px,2.4vw,24px); padding:12px; margin-top:14px; border:1px solid #b79a9e; background:#f3e2d2; }
-.story-copy { min-width:0; display:grid; grid-template-rows:auto auto minmax(113px,auto) minmax(103px,auto); align-content:start; min-height:255px; }
+.story-copy { position:relative; min-width:0; display:grid; grid-template-rows:auto auto minmax(113px,auto) minmax(103px,auto); align-content:start; min-height:255px; }
 .story-stage.is-ending { background:#f7e9d9; border-block-end:2px solid #b79a9e; }
-.is-ending .story-copy { grid-template-rows:auto; min-height:0; }
+
+.is-ending .story-copy { display:flex; flex-direction:column; min-height:0; }
+.is-ending .story-ending-actions { margin-top:12px; }
+.story-ticket { display:grid; grid-template-columns:minmax(64px,32%) minmax(0,1fr); align-items:center; gap:12px;
+  margin-top:12px; padding:12px; min-height:94px; border:1px dashed #ad8584;
+  background:linear-gradient(90deg,#eb9aba 25%,#ecc668 25% 50%,#83b8cf 50% 75%,#df787d 75%) top/100% 4px no-repeat,
+    repeating-linear-gradient(transparent 0 23px,#90635d18 23px 24px),#fff8ea;
+  overflow-wrap:anywhere; font-size:calc(.88rem * var(--reader-scale,1)); line-height:1.65; }
+.story-ticket small { display:block; color:#75445f; }
+.story-ticket .story-frame { align-self:center; border-width:2px; }
+.stories-room { overflow-anchor:none; }
 .story-speaker { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 10px; }
 .is-ending .story-speaker { justify-content:flex-start; }
 .story-copy h3,.story-copy p { margin:0; }
