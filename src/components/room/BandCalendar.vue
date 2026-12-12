@@ -1,5 +1,6 @@
 <script setup>
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
+import { useLocalMotion } from '../../composables/useLocalMotion.js';
 import CalendarEventDetails from './CalendarEventDetails.vue';
 import CalendarSymbol from './CalendarSymbol.vue';
 import { bandEvents, calendarChecked } from '../../data/calendar.js';
@@ -31,6 +32,34 @@ const activeDate = computed(() => {
   return monthly.value[0]?.date || (today.startsWith(prefix.value) ? today : prefix.value + '01');
 });
 const agenda = computed(() => monthly.value.filter(event => event.date === activeDate.value));
+const nearest = computed(() => {
+  const day = Number(activeDate.value.slice(8));
+  const distance = event => Math.abs(Number(event.date.slice(8)) - day);
+  return monthly.value.reduce((best, event) => !best || distance(event) < distance(best)
+    || (distance(event) === distance(best) && event.date > best.date) ? event : best, null);
+});
+const slot = ref(null);
+const motion = useLocalMotion();
+let revision = 0;
+watch([activeDate, monthly], async () => {
+  const token = ++revision;
+  const before = slot.value?.getBoundingClientRect().height;
+  motion.clear();
+  await nextTick();
+  if (!slot.value || token !== revision) return;
+  const after = slot.value.offsetHeight;
+  if (before && Math.abs(before - after) > 1) {
+    motion.play(slot.value, [{ height: before + 'px' }, { height: after + 'px' }], 200);
+  }
+  motion.play(slot.value.firstElementChild, [{ opacity: .6 }, { opacity: 1 }]);
+});
+async function openNearest() {
+  const target = nearest.value;
+  if (!target) return;
+  selectDate(target.date);
+  await nextTick();
+  if (activeDate.value === target.date) document.getElementById('event-' + target.id)?.focus({ preventScroll: true });
+}
 const cells = computed(() => {
   if (!validYear.value) return [];
   const first = new Date(Date.UTC(year.value, month.value - 1, 1)).getUTCDay();
@@ -152,11 +181,19 @@ function exportCalendar() {
           <label class="room-field">类型<select v-model="kind"><option value="all">全部类型</option><option v-for="type in kinds" :key="type">{{ type }}</option></select></label>
           <label class="room-check"><input v-model="onlyMine" type="checkbox">只看我关注的日程</label>
         </div>
-        <section v-if="validYear" class="calendar-agenda" aria-labelledby="calendar-agenda-title">
-          <h3 id="calendar-agenda-title">{{ month }} 月 {{ Number(activeDate.slice(8)) }} 日的日程</h3>
-          <p v-if="!agenda.length" class="calendar-empty" role="status">{{ monthly.length ? '这一天没有收录相应日程。' : '这个月暂时没有收录相应日程。' }}</p>
-          <CalendarEventDetails v-for="event in agenda" :id="'event-' + event.id" :key="event.id" tabindex="-1"
-            :event="event" :following="following.includes(event.id)" :past="event.date < today" @follow="follow(event)"/>
+        <section v-if="validYear" ref="slot" class="calendar-agenda" aria-labelledby="calendar-agenda-title">
+          <div class="calendar-slip" :class="{ reserved: monthly.length }">
+            <h3 id="calendar-agenda-title" aria-live="polite">{{ month }} 月 {{ Number(activeDate.slice(8)) }} 日的日程</h3>
+            <template v-if="!agenda.length">
+              <p class="calendar-empty">{{ monthly.length ? '这一天没有收录相应日程。' : '这个月暂时没有收录相应日程。' }}</p>
+              <button v-if="nearest" type="button" class="calendar-nearest" @click="openNearest">
+                本月另有 {{ monthly.length }} 项日程 · <time :datetime="nearest.date">{{ nearest.date.slice(5).replace('-', ' / ') }}</time>
+                <strong>{{ nearest.title }} ↗</strong>
+              </button>
+            </template>
+            <CalendarEventDetails v-for="event in agenda" :id="'event-' + event.id" :key="eventKey(event)" tabindex="-1"
+              :event="event" :following="following.includes(event.id)" :past="event.date < today" @follow="follow(event)"/>
+          </div>
         </section>
         <div class="room-actions"><button id="calendar-export" type="button" @click="exportCalendar">导出{{ onlyMine ? '关注' : '本年' }}日历 ICS ↓</button></div>
         <p class="room-status" role="status">{{ message }}</p>
@@ -221,7 +258,14 @@ function exportCalendar() {
 .calendar-filters { display:grid; grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr); align-items:start; gap:7px; }
 .calendar-filters .room-field { margin:0; }
 .calendar-filters .room-check { grid-column:1/-1; min-height:38px; align-items:center; }
-.calendar-agenda { background:#fff9eb; border-left:3px solid #99687c; padding:10px 13px 12px; margin-top:8px; }
+.calendar-agenda { background:#fff9eb; border-left:3px solid #99687c; margin-top:8px; overflow:clip; }
+.calendar-slip { padding:10px 13px 12px; display:flex; flex-direction:column; }
+.calendar-slip.reserved { min-height:12.6rem; }
+.calendar-slip .calendar-nearest { display:block; margin-top:auto; padding:12px 0 5px; width:100%; line-height:1.7; text-align:left; overflow-wrap:anywhere;
+  background:transparent; border:0; border-top:1px dashed #b89280; color:#703452; font-size:.875rem; }
+.calendar-nearest time { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.calendar-nearest strong { display:block; font-size:1rem; }
+.calendar-slip .calendar-event:focus-visible { outline-offset:-2px; }
 .calendar-agenda h3 { font-size:16px; margin:0 0 7px; }
 .calendar-empty,.calendar-invalid { font-size:13px; margin:0; }
 .calendar-agenda .calendar-event, .calendar-upcoming li { scroll-margin-block: 4.5rem .75rem; }
