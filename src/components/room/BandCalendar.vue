@@ -240,7 +240,7 @@ function exportCalendar() {
 .calendar-weekday { text-align:center; color:#6d554b; padding:5px 0; font-size:11px; background:#f4e7d0; }
 .calendar-weekday,.calendar-cell-empty,.calendar-month .calendar-date { border:0; border-right:1px solid #cdbca4; border-bottom:1px solid #cdbca4; }
 .calendar-cell-empty { background:#f4ebd9; }
-.calendar-month .calendar-date { min-height:66px; min-width:0; background:transparent; padding:5px; display:grid; grid-template-rows:auto 1fr; justify-items:start; align-items:start; text-align:left; color:#493845; }
+.calendar-month .calendar-date { transition:none; min-height:66px; min-width:0; background:transparent; padding:5px; display:grid; grid-template-rows:auto 1fr; justify-items:start; align-items:start; text-align:left; color:#493845; }
 .calendar-date strong { font-size:21px; line-height:1.08; font-variant-numeric:tabular-nums; }
 .calendar-month .calendar-date[aria-pressed=true] { background:#f5e2d1; box-shadow:inset 0 0 0 2px #915c59; }
 .calendar-date:focus-visible { z-index:1; }

@@ -30,7 +30,7 @@ const shareInput = ref(null);
 const shareMessage = ref('');
 let shareRevision = 0;
 const photoMotion = usePhotoMotion({ lightbox, section });
-const { selectedImage, imageCounter, dialogOpen, previewImages, linkNotice, openImage, closeImage, stepImage, onDialogClose, clearLink, retryLink } = useGalleryPreview({ allImages, images, section, lightbox, loading, findImage: props.findImage, album: props.album, motion: photoMotion });
+const { selectedImage, imageCounter, dialogOpen, previewImages, linkNotice, openImage, closeImage, stepImage, showImage, onDialogClose, clearLink, retryLink } = useGalleryPreview({ allImages, images, section, lightbox, loading, findImage: props.findImage, album: props.album, motion: photoMotion });
 const zoom = useGalleryZoom({ selectedImage, dialogOpen, surface: zoomSurface, stepImage, section, previewImages, reducedMotion, pageVisible, motion: photoMotion });
 const { track, neighbors, hint } = zoom.swipe;
 const lightboxTags = computed(() => {
@@ -104,10 +104,11 @@ const strip = ref(null);
 const tabs = useLocalMotion();
 function selectLeaf(index) {
   const current = previewImages.value.indexOf(selectedImage.value);
-  if (current !== index) stepImage(index - current);
+  showImage(index, Math.sign(index - current));
 }
 watch(selectedImage, async item => {
   if (!props.album) return;
+  if (!item) { tabs.clear(); return; }
   await nextTick();
   const bar = strip.value;
   const active = bar?.querySelector('[aria-current]');

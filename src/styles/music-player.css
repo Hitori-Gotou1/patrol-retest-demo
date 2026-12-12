@@ -29,7 +29,7 @@
 .music-time { display: flex; justify-content: space-between; color: #b2a897; font: 10px/1.3 var(--mono); }
 .music-controls { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 9px; }
 .music-transport { display: flex; gap: 8px; align-items: center; }
-.music-transport button { display: grid; place-items: center; border: 0; transition: background .2s,transform .2s; }
+.music-transport button { display: grid; place-items: center; border: 0; transition:none; }
 .music-skip { width: 36px; height: 42px; background: transparent; color: #cfbfaa; }
 .music-play { width: 43px; height: 43px; border-radius: 50%; background: #ead7b1; color: #29222a; }
 .music-transport button:active svg { transform: scale(.84); }
@@ -40,7 +40,7 @@
 .music-volume .music-range { flex: 1; }
 .music-tracklist { list-style: none; padding: 0; margin: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: center; }
 .music-tracklist li + li { border-top: 1px solid #dbc69d1b; }
-.music-tracklist button { width: 100%; min-height: 64px; padding: 12px 4px; border: 0; border-left: 2px solid transparent; color: #b7aa98; background: transparent; display: flex; align-items: center; gap: 10px; text-align: left; transition: color .2s,background .2s; }
+.music-tracklist button { width: 100%; min-height: 64px; padding: 12px 4px; border: 0; border-left: 2px solid transparent; color: #b7aa98; background: transparent; display: flex; align-items: center; gap: 10px; text-align: left; transition:none; }
 .music-tracklist button:hover { background: #dbc69d0a; color: #f6e6ca; }
 .music-tracklist button.is-current { color: var(--track-color); border-left-color: var(--track-color); background: linear-gradient(90deg,#b4a08610,transparent); }
 .music-track-index { font: 9px var(--mono); opacity: .75; padding-left: 5px; }
@@ -119,18 +119,19 @@
   padding: clamp(9px, 1.5vw, 16px);
   background: #17141f;
   container-type: inline-size;
+  font-size:calc(1rem * var(--reader-scale, 1));
 }
 /* All tracks size the same slot, including after a font or viewport change. */
 .music-now { display:grid; grid-template-columns:minmax(0,1fr) 136px; align-items:center; gap:8px; }
 .music-labels { display:grid; grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere; }
 .music-labels > div { grid-area:1/1; }
 .music-reserve { visibility:hidden; }
-@container (width < 18rem) {
+@container (width < 18em) {
   .music-now { grid-template-columns:minmax(0,1fr); }
 }
-.music-now-label { margin: 0 0 4px; color: #e2cbd3; font: .72rem/1.3 var(--mono); letter-spacing: 0; }
-.music-track-title { font-size: clamp(1.05rem, 2vw, 1.48rem); }
-.music-track-subtitle { font-size: .75rem; letter-spacing:0; color: #e1cdda; }
+.music-now-label { margin: 0 0 4px; color: #e2cbd3; font: .72em/1.3 var(--mono); letter-spacing: 0; }
+.music-track-title { font-size: clamp(1.05em, 2vw, 1.48em); }
+.music-track-subtitle { font-size: .75em; letter-spacing:0; color: #e1cdda; }
 .music-spectrum { height: 31px; margin: 3px 0 0; }
 .music-transport { gap: 2px; justify-self:center; }
 .music-transport button { width:44px; height:44px; flex:none; }

@@ -26,7 +26,7 @@ export function useGalleryPreview({ allImages, images, section, lightbox, loadin
   let previousRouteId;
   let lookupId = null;
   let hiding = false;
-  let gestureTarget;
+  let gestureTarget, requestedId;
   let entryScroll, openedAt;
   const albumEntry = () => album && window.history.state?.hitoriAlbum === album.id;
   function restoreLeaf(id) {
@@ -44,7 +44,7 @@ export function useGalleryPreview({ allImages, images, section, lightbox, loadin
   function releaseDialog() {
     if (lightbox.value?.open) return;
     revision++;
-    gestureTarget = null;
+    gestureTarget = requestedId = null;
     motion?.reset();
     const last = selectedId.value;
     selectedId.value = '';
@@ -105,6 +105,7 @@ export function useGalleryPreview({ allImages, images, section, lightbox, loadin
     if (!album && !pool.value.includes(id)) pool.value = allImages.value.map(item => item.id);
     const changing = dialogOpen.value && selectedId.value !== id;
     selectedId.value = id;
+    if (requestedId === id) requestedId = null;
     if (changing && id !== gestureTarget) motion?.changed();
     if (changing) gestureTarget = null;
     await nextTick();
@@ -161,17 +162,30 @@ export function useGalleryPreview({ allImages, images, section, lightbox, loadin
     if (mounted && route.query.image != null) closeImage();
   }
 
+  function showImage(index, direction, gesture = false) {
+    const target = previewImages.value[index];
+    if (!target || hiding || closing || route.query.image == null) return;
+    requestedId = target.id;
+    gestureTarget = gesture ? target.id : null;
+    if (gesture || target.id === selectedId.value) motion?.interrupt();
+    else motion?.beforeStep(direction);
+    return navigate({ path: album ? route.path : '/', query: { ...route.query, image: target.id }, hash: route.hash }, true)
+      .finally(() => {
+        if (requestedId === target.id) requestedId = null;
+      });
+  }
+
   function stepImage(step, gesture = false) {
-    if (previewImages.value.length < 2 || closing) return;
-    const index = (selectedIndex.value + step + previewImages.value.length) % previewImages.value.length;
-    gestureTarget = gesture ? previewImages.value[index].id : null;
-    if (gesture) motion?.interrupt();
-    else motion?.beforeStep(step);
-    return navigate({ path: album ? route.path : '/', query: { ...route.query, image: previewImages.value[index].id }, hash: route.hash }, true);
+    const length = previewImages.value.length;
+    if (length < 2) return;
+    // A second input can arrive before the last router.replace has committed.
+    const pending = requestedId ? previewImages.value.findIndex(item => item.id === requestedId) : -1;
+    const start = pending < 0 ? selectedIndex.value : pending;
+    return showImage((start + step + length) % length, step, gesture);
   }
 
   watch([() => route.query.image, allImages, loading], syncRoute, { flush: 'post' });
   onMounted(async () => { mounted = true; await nextTick(); syncRoute(); });
   onBeforeUnmount(() => { mounted = false; revision++; hideDialog(); });
-  return { selectedImage, imageCounter, dialogOpen, previewImages, linkNotice, openImage, closeImage, stepImage, onDialogClose, clearLink, retryLink };
+  return { selectedImage, imageCounter, dialogOpen, previewImages, linkNotice, openImage, closeImage, stepImage, showImage, onDialogClose, clearLink, retryLink };
 }

@@ -17,7 +17,7 @@ function place() {
   if (!props.open || !props.trigger) return;
   const nav = props.trigger.parentElement.getBoundingClientRect();
   const space = innerHeight - nav.bottom - 10;
-  const above = space < 185 && nav.top > space;
+  const above = space < 158 && nav.top > space;
   const height = above ? nav.top - 10 : space;
   Object.assign(panel.value.style, {
     width: Math.min(nav.width, 520) + 'px',
@@ -123,6 +123,7 @@ onBeforeUnmount(() => listen(false));
   .quick-groups { font-size:.75rem; }
 }
 @media(max-width:355px) {
+  .quick-paper { max-height:min(var(--space), 16rem); }
   .quick-list { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 </style>

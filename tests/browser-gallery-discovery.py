@@ -63,6 +63,12 @@ class Fixture:
                     self.pending.append(route)
                 else:
                     self.reply_cloud(route)
+            elif parsed.path == '/rest/v1/gallery_collections':
+                route.fulfill(status=200, json=[{
+                    'id': 'fixture', 'title': '测试册', 'cover_image_id': CLOUD_ID,
+                    'gallery_collection_items': [{'image_id': CLOUD_ID, 'sort_order': 1},
+                                                 {'image_id': 'quiet-guitar', 'sort_order': 2}]
+                }], headers={'Access-Control-Allow-Origin': '*'})
             elif '/storage/v1/object/public/' in parsed.path:
                 item = COLLECTION[0]
                 field = 'thumbnail' if '-thumb.' in parsed.path else 'originalSrc'
@@ -284,6 +290,25 @@ def test_cloud_link(browser):
     fixture.close()
 
 
+def test_album(browser):
+    fixture = Fixture(browser, delayed=True)
+    page = fixture.page
+    page.goto(BASE + '#/collections/fixture?image=' + CLOUD_ID, wait_until='domcontentloaded')
+    expect(page.get_by_text('正在读取本册作品…')).to_be_visible()
+    expect(page.locator('#lightbox')).to_be_hidden()
+    fixture.release_cloud()
+    expect(page.locator('#lightbox-count')).to_have_text('01 / 02')
+    expect(page.locator('#lightbox-title')).to_have_text(ROW['title'])
+    page.keyboard.press('ArrowRight')
+    expect(page.locator('#lightbox-count')).to_have_text('02 / 02')
+    page.locator('.lightbox-favorite').click()
+    assert json.loads(page.evaluate('(k)=>localStorage.getItem(k)', KEY)) == ['quiet-guitar']
+    page.locator('.album-back').click()
+    expect(page.locator('.collection-picture').last).to_be_focused()
+    assert page.url.endswith('/collections/fixture')
+    fixture.close()
+
+
 def test_storage_and_mobile(browser):
     fixture = Fixture(browser)
     page = fixture.page
@@ -340,7 +365,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--dist', type=Path, required=True)
-parser.add_argument('--case', choices=('search', 'flow-exhibits', 'backup', 'history-and-clipboard', 'cloud-links', 'storage-and-mobile'))
+parser.add_argument('--case', choices=('album', 'search', 'flow-exhibits', 'backup', 'history-and-clipboard', 'cloud-links', 'storage-and-mobile'))
 args = parser.parse_args()
 server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=str(args.dist.resolve())))
 threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -349,7 +374,7 @@ try:
     with sync_playwright() as playwright:
         executable = os.environ.get('HITORI_CHROMIUM_EXECUTABLE')
         browser = playwright.chromium.launch(**({'executable_path': executable} if executable else {}))
-        for name, function in [('search', test_search), ('flow-exhibits', test_flow_exhibits),
+        for name, function in [('album', test_album), ('search', test_search), ('flow-exhibits', test_flow_exhibits),
                                ('backup', test_backup), ('history-and-clipboard', test_history_and_clipboard),
                                ('cloud-links', test_cloud_link), ('storage-and-mobile', test_storage_and_mobile)]:
             if args.case and args.case != name:
