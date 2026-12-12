@@ -25,11 +25,12 @@ export function useCharacterTransition({ members, scene, art, baseLayer, revealL
     const tab = activeTab(), line = scene.value?.querySelector('.cast-tab-line');
     if (!tab || !line) return;
     const top = tab.offsetTop + tab.offsetHeight - 3;
+    const left = tab.offsetLeft, width = tab.offsetWidth;
     line.style.transition = animate && !media.matches && line.offsetTop === top
       ? 'transform 160ms cubic-bezier(.2,.75,.25,1), width 160ms cubic-bezier(.2,.75,.25,1)' : 'none';
     line.style.top = top + 'px';
-    line.style.width = tab.offsetWidth + 'px';
-    line.style.transform = `translateX(${tab.offsetLeft}px)`;
+    line.style.width = width + 'px';
+    line.style.transform = `translateX(${left}px)`;
   }
   let parallaxX, parallaxY;
   let previousPrimary = '', previousInk = '';
@@ -68,9 +69,8 @@ export function useCharacterTransition({ members, scene, art, baseLayer, revealL
     revealLayer.value?.removeAttribute('style');
     revealProgress.value = 0;
   }
-  function updateGeometry() {
-    if (!art.value) return;
-    const bounds = art.value.getBoundingClientRect();
+  function updateGeometry(bounds = art.value?.getBoundingClientRect()) {
+    if (!bounds) return;
     geometry = revealGeometry(bounds.width, bounds.height, normalizedOrigin.x * bounds.width, normalizedOrigin.y * bounds.height);
     if (busy.value && !overlay) renderReveal();
   }
@@ -87,7 +87,7 @@ export function useCharacterTransition({ members, scene, art, baseLayer, revealL
       x: Math.min(1, Math.max(0, (anchor.left + anchor.width / 2 - bounds.left) / bounds.width)),
       y: Math.min(1, Math.max(0, (anchor.top + anchor.height / 2 - bounds.top) / bounds.height))
     } : { x: .5, y: .85 };
-    updateGeometry();
+    updateGeometry(bounds);
   }
   function commit() {
     if (!busy.value || !ready || !revealed || disposed) return;

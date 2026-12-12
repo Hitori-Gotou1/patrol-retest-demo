@@ -64,7 +64,7 @@
 .lightbox-neighbor img { position:absolute; width:100%; height:100%; object-fit:contain; background:#2d2731; }
 .lightbox-swipe-hint { position:absolute; bottom:12px; padding:8px; background:#231e28; color:#fff; pointer-events:none; }
 .gallery-lightbox .lightbox-track > img { max-width: none; max-height: none; object-fit: contain; pointer-events: none; transform-origin: center; }
-.lightbox-image-error { max-width: 17rem; padding: 12px; text-align: center; line-height: 1.7; }
+.lightbox-image-error { position:absolute; max-width: 17rem; padding: 12px; text-align: center; line-height: 1.7; }
 .lightbox-navigation,.lightbox-bottom { width: min(100%, 54rem); margin-inline: auto; position: relative; z-index: 9; }
 .lightbox-navigation { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; border-bottom: 1px solid #564959; }
 .lightbox-navigation .icon-button,.lightbox-fit { min-height: 44px; border: 0; background: transparent; color: #f0c5da; }

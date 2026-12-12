@@ -151,8 +151,10 @@ const rows = computed(() => [0, 1, 2].map(offset => {
   return Array.from({ length }, (_, index) => group[index % group.length]);
 }));
 const asset = path => path.startsWith('https://') ? path : `${import.meta.env.BASE_URL}${path}`;
+const displayedId = ref('');
 const progressiveImage = createProgressiveImage({ onChange: state => { imageState.value = state; } });
 watch(selectedImage, item => {
+  displayedId.value = '';
   if (item) progressiveImage.load(asset(item.preview || item.src), item.thumbnail ? asset(item.thumbnail) : undefined);
   else progressiveImage.clear();
 }, { flush: 'sync' });
@@ -510,8 +512,8 @@ onBeforeUnmount(() => {
                     <span>{{ item.title }}</span>
                     <img :src="asset(item.thumbnail || item.preview || item.src)" alt="" draggable="false" decoding="async" @error="$event.target.hidden = true">
                   </div>
-                  <img v-show="!imageState.unavailable" id="lightbox-image" :key="selectedImage.id" :src="imageState.source" :data-state="imageState.status" :alt="selectedImage.alt" :style="zoom.imageTransform.value" decoding="async" draggable="false" @load="zoom.imageLoaded" @error="progressiveImage.displayError($event.currentTarget.getAttribute('src'))">
-                  <p v-if="imageState.unavailable" class="lightbox-image-error" role="status">《{{ selectedImage.title }}》{{ imageState.status === 'error' ? '这张图片暂时没有加载成功，可以切换到下一张。' : '加载中' }}</p>
+                  <img v-show="!imageState.unavailable" id="lightbox-image" :key="selectedImage.id" :src="imageState.source" :data-state="imageState.status" :alt="selectedImage.alt" :style="zoom.imageTransform.value" decoding="async" draggable="false" @load="displayedId = selectedImage.id; zoom.imageLoaded($event)" @error="progressiveImage.displayError($event.currentTarget.getAttribute('src'))">
+                  <p v-if="imageState.unavailable || (displayedId !== selectedImage.id && imageState.status === 'loading')" class="lightbox-image-error" role="status">《{{ selectedImage.title }}》{{ imageState.status === 'error' ? '这张图片暂时没有加载成功，可以切换到下一张。' : '加载中' }}</p>
                 </div>
                 <span v-if="hint" class="lightbox-swipe-hint" aria-hidden="true">{{ hint }}</span>
               </div>

@@ -1,6 +1,5 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { clampImagePan, fittedImageSize } from '../services/galleryZoom.js';
-
 import { useGallerySwipe } from './useGallerySwipe.js';
 
 export function useGalleryZoom(options) {
@@ -46,7 +45,11 @@ export function useGalleryZoom(options) {
   }
   function reset() { atOriginalSize.value = false; scale.value = 1; x.value = 0; y.value = 0; dragging.value = false; pointers.clear(); pinch = null; pointerOrigin = null; lastTap = null; }
   function imageLoaded(event) {
-    natural.value = { width: event.target.naturalWidth, height: event.target.naturalHeight };
+    if (!event.target.isConnected || !selectedImage.value) return;
+    // Keep the slot fitted to the artwork while its smaller preview is shown.
+    const { width, height } = selectedImage.value;
+    const preview = event.target.dataset.state !== 'ready' && width && height;
+    natural.value = preview ? { width, height } : { width: event.target.naturalWidth, height: event.target.naturalHeight };
     measure();
   }
   function setZoom(next, clientX, clientY) {
@@ -74,7 +77,7 @@ export function useGalleryZoom(options) {
     if (pointers.size === 1) {
       const candidate = fitted.value && swipe.neighbors.value.length > 0;
       const start = candidate ? swipe.grab() : 0;
-      pointerOrigin = { candidate, start, width: available.value.width, x: event.clientX, y: event.clientY, panX: x.value, panY: y.value, time: Date.now(), moved: false, zoomed: zoomed.value, pointerType: event.pointerType };
+      pointerOrigin = { candidate, start, width: available.value.width, x: event.clientX, y: event.clientY, panX: x.value, panY: y.value, time: Date.now(), moved: false, pointerType: event.pointerType };
     }
     if (pointers.size === 2) {
       swipe.stop();
@@ -117,12 +120,13 @@ export function useGalleryZoom(options) {
     const origin = pointerOrigin;
     pointerOrigin = null; pinch = null;
     const dx = event.clientX - origin.x; const dy = event.clientY - origin.y;
+    if (Math.abs(dx) + Math.abs(dy) > 8) origin.moved = true;
     if (origin.pointerType !== 'mouse' && !origin.moved && Date.now() - origin.time < 400) {
       if (lastTap && Date.now() - lastTap.time < 320 && Math.hypot(event.clientX - lastTap.x, event.clientY - lastTap.y) < 30) { toggle(event); lastTouchZoom = Date.now(); lastTap = null; }
       else lastTap = { time: Date.now(), x: event.clientX, y: event.clientY };
     }
     if (origin.moved) lastTap = null;
-    if (origin.candidate && !zoomed.value && origin.axis !== 'y') swipe.release(dx, dy, origin);
+    if (origin.candidate && !zoomed.value && origin.axis !== 'y' && (origin.moved || origin.start)) swipe.release(dx, dy, origin);
     else if (origin.start) swipe.cancel();
   }
   function pointerCancel(event) {
