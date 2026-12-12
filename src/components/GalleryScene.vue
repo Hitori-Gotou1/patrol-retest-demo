@@ -107,7 +107,8 @@ const knownFavoriteCount = computed(() => allImages.value.filter(item => favorit
 const visibleImages = computed(() => images.value.slice(0, wallLimit.value));
 const photoMotion = usePhotoMotion({ lightbox, section });
 const { selectedImage, imageCounter, dialogOpen, previewImages, linkNotice, openImage, closeImage, stepImage, onDialogClose, clearLink, retryLink } = useGalleryPreview({ allImages, images, section, lightbox, loading: cloudLoading, findImage: locateCloudImage, motion: photoMotion });
-const zoom = useGalleryZoom({ selectedImage, dialogOpen, surface: zoomSurface, stepImage, section });
+const zoom = useGalleryZoom({ selectedImage, dialogOpen, surface: zoomSurface, stepImage, section, previewImages, reducedMotion, pageVisible, motion: photoMotion });
+const { track, neighbors, hint } = zoom.swipe;
 const lightboxTags = computed(() => {
   const image = selectedImage.value;
   return image ? [...new Set([image.tag, ...(image.tags || [])].filter(Boolean))] : [];
@@ -503,9 +504,16 @@ onBeforeUnmount(() => {
           </div>
           <div class="lightbox-view">
             <div class="lightbox-image-wrap">
-              <div ref="zoomSurface" class="lightbox-zoom-surface" :class="{ 'is-zoomed': zoom.zoomed.value, 'is-dragging': zoom.dragging.value }" :style="{ touchAction: zoom.zoomed.value ? 'none' : 'pan-y pinch-zoom' }" @dblclick="zoom.doubleClick" @pointerdown="zoom.pointerDown" @pointermove="zoom.pointerMove" @pointerup="zoom.pointerUp" @pointercancel="zoom.pointerCancel" @lostpointercapture="zoom.pointerCancel">
-                <img v-show="!imageState.unavailable" id="lightbox-image" :key="selectedImage.id" :src="imageState.source" :data-state="imageState.status" :alt="selectedImage.alt" :style="zoom.imageTransform.value" decoding="async" draggable="false" @load="zoom.imageLoaded" @error="progressiveImage.displayError($event.currentTarget.getAttribute('src'))">
-                <p v-if="imageState.status === 'error'" class="lightbox-image-error" role="status">这张图片暂时没有加载成功，可以切换到下一张。</p>
+              <div ref="zoomSurface" class="lightbox-zoom-surface" :class="{ 'is-zoomed': zoom.zoomed.value, 'is-dragging': zoom.dragging.value }" :style="{ touchAction: zoom.zoomed.value ? 'none' : 'pan-y' }" @dblclick="zoom.doubleClick" @pointerdown="zoom.pointerDown" @pointermove="zoom.pointerMove" @pointerup="zoom.pointerUp" @pointercancel="zoom.pointerCancel" @lostpointercapture="zoom.pointerCancel">
+                <div ref="track" class="lightbox-track">
+                  <div v-for="{side, item} in neighbors" :key="side + item.id" class="lightbox-neighbor" :class="{previous: side < 0}" aria-hidden="true">
+                    <span>{{ item.title }}</span>
+                    <img :src="asset(item.thumbnail || item.preview || item.src)" alt="" draggable="false" decoding="async" @error="$event.target.hidden = true">
+                  </div>
+                  <img v-show="!imageState.unavailable" id="lightbox-image" :key="selectedImage.id" :src="imageState.source" :data-state="imageState.status" :alt="selectedImage.alt" :style="zoom.imageTransform.value" decoding="async" draggable="false" @load="zoom.imageLoaded" @error="progressiveImage.displayError($event.currentTarget.getAttribute('src'))">
+                  <p v-if="imageState.unavailable" class="lightbox-image-error" role="status">《{{ selectedImage.title }}》{{ imageState.status === 'error' ? '这张图片暂时没有加载成功，可以切换到下一张。' : '加载中' }}</p>
+                </div>
+                <span v-if="hint" class="lightbox-swipe-hint" aria-hidden="true">{{ hint }}</span>
               </div>
             </div>
             <div class="lightbox-navigation" role="group" aria-label="翻阅图片与适配">

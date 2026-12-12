@@ -25,11 +25,13 @@ export function useGalleryPreview({ allImages, images, section, lightbox, loadin
   let previousRouteId;
   let lookupId = null;
   let hiding = false;
+  let gestureTarget;
   const lookedUp = new Set();
 
   function releaseDialog() {
     if (lightbox.value?.open) return;
     revision++;
+    gestureTarget = null;
     motion?.reset();
     selectedId.value = '';
     if (!dialogOpen.value) return;
@@ -84,7 +86,8 @@ export function useGalleryPreview({ allImages, images, section, lightbox, loadin
     if (!pool.value.includes(id)) pool.value = allImages.value.map(item => item.id);
     const changing = dialogOpen.value && selectedId.value !== id;
     selectedId.value = id;
-    if (changing) motion?.changed();
+    if (changing && id !== gestureTarget) motion?.changed();
+    if (changing) gestureTarget = null;
     await nextTick();
     if (!mounted || request !== revision || !lightbox.value || !selectedImage.value || dialogOpen.value) return;
     const fromButton = trigger?.id === id;
@@ -133,10 +136,12 @@ export function useGalleryPreview({ allImages, images, section, lightbox, loadin
     if (mounted && route.query.image != null) closeImage();
   }
 
-  function stepImage(step) {
+  function stepImage(step, gesture = false) {
     if (previewImages.value.length < 2 || closing) return;
-    motion?.beforeStep(step);
     const index = (selectedIndex.value + step + previewImages.value.length) % previewImages.value.length;
+    gestureTarget = gesture ? previewImages.value[index].id : null;
+    if (gesture) motion?.interrupt();
+    else motion?.beforeStep(step);
     return navigate({ path: '/', query: { ...route.query, image: previewImages.value[index].id }, hash: route.hash }, true);
   }
 

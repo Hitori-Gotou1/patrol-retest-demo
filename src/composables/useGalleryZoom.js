@@ -1,7 +1,11 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { clampImagePan, fittedImageSize } from '../services/galleryZoom.js';
 
-export function useGalleryZoom({ selectedImage, dialogOpen, surface, stepImage, section }) {
+import { useGallerySwipe } from './useGallerySwipe.js';
+
+export function useGalleryZoom(options) {
+  const { selectedImage, dialogOpen, surface, section, pageVisible } = options;
+  const swipe = useGallerySwipe(options);
   const scale = ref(1);
   const x = ref(0);
   const y = ref(0);
@@ -50,7 +54,7 @@ export function useGalleryZoom({ selectedImage, dialogOpen, surface, stepImage, 
     const previous = scale.value;
     const value = Math.max(minScale.value, Math.min(maxScale.value, next));
     if (clientX != null && surface.value) {
-      const bounds = surface.value.getBoundingClientRect();
+      const bounds = pinch?.bounds || surface.value.getBoundingClientRect();
       const anchorX = clientX - bounds.left - bounds.width / 2;
       const anchorY = clientY - bounds.top - bounds.height / 2;
       x.value = anchorX - (anchorX - x.value) * value / previous;
@@ -59,7 +63,7 @@ export function useGalleryZoom({ selectedImage, dialogOpen, surface, stepImage, 
     scale.value = value;
     clamp();
   }
-  function fit() { reset(); measure(); }
+  function fit() { swipe.stop(); reset(); measure(); }
   function oneToOne() { setZoom(oneToOneScale.value); atOriginalSize.value = true; }
   function toggle(event) { zoomed.value ? fit() : setZoom(Math.max(2, Math.min(3, maxScale.value)), event?.clientX, event?.clientY); }
   function doubleClick(event) { if (Date.now() - lastTouchZoom < 500 || event.sourceCapabilities?.firesTouchEvents) return; toggle(event); }
@@ -67,14 +71,22 @@ export function useGalleryZoom({ selectedImage, dialogOpen, surface, stepImage, 
   function pointerDown(event) {
     if (event.button != null && event.button !== 0) return;
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (pointers.size === 1) pointerOrigin = { x: event.clientX, y: event.clientY, panX: x.value, panY: y.value, time: Date.now(), moved: false, zoomed: zoomed.value, pointerType: event.pointerType };
-    if (pointers.size === 2) { pinch = { distance: distance(), scale: scale.value }; if (pointerOrigin) pointerOrigin.moved = true; }
-    if (zoomed.value) { try { surface.value?.setPointerCapture?.(event.pointerId); } catch { /* A detached or cancelled pointer can no longer be captured. */ } }
+    if (pointers.size === 1) {
+      const candidate = fitted.value && swipe.neighbors.value.length > 0;
+      const start = candidate ? swipe.grab() : 0;
+      pointerOrigin = { candidate, start, width: available.value.width, x: event.clientX, y: event.clientY, panX: x.value, panY: y.value, time: Date.now(), moved: false, zoomed: zoomed.value, pointerType: event.pointerType };
+    }
+    if (pointers.size === 2) {
+      swipe.stop();
+      lastTap = pointerOrigin = null;
+      pinch = { distance: distance(), scale: scale.value, bounds: surface.value.getBoundingClientRect() };
+    }
+    if (zoomed.value || pointerOrigin?.candidate) { try { surface.value?.setPointerCapture?.(event.pointerId); } catch { /* A detached or cancelled pointer can no longer be captured. */ } }
   }
   function pointerMove(event) {
     if (!pointers.has(event.pointerId)) return;
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (pointers.size === 2 && pinch && zoomed.value) {
+    if (pointers.size === 2 && pinch) {
       if (event.cancelable) event.preventDefault();
       const [a, b] = [...pointers.values()];
       setZoom(pinch.scale * distance() / Math.max(1, pinch.distance), (a.x + b.x) / 2, (a.y + b.y) / 2);
@@ -84,6 +96,14 @@ export function useGalleryZoom({ selectedImage, dialogOpen, surface, stepImage, 
     const dx = event.clientX - pointerOrigin.x;
     const dy = event.clientY - pointerOrigin.y;
     if (Math.abs(dx) + Math.abs(dy) > 8) pointerOrigin.moved = true;
+    if (pointerOrigin.candidate && pointerOrigin.moved && !zoomed.value) {
+      if (!pointerOrigin.axis) {
+        pointerOrigin.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+        if (pointerOrigin.axis === 'x') swipe.interrupt();
+      }
+      if (pointerOrigin.axis === 'x') swipe.move(pointerOrigin.start + dx);
+      return;
+    }
     if (!zoomed.value) return;
     if (event.cancelable) event.preventDefault();
     dragging.value = true;
@@ -91,9 +111,9 @@ export function useGalleryZoom({ selectedImage, dialogOpen, surface, stepImage, 
     clamp();
   }
   function pointerUp(event) {
-    pointers.delete(event.pointerId);
+    if (!pointers.delete(event.pointerId)) return;
     dragging.value = false;
-    if (pointers.size || !pointerOrigin) return;
+    if (pointers.size || !pointerOrigin) { pinch = null; return; }
     const origin = pointerOrigin;
     pointerOrigin = null; pinch = null;
     const dx = event.clientX - origin.x; const dy = event.clientY - origin.y;
@@ -101,9 +121,24 @@ export function useGalleryZoom({ selectedImage, dialogOpen, surface, stepImage, 
       if (lastTap && Date.now() - lastTap.time < 320 && Math.hypot(event.clientX - lastTap.x, event.clientY - lastTap.y) < 30) { toggle(event); lastTouchZoom = Date.now(); lastTap = null; }
       else lastTap = { time: Date.now(), x: event.clientX, y: event.clientY };
     }
-    if (!origin.zoomed && !zoomed.value && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4) stepImage(dx < 0 ? 1 : -1);
+    if (origin.moved) lastTap = null;
+    if (origin.candidate && !zoomed.value && origin.axis !== 'y') swipe.release(dx, dy, origin);
+    else if (origin.start) swipe.cancel();
   }
-  function pointerCancel(event) { pointers.delete(event.pointerId); dragging.value = false; pointerOrigin = null; pinch = null; }
+  function pointerCancel(event) {
+    if (!pointers.has(event.pointerId)) return;
+    if (pointerOrigin?.candidate) swipe.cancel();
+    pointers.clear();
+    dragging.value = false;
+    pointerOrigin = pinch = lastTap = null;
+  }
+  watch(pageVisible, visible => {
+    if (!visible) {
+      pointers.clear();
+      pointerOrigin = pinch = lastTap = null;
+      dragging.value = false;
+    }
+  });
   function panKeyboard(event) {
     if (!zoomed.value || !event.shiftKey || !event.key.startsWith('Arrow')) return false;
     event.preventDefault();
@@ -128,5 +163,5 @@ export function useGalleryZoom({ selectedImage, dialogOpen, surface, stepImage, 
     if (surface.value) { observer = new ResizeObserver(measure); observer.observe(surface.value); }
   }, { flush: 'post' });
   onBeforeUnmount(() => observer?.disconnect());
-  return { scale, minScale, maxScale, zoomed, fitted, imageRatio, zoomLabel, imageTransform, dragging, imageLoaded, reset, fit, oneToOne, setZoom, toggle, doubleClick, pointerDown, pointerMove, pointerUp, pointerCancel, panKeyboard };
+  return { swipe, scale, minScale, maxScale, zoomed, fitted, imageRatio, zoomLabel, imageTransform, dragging, imageLoaded, reset, fit, oneToOne, setZoom, toggle, doubleClick, pointerDown, pointerMove, pointerUp, pointerCancel, panKeyboard };
 }

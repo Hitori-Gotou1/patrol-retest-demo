@@ -18,7 +18,7 @@ const content = ref(null);
 const reaction = ref('');
 const easterEgg = ref(null);
 const interactionBlocked = computed(() => busy.value || liveModeActive.value);
-const { selectedIndex, requestedIndex, member, busy, selectMember, react, pointerMove, pointerLeave } = useCharacterTransition({ members, scene, art, baseLayer, revealLayer, content, suspended: liveModeActive });
+const { portrait, selectedIndex, requestedIndex, member, busy, selectMember, react, pointerMove, pointerLeave } = useCharacterTransition({ members, scene, art, baseLayer, revealLayer, content, suspended: liveModeActive });
 const counter = computed(() => `${String(selectedIndex.value + 1).padStart(2, '0')} / ${String(members.length).padStart(2, '0')}`);
 const themeStyle = computed(() => ({
   '--cast-primary': member.value.theme.primary,
@@ -99,9 +99,10 @@ onBeforeUnmount(() => clearTimeout(reactionTimer));
       <header class="cast-topline"><h2 id="about-title">结束乐队</h2><span>KESSOKU BAND</span></header>
       <div class="cast-selector">
         <div id="character-tabs" class="cast-tabs" role="tablist" aria-label="结束乐队成员">
-          <button v-for="(person, index) in members" :id="`tab-${person.id}`" :key="person.id" type="button" role="tab" :data-member="person.id" :data-pending="busy && index === requestedIndex" :style="{ '--tab-color': person.theme.primary, '--tab-ink': person.theme.ink }" aria-controls="character-panel" :aria-selected="index === selectedIndex" :tabindex="index === requestedIndex ? 0 : -1" @click="choose(index)" @keydown="onTabKey">
+          <button v-for="(person, index) in members" :id="`tab-${person.id}`" :key="person.id" type="button" role="tab" :data-member="person.id" :data-pending="busy && index === requestedIndex" :style="{ '--tab-color': person.theme.primary, '--tab-ink': person.theme.ink }" aria-controls="character-panel" :aria-selected="index === requestedIndex" :tabindex="index === requestedIndex ? 0 : -1" @click="choose(index)" @keydown="onTabKey">
             <span class="cast-tab-portrait" aria-hidden="true"><img :src="asset(person.thumbnail || person.portrait)" :style="{ objectPosition: person.portraitLayout.thumbnailPosition, transform: `scale(${person.portraitLayout.thumbnailScale})`, transformOrigin: person.portraitLayout.thumbnailOrigin }" :width="(person.thumbnailSize || person.portraitSize)?.width" :height="(person.thumbnailSize || person.portraitSize)?.height" alt="" loading="lazy" decoding="async"></span><span class="cast-tab-copy"><strong>{{ person.name }}</strong><small>{{ person.shortRole }}</small></span><span class="cast-tab-indicator" aria-hidden="true">↗</span>
           </button>
+          <span class="cast-tab-line" aria-hidden="true"></span>
         </div>
         <div class="cast-controls"><span id="character-counter">{{ counter }}</span><button id="character-prev" type="button" aria-label="上一位成员" @click="choose(requestedIndex - 1)">←</button><button id="character-next" type="button" aria-label="下一位成员" @click="choose(requestedIndex + 1)">→</button></div>
       </div>
@@ -154,7 +155,7 @@ onBeforeUnmount(() => clearTimeout(reactionTimer));
             <div class="cast-portrait-motion"><div class="cast-portrait-parallax"><div class="cast-portrait-float">
               <CharacterEasterEgg ref="easterEgg" :member="member" :blocked="interactionBlocked" @message="reaction = $event">
                 <button class="cast-portrait-trigger" type="button" :aria-label="`轻点${member.name}，听听她的回应`" @click="portraitReaction">
-                  <img class="character-portrait cast-portrait-image" :src="asset(member.portrait)" :alt="member.portraitAlt" :style="portraitStyle" :width="member.portraitSize?.width" :height="member.portraitSize?.height">
+                  <img class="character-portrait cast-portrait-image" :key="member.id" :src="asset(portrait)" @error="portrait = member.thumbnail || portrait" :alt="member.portraitAlt" :style="portraitStyle" :width="member.portraitSize?.width" :height="member.portraitSize?.height">
                   <!-- 共用人物的转场和反应容器，切换、漂浮及躲箱时两种形象保持同步。 -->
                   <span v-if="member.thumbnail" class="cast-companion" :style="companionStyle" aria-hidden="true">
                     <img :key="`${member.id}-chibi`" :src="asset(member.thumbnail)" :width="member.thumbnailSize?.width" :height="member.thumbnailSize?.height" alt="" loading="lazy" decoding="async">
