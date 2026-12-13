@@ -73,7 +73,12 @@ useSceneMotion(section);
 const filtersOpen = ref(false), toolsOpen = ref(false);
 const viewer = ref(null);
 const dialogOpen = computed(() => viewer.value?.dialogOpen);
-function openImage(item, event) { viewer.value?.openImage(item, event); }
+const bookmark = ref(null);
+let entryTop;
+function openImage(item, event) {
+  entryTop = event.currentTarget.getBoundingClientRect().top;
+  viewer.value?.openImage(item, event);
+}
 function retryLink() { viewer.value?.retryLink(); }
 const activeFilter = ref('all');
 const query = ref('');
@@ -108,6 +113,51 @@ const filterChips = computed(() => [
 ].filter(Boolean));
 const knownFavoriteCount = computed(() => allImages.value.filter(item => favorites.value.has(item.id)).length);
 const visibleImages = computed(() => images.value.slice(0, wallLimit.value));
+const positionOf = id => images.value.findIndex(item => item.id === id);
+watch([mode, filterOptions], () => { bookmark.value = null; });
+watch(images, () => {
+  if (!bookmark.value) return;
+  const index = positionOf(bookmark.value.id);
+  if (index < 0) bookmark.value = null;
+  else if (index >= wallLimit.value) wallLimit.value = Math.ceil((index+1)/wallPageSize)*wallPageSize;
+});
+function focusCard(id, top) {
+  const grid = section.value?.querySelector('#gallery-grid');
+  if (!grid || mode.value !== 'wall' || dialogOpen.value) return;
+  const button = [...grid.querySelectorAll('.gallery-image-button')].find(el => el.dataset.photoId === id);
+  const target = button || section.value.querySelector('#gallery-title');
+  const safe = (document.querySelector('.site-navigation-header')?.getBoundingClientRect().bottom || 0) + 14;
+  const rect = (button?.closest('article') || target).getBoundingClientRect();
+  const strip = grid.querySelector('.wall-bookmark');
+  const start = strip ? strip.getBoundingClientRect().top : rect.top;
+  if (top != null || start < safe || rect.bottom > innerHeight) {
+    window.scrollBy({ top:start - (top == null ? safe : Math.max(safe,top)), behavior:'instant' });
+  }
+  target.focus({ preventScroll:true });
+}
+async function resumeWall(origin, id) {
+  if (mode.value !== 'wall') return;
+  const start = origin.dataset.photoId;
+  const index = positionOf(id);
+  if (index < 0) {
+    status.value = '刚看的作品已经不在当前筛选中。';
+    bookmark.value = null;
+    await nextTick();
+    focusCard(start, entryTop);
+    return;
+  }
+  bookmark.value = {id,start,top:entryTop};
+  wallLimit.value = Math.max(wallLimit.value, Math.ceil((index+1)/wallPageSize)*wallPageSize);
+  status.value = '刚刚看到「' + images.value[index].title + '」';
+  await nextTick();
+  if (bookmark.value?.id === id) focusCard(id);
+}
+async function backToEntry() {
+  const {start,top} = bookmark.value;
+  bookmark.value = null;
+  await nextTick();
+  focusCard(start,top);
+}
 const backupInput = ref(null);
 const importing = ref(false);
 const backupMessage = ref('');
@@ -176,6 +226,9 @@ function frameShape(ratio) {
   if (ratio >= 1.48) return 'landscape';
   return ratio <= .83 ? 'portrait' : 'square';
 }
+const narrowWall = window.matchMedia('(max-width:22rem)');
+const singleColumn = ref(narrowWall.matches);
+function syncColumns() { singleColumn.value = narrowWall.matches; }
 const wallCards = computed(() => {
   const cards = visibleImages.value.map(item => {
     const ratio = frameRatio(item);
@@ -185,7 +238,17 @@ const wallCards = computed(() => {
     const card = cards[index];
     const next = cards[index + 1];
     if (card.shape === 'landscape' || !next || next.shape === 'landscape') card.full = true;
-    else index += 1;
+    else {
+      if (!singleColumn.value) next.second = true;
+      index += 1;
+    }
+  }
+  if (bookmark.value) {
+    const index = cards.findIndex(card => card.item.id === bookmark.value.id);
+    if (index >= 0) {
+      cards[index].marked = true;
+      cards.splice(cards[index].second ? index-1 : index, 0, { marker:true, item:{id:'wall-marker'} });
+    }
   }
   return cards;
 });
@@ -273,6 +336,7 @@ function syncVisibility() { pageVisible.value = document.visibilityState === 'vi
 
 onMounted(() => {
   mounted = true;
+  narrowWall.addEventListener('change', syncColumns);
   if (cloudConfigured) cloudPager.start();
   window.addEventListener('online', reconnectCloud);
   window.addEventListener('hitori:gallery-changed', invalidateCloud);
@@ -286,6 +350,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   mounted = false;
+  narrowWall.removeEventListener('change', syncColumns);
   importRevision++;
   cloudPager.dispose();
   clearTimeout(filterTimer);
@@ -345,22 +410,28 @@ onBeforeUnmount(() => {
         </details>      <div v-if="cloudConfigured" class="gallery-cloud-controls"><span>{{ cloudComplete ? '云端收藏已全部读取' : `云端已读取 ${remoteImages.length} 张 · 可继续翻阅` }}</span><button type="button" :disabled="cloudLoading" @click="refreshCloud">刷新云端收藏</button><span v-if="cloudUpdatedAt">本次数据缓存在页面间保留 5 分钟</span></div>
 <RouterLink to="/manage-gallery" class="gallery-upload-link">站主上传与管理 ↗</RouterLink></div></SmoothFold>
       <p v-if="viewer?.linkNotice" class="gallery-link-notice" role="status">{{ viewer.linkNotice }} <button type="button" @click="viewer.clearLink">清除图片定位</button></p>
-      <FluidPanel><Transition name="gallery-mode"><div v-if="mode === 'wall'" key="wall" class="gallery-wall-panel" data-arrive="1"><TransitionGroup tag="div" name="photo-card" id="gallery-grid" class="gallery-grid">
-        <article v-for="{ item, ratio, shape, full } in wallCards" :key="item.id" class="gallery-card" :data-category="item.category"
-          :data-frame="shape" :data-full-row="full" :data-mat="hasMat(item)" :style="{ '--frame-ratio': ratio }">
-          <div class="gallery-mount">
-            <button type="button" class="gallery-image-button" :data-photo-id="item.id" :aria-label="`放大图片：${item.title}`" @click="openImage(item, $event)">
-              <img :src="asset(item.thumbnail || item.src)" :alt="item.alt" :class="{ 'is-small-image': isSmallImage(item) }"
-                :crossorigin="item.cloudManaged && !framesWithoutCors.has(item.id) ? 'anonymous' : undefined"
-                :style="imageStyle(item)" loading="lazy" decoding="async" :width="item.width || 600" :height="item.height || 620"
-                @load="measureFrame(item, $event)" @error="retryFrameWithoutCors(item)">
-            </button>
+      <FluidPanel :instant="!!bookmark"><Transition name="gallery-mode"><div v-if="mode === 'wall'" key="wall" class="gallery-wall-panel" data-arrive="1"><TransitionGroup tag="div" :css="!bookmark" name="photo-card" id="gallery-grid" class="gallery-grid">
+        <template v-for="{ item, ratio, shape, full, marker, marked } in wallCards" :key="item.id">
+          <div v-if="marker" class="wall-bookmark">
+            <strong>刚刚看到　{{ positionOf(bookmark.id)+1 }} / {{ images.length }}</strong>
+            <button v-if="positionOf(bookmark.start) >= 0" type="button" @click="backToEntry">回到第 {{ positionOf(bookmark.start)+1 }} 幅 ↑</button>
           </div>
-          <div class="gallery-card-caption">
-            <div><h3>{{ item.title }}</h3><small>{{ item.creator || item.credit || item.subtitle }}</small></div>
-            <button type="button" class="favorite" :aria-label="favoriteLabel(item)" :aria-pressed="favorites.has(item.id)" @click="toggleFavorite(item, $event)">{{ favorites.has(item.id) ? '♥' : '♡' }}</button>
-          </div>
-        </article>
+          <article v-else class="gallery-card" :class="{'is-resume':marked}" :data-category="item.category"
+            :data-frame="shape" :data-full-row="full" :data-mat="hasMat(item)" :style="{ '--frame-ratio': ratio }">
+            <div class="gallery-mount">
+              <button type="button" class="gallery-image-button" :data-photo-id="item.id" :aria-label="`放大图片：${item.title}`" @click="openImage(item, $event)">
+                <img :src="asset(item.thumbnail || item.src)" :alt="item.alt" :class="{ 'is-small-image': isSmallImage(item) }"
+                  :crossorigin="item.cloudManaged && !framesWithoutCors.has(item.id) ? 'anonymous' : undefined"
+                  :style="imageStyle(item)" loading="lazy" decoding="async" :width="item.width || 600" :height="item.height || 620"
+                  @load="measureFrame(item, $event)" @error="retryFrameWithoutCors(item)">
+              </button>
+            </div>
+            <div class="gallery-card-caption">
+              <div><h3>{{ item.title }}</h3><small>{{ item.creator || item.credit || item.subtitle }}</small></div>
+              <button type="button" class="favorite" :aria-label="favoriteLabel(item)" :aria-pressed="favorites.has(item.id)" @click="toggleFavorite(item, $event)">{{ favorites.has(item.id) ? '♥' : '♡' }}</button>
+            </div>
+          </article>
+        </template>
       </TransitionGroup></div>
       <div v-else key="flow" class="gallery-flow-view" :data-playing="flowing">
         <div v-if="showTracks" class="gallery-flow-wall" aria-hidden="true">
@@ -410,7 +481,7 @@ onBeforeUnmount(() => {
     </div>
     <GalleryLightbox ref="viewer" :section="section" :all-images="allImages" :images="images"
       :loading="cloudLoading" :find-image="locateCloudImage" :favorites="favorites"
-      :favorite-label="favoriteLabel" @favorite="toggleFavorite" />
+      :favorite-label="favoriteLabel" @resume="resumeWall" @favorite="toggleFavorite" />
   </section>
 </template>
 
@@ -488,4 +559,18 @@ onBeforeUnmount(() => {
 @media (max-width: 22rem) {
   .gallery-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+.wall-bookmark { grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0 6px;padding:0 8px;border-bottom:1px dashed #b88e80;color:var(--room-berry);font-size:13px;line-height:1.5 }
+.wall-bookmark strong::before { content:'';display:inline-block;width:11px;height:19px;vertical-align:middle;background:currentColor;clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%);margin-right:6px }
+.wall-bookmark button { color:inherit;min-height:44px;background:none;border:none;font-size:13px }
+#gallery-grid article.is-resume { outline:2px solid var(--room-berry);outline-offset:1px }
+@media (max-width:700px) {
+  #gallery-grid .gallery-card-caption > div { display:contents }
+  #gallery-grid .gallery-card-caption h3 { grid-column:1/-1;text-wrap:balance }
+  .wall-bookmark { margin-bottom:-5px }
+}
+@media(prefers-reduced-motion:no-preference) {
+  html[data-motion=normal] .wall-bookmark { animation:bookmark-arrive .14s ease-out }
+}
+@keyframes bookmark-arrive { from {opacity:0;transform:translateY(-3px)} }
 </style>

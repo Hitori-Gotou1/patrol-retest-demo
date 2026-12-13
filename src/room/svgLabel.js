@@ -38,7 +38,11 @@ const closingPunctuation = /^[，。！？、；：）」』】》〉〕…,.!?;
 const openingPunctuation = /[（「『【《〈〔(\[{]$/u;
 const phraseEnd = /[，。！？、；：,.!?;:]$/u;
 
-export function layoutPosterTitle(text, width, fontSize, fontFamily, fontWeight) {
+export function layoutPhotoCaption(text, fontFamily) {
+  return layoutPosterTitle(text, 640, 30, fontFamily, 600, 2);
+}
+
+export function layoutPosterTitle(text, width, fontSize, fontFamily, fontWeight, maxLines = 3) {
   const title = text.trim();
   const measure = labelMeasurer(fontSize, fontFamily, fontWeight);
   const fullWidth = measure(title);
@@ -62,14 +66,14 @@ export function layoutPosterTitle(text, width, fontSize, fontFamily, fontWeight)
     let score = widest - Math.min(...widths);
     for (const cut of boundaries.slice(0, -1)) {
       const left = title.slice(0, cut), right = title.slice(cut);
-      if (phraseEnd.test(left.trimEnd())) score -= fontSize;
+      if (phraseEnd.test(left.trimEnd())) score -= fontSize * (maxLines === 2 ? 7 : 1);
       if (/[A-Za-z0-9]$/.test(left) && /^[A-Za-z0-9]/.test(right)) score += 3 * fontSize;
     }
     candidates.push({ lines, widest, score });
   }
   for (const [index, first] of cuts.entries()) {
     consider([first, title.length]);
-    for (const second of cuts.slice(index + 1)) consider([first, second, title.length]);
+    if (maxLines > 2) for (const second of cuts.slice(index + 1)) consider([first, second, title.length]);
   }
   const fitted = candidates.filter(candidate => candidate.widest <= width)
     .sort((a, b) => a.lines.length - b.lines.length || a.score - b.score)[0];

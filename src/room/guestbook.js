@@ -9,6 +9,17 @@ export function safeGuestbookLink(value) {
   try { const url = new URL(value); if (url.protocol === 'https:' && !url.username && !url.password && value.length <= 1000) return url.href; } catch { /* Display plain text only when no safe link is supplied. */ }
   throw new Error('推荐链接需要是有效的 HTTPS 地址，且不超过 1000 字符。');
 }
+export function guestbookProblems(draft, consent) {
+  const issues = {};
+  if (draft.kind === '点歌' && !draft.song.trim()) issues.song = '还差歌名（必填），填好后再去 GitHub 确认。';
+  if (!draft.message.trim()) issues.message = draft.kind === '点歌' ? '请填写推荐理由（必填）。' : '请填写留言（必填）。';
+  if (draft.message.trim().length > 600) issues.message = '请将正文缩短到 600 字以内。';
+  if (draft.song.trim().length > 120) issues.song = '请将歌曲与演奏者缩短到 120 字以内。';
+  if (draft.nickname.trim().length > 40) issues.name = '昵称限 40 字。';
+  try { safeGuestbookLink(draft.link.trim()); } catch (error) { issues.link = error.message; }
+  if (!consent) issues.consent = '请先确认公开提交说明。';
+  return issues;
+}
 export function validateGuestbookDraft(value) {
   if (!value || !['留言', '点歌'].includes(value.kind)) throw new Error('请选择留言或点歌。');
   return { kind: value.kind, nickname: field(value.nickname, 40), message: field(value.message, 600, true),

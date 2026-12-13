@@ -1,4 +1,5 @@
 <script setup>
+import ConcertArchive from './ConcertArchive.vue';
 import ConcertPoster from './ConcertPoster.vue';
 import { recordActivity } from '../../room/activityLog.js';
 import { computed, ref } from 'vue';
@@ -17,7 +18,22 @@ const lines = computed(() => Object.entries(concertOptions).map(([key, group]) =
 const event=computed(()=>concertEvents.find(e=>e.id===state.value.eventId));
 const result=computed(()=>state.value.phase==='result'?resolveConcert(state.value.plan,state.value.eventId,state.value.choiceId):null);
 function launch(){if(!state.value.plan.name.trim()){message.value='先给今晚的演出取个名字吧。';return;}state.value.eventId=shuffled(concertEvents,Date.now())[0].id;state.value.phase='event';state.value.choiceId='';message.value='开演之前，还需要你做一个决定。';}
-function decide(choice){if(state.value.phase !== 'event') return;try{const outcome=resolveConcert(state.value.plan,state.value.eventId,choice.id);state.value.choiceId=choice.id;state.value.phase='result';state.value.history.unshift({name:outcome.name,grade:outcome.grade,audience:outcome.audience,quality:outcome.quality});state.value.history=state.value.history.slice(0,5);message.value=outcome.ending;recordActivity('concert',outcome.name,JSON.stringify(outcome));}catch(e){message.value=e.message;}}
+const newest = ref(0);
+function decide(choice) {
+  const draft = state.value;
+  if (draft.phase !== 'event') return;
+  try {
+    const outcome = resolveConcert(draft.plan,draft.eventId,choice.id);
+    draft.choiceId = choice.id;
+    draft.phase = 'result';
+    const { name, grade, audience, quality, light } = outcome;
+    const serial = Math.max(draft.history.length,...draft.history.map(r=>r.serial||0))+1;
+    newest.value = serial;
+    draft.history = [{name,grade,audience,quality,light,serial,sound:draft.plan.sound}, ...draft.history.slice(0,4)];
+    message.value = outcome.ending;
+    recordActivity('concert',name,JSON.stringify(outcome));
+  } catch (error) { message.value=error.message; }
+}
 function again(){state.value.phase='plan';state.value.choiceId='';message.value='下一场，想试试怎样的安排？上次的海报记录还留着。';}
 async function poster(){busy.value=true;try{await downloadStage(stage.value?.$el,'our-starry-live-poster.png');message.value='今晚的演出海报已生成。';}catch(e){message.value=e.message;}finally{busy.value=false;}}
 </script>
@@ -83,7 +99,7 @@ async function poster(){busy.value=true;try{await downloadStage(stage.value?.$el
       </div>
     </div>
     <p class="room-status" role="status">{{message}}</p>
-    <div v-if="state.history.length" class="concert-history"><h3 class="play-subheading">小小演出档案 · 最近五场</h3><ul><li v-for="(record,index) in state.history" :key="index"><strong>{{record.name}}</strong><span>{{record.grade}} · {{record.audience}} 人 · {{record.quality}} 分</span></li></ul></div>
+    <ConcertArchive v-if="state.history.length" :records="state.history" :newest="newest" />
     <p class="play-footer-note">{{saved?'筹备进度与最近五场结果保存在这台设备。':'浏览器无法保存，本次仍可完成筹备并导出海报。'}} 所有预算、观众与演出结果均为游戏设定；不产生真实交易。</p>
   </section>
 </template>
@@ -120,9 +136,6 @@ async function poster(){busy.value=true;try{await downloadStage(stage.value?.$el
 .concert-settlement dl>div { display:flex; justify-content:space-between; gap:5px; padding:6px 0; border-bottom:1px solid #d7bf9d; }
 .concert-settlement dd { margin:0; font:700 15px var(--mono,monospace); }
 .concert-settlement .concert-total { border-bottom:2px solid #a36d7f; font-weight:750; }
-.concert-history ul { list-style:none; padding:0; }
-.concert-history li { display:flex; justify-content:space-between; flex-wrap:wrap; gap:5px 14px; border-bottom:1px solid #cfbaa4; padding:8px 0; font-size:13px; overflow-wrap:anywhere; }
-.concert-history span { color:#674e55; }
 @media(max-width:760px) {
   .concert-lines,.concert-result { grid-template-columns:minmax(0,1fr); }
   .concert-budget { padding:8px 4px; }

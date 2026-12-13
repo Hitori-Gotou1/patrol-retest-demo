@@ -14,7 +14,8 @@ const props = defineProps({
   album: Object, section: HTMLElement, allImages: Array, images: Array,
   loading: Boolean, findImage: Function, favorites: Set, favoriteLabel: Function
 });
-defineEmits(['favorite']);
+const emit = defineEmits(['favorite', 'resume']);
+let lastShown = '';
 const { section, allImages, images, loading } = toRefs(props);
 const asset = path => path.startsWith('https://') ? path : `${import.meta.env.BASE_URL}${path}`;
 let mounted = false;
@@ -30,7 +31,13 @@ const shareInput = ref(null);
 const shareMessage = ref('');
 let shareRevision = 0;
 const photoMotion = usePhotoMotion({ lightbox, section });
-const { selectedImage, imageCounter, dialogOpen, previewImages, linkNotice, openImage, closeImage, stepImage, showImage, onDialogClose, clearLink, retryLink } = useGalleryPreview({ allImages, images, section, lightbox, loading, findImage: props.findImage, album: props.album, motion: photoMotion });
+const { selectedImage, imageCounter, dialogOpen, previewImages, linkNotice, openImage, closeImage, stepImage, showImage, onDialogClose, clearLink, retryLink } = useGalleryPreview({ allImages, images, section, lightbox, loading, findImage: props.findImage, album: props.album, motion: photoMotion,
+  restoreWall(origin) {
+    if (!lastShown || origin.dataset.photoId === lastShown) return false;
+    emit('resume', origin, lastShown);
+    return true;
+  }
+});
 const zoom = useGalleryZoom({ selectedImage, dialogOpen, surface: zoomSurface, stepImage, section, previewImages, reducedMotion, pageVisible, motion: photoMotion });
 const { track, neighbors, hint } = zoom.swipe;
 // Chromium can suppress the synthetic click immediately after a fast touch drag.
@@ -69,10 +76,11 @@ function onImageEvent(event) {
     progressiveImage.displayError(source);
     return;
   }
-  displayedId.value = item.id;
+  lastShown = displayedId.value = item.id;
   zoom.imageLoaded(event);
 }
 watch(selectedImage, item => {
+  if (!item) lastShown = '';
   displayedId.value = '';
   if (item) progressiveImage.load(asset(item.preview || item.src || item.thumbnail), item.thumbnail ? asset(item.thumbnail) : undefined);
   else progressiveImage.clear();

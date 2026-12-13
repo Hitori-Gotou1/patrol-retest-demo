@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref, useId } from 'vue';
+import { layoutPhotoCaption } from '../../room/svgLabel.js';
 import PhotoSet from './PhotoSet.vue';
 import { cast, stickers, photoCaptionFonts, photoThemes } from '../../data/playroom.js';
 
@@ -14,6 +15,7 @@ defineExpose({ svg });
 const windowId = `${useId()}-photo-window`;
 const theme = computed(() => photoThemes.find(entry => entry.id === props.photo.theme));
 const font = computed(() => photoCaptionFonts.find(entry => entry.id === props.photo.captionFont) || photoCaptionFonts[0]);
+const caption = computed(() => layoutPhotoCaption(props.photo.caption,font.value.family));
 const artwork = computed(() => props.photo.objects.map(item => ({
   item,
   person: cast.find(entry => entry.id === item.id),
@@ -52,10 +54,11 @@ function select(item) {
           :x="-item.size/2" :y="-item.size/2" :width="item.size" :height="item.size"/>
       </g>
     </g>
-    <text x="360" y="813" text-anchor="middle" :fill="theme.ink"
-      :font-size="photo.caption.length > 24 ? 19 : photo.caption.length > 17 ? 25 : 31"
-      :font-family="font.family" font-weight="600">{{ photo.caption }}</text>
-    <text x="360" y="857" text-anchor="middle" :fill="theme.ink" font-size="11" letter-spacing="3" font-family="monospace">FOUR COLORS, ONE LITTLE MEMORY.</text>
+    <text class="print-caption" :key="font.id" text-anchor="middle" :fill="theme.ink"
+      :font-size="caption.fontSize" :font-family="font.family" font-weight="600">
+      <tspan v-for="(line,i) in caption.lines" :key="i" x="360" :y="caption.lines.length===1 ? 813 : 798+i*39">{{ line }}</tspan>
+    </text>
+    <text x="360" :y="caption.lines.length===1 ? 857 : 871" :fill="theme.ink" font-size="11" letter-spacing="3" font-family="monospace">FOUR COLORS, ONE LITTLE MEMORY.</text>
     <g :fill="theme.accent"><circle v-for="i in 4" :key="i" :cx="326+i*14" cy="82" r="3"/></g>
   </svg>
 </template>

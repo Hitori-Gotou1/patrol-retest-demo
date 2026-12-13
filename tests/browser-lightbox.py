@@ -223,7 +223,7 @@ def test_failure_fallbacks(browser):
     expect(fixture.page.locator('.lightbox-preview-notice')).to_be_visible()
     fixture.thumbnail(second)
     fixture.page.keyboard.press('Escape')
-    expect(fixture.page.locator('.gallery-image-button').first).to_be_focused()
+    expect(fixture.page.locator('.gallery-image-button').nth(1)).to_be_focused()
     fixture.close()
 
     # Failure of the thumbnail must still allow its original to recover.

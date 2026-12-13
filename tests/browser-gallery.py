@@ -47,8 +47,9 @@ def test_layouts(browser):
         assert page.locator('.lightbox-original').get_attribute('target') == '_blank'
         page.locator('#lightbox-prev').click()
         expect(page.locator('#lightbox-count')).to_have_text(f'{len(COLLECTION):02} / {len(COLLECTION):02}')
+        expect(page.locator("#lightbox-image")).to_have_attribute("data-state","ready")
         page.locator('#lightbox-close').click()
-        expect(page.locator('.gallery-image-button').first).to_be_focused()
+        expect(page.locator('.gallery-image-button').last).to_be_focused()
 
         page.locator('.gallery-view-switch button').nth(1).click()
         expect(page.locator('.gallery-mode-enter-active')).to_have_count(0)
@@ -86,7 +87,7 @@ def test_layouts(browser):
 
         page.locator('.gallery-view-switch button').first.click()
         expect(page.locator('.gallery-mode-enter-active')).to_have_count(0)
-        expect(page.locator('.gallery-card')).to_have_count(9)
+        expect(page.locator('.gallery-card')).to_have_count(len(COLLECTION))
         for image in page.locator('.gallery-card img').all():
             assert image.evaluate('e=>getComputedStyle(e).objectFit') == 'contain'
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')

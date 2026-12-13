@@ -202,7 +202,7 @@ def check(page, base):
     expect(count).to_contain_text('02 /')
     assert page.evaluate('history.length') == history
     page.keyboard.press('Escape')
-    expect(trigger).to_be_focused()
+    expect(page.locator('.gallery-image-button').nth(1)).to_be_focused()
     search = page.locator('#gallery-search')
     search.fill('今天的频率，是粉色')
     expect(page.locator('.gallery-image-button')).to_have_count(1)

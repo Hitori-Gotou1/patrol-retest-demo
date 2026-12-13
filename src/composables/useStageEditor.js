@@ -1,7 +1,7 @@
 import { onBeforeUnmount, ref } from 'vue';
 import { clamp } from '../room/playroom.js';
 
-export function useStageEditor(svg, objects, { width, height, minY = 70, maxY = height - 50, onClick = () => {} }) {
+export function useStageEditor(svg, objects, { width, height, minY = 70, maxY = height - 50, constrain, onClick = () => {} }) {
   const selectedKey = ref('');
   let gesture;
   function point(event) {
@@ -22,6 +22,7 @@ export function useStageEditor(svg, objects, { width, height, minY = 70, maxY = 
     if (!gesture.moved) return;
     gesture.item.x = Math.round(clamp(gesture.originalX + p.x - gesture.x, 35, width - 35));
     gesture.item.y = Math.round(clamp(gesture.originalY + p.y - gesture.y, minY, maxY));
+    constrain?.(gesture.item);
   }
   function up(event) {
     if (!gesture || gesture.id !== event.pointerId) return;
@@ -31,7 +32,7 @@ export function useStageEditor(svg, objects, { width, height, minY = 70, maxY = 
   function key(event, item) {
     selectedKey.value = item.key;
     const moves = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-    if (moves[event.key]) { event.preventDefault(); const [x, y] = moves[event.key]; item.x = clamp(item.x + x * (event.shiftKey ? 20 : 8), 35, width - 35); item.y = clamp(item.y + y * (event.shiftKey ? 20 : 8), minY, maxY); }
+    if (moves[event.key]) { event.preventDefault(); const [x, y] = moves[event.key]; item.x = clamp(item.x + x * (event.shiftKey ? 20 : 8), 35, width - 35); item.y = clamp(item.y + y * (event.shiftKey ? 20 : 8), minY, maxY); constrain?.(item); }
     else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onClick(item); }
   }
   function remove() { const index = objects.value.findIndex(o => o.key === selectedKey.value); if (index >= 0) objects.value.splice(index, 1); selectedKey.value = ''; }
