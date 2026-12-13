@@ -1,5 +1,7 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, ref, onBeforeUnmount, watch } from 'vue';
+import { seatComic } from '../../room/comicSeats.js';
+import { reducedMotion } from '../../room/preferences.js';
 import ComicPanel from './ComicPanel.vue';
 import EditorWorkspace from '../tools/EditorWorkspace.vue';
 import TemplateLibrary from '../tools/TemplateLibrary.vue';
@@ -27,6 +29,69 @@ const person = id => cast.find(member => member.id === id);
 const isGrid = computed(() => state.value.layout === 'grid');
 const dimensions = computed(() => isGrid.value ? { w:1260, h:870 } : { w:640, h:1670 });
 let castKey = 0;
+const lineup = computed(() => [...objects.value].sort((a,b) => a.x - b.x));
+const shortName = { hitori:'一里', nijika:'虹夏', ryo:'凉', kita:'喜多' };
+const undoSeats = ref(null), motion = ref(null);
+const preview = computed(() => motion.value ? { ...panel.value, objects:motion.value } : panel.value);
+let frame;
+function stopMove() {
+  cancelAnimationFrame(frame);
+  motion.value = null;
+}
+function manual(actor) {
+  stopMove();
+  undoSeats.value = null;
+  if (actor) delete actor.autoSeat;
+}
+function handleActor(action, event, actor) {
+  const item = objects.value.find(o => o.key === actor.key);
+  stopMove();
+  action(event,item);
+  if (event.key?.startsWith('Arrow')) manual(item);
+}
+function drag(event) {
+  const actor = selected.value, x = actor?.x, y = actor?.y;
+  editor.move(event);
+  if (actor && (actor.x !== x || actor.y !== y)) manual(actor);
+}
+watch([panel,view], () => manual());
+onBeforeUnmount(stopMove);
+
+function positionActors(seats, newcomer) {
+  const previous = new Map(preview.value.objects.map(o => [o.key, {x:o.x,y:o.y}]));
+  stopMove();
+  if (newcomer) objects.value.push(newcomer);
+  for (const actor of objects.value) {
+    const point = seats.get(actor.key);
+    if (point) Object.assign(actor, point, {autoSeat:true});
+  }
+  if (reducedMotion()) return;
+  // Only interpolate the editor. Saving or exporting always sees final coordinates.
+  const start = performance.now();
+  function draw(now) {
+    const remaining = Math.max(0, 1 - (now-start)/160) ** 3;
+    if (!remaining) { motion.value = null; return; }
+    motion.value = objects.value.map(actor => {
+      const from = previous.get(actor.key) || {x:actor.x,y:actor.y+16};
+      return { ...actor, x:actor.x+(from.x-actor.x)*remaining, y:actor.y+(from.y-actor.y)*remaining };
+    });
+    frame = requestAnimationFrame(draw);
+  }
+  draw(start);
+}
+function tidy() {
+  const seats = seatComic(objects.value, null, true);
+  if (!seats) { message.value = '角色太大，请缩小后再整理。'; return; }
+  undoSeats.value = objects.value.map(actor => ({...actor}));
+  positionActors(seats);
+  message.value = '已整理本格，可撤销。';
+}
+function undo() {
+  stopMove();
+  panel.value.objects = undoSeats.value;
+  undoSeats.value = null;
+  message.value = '已还原本格站位。';
+}
 
 function selectPanel(index) {
   if (index !== panelIndex.value) editor.selectedKey.value = '';
@@ -39,6 +104,7 @@ function replaceDraft(draft) {
   selectPanel(0);
 }
 function removeCharacter() {
+  manual();
   if (selected.value?.key === panel.value.speaker) delete panel.value.speaker;
   editor.remove();
 }
@@ -47,8 +113,15 @@ function add(id) {
     message.value = '每格最多四位角色，先移走一位再邀请新的伙伴。';
     return;
   }
-  const item = { key:'cast-' + Date.now() + '-' + ++castKey, id, x:300, y:270, scale:1 };
-  objects.value.push(item);
+  const item = { key:'cast-' + Date.now() + '-' + ++castKey, id, scale:1, autoSeat:true };
+  const seats = seatComic(objects.value, item);
+  if (!seats) {
+    message.value = '没有足够的空位，请先整理本格或缩小角色。';
+    return;
+  }
+  undoSeats.value = null;
+  positionActors(seats, item);
+  message.value = person(id).name + '加入了这一格。';
   editor.selectedKey.value = item.key;
 }
 async function exportComic() {
@@ -96,10 +169,19 @@ async function exportComic() {
         </div>
         <div v-show="view === 'edit'" class="comic-edit">
           <div class="pg-board comic-preview">
-            <ComicPanel ref="activeArt" :panel="panel" :number="panelIndex + 1" editable :selected-key="editor.selectedKey.value"
+            <ComicPanel ref="activeArt" :panel="preview" :number="panelIndex + 1" editable :selected-key="editor.selectedKey.value"
               role="group" :aria-label="'第 ' + (panelIndex + 1) + ' 格画面'"
-              @character-down="editor.down" @character-key="editor.key"
-              @pointermove="editor.move" @pointerup="editor.up" @pointercancel="editor.up" @lostpointercapture="editor.up"/>
+              @character-down="(e,actor) => handleActor(editor.down,e,actor)" @character-key="(e,actor) => handleActor(editor.key,e,actor)"
+              @pointermove="drag" @pointerup="editor.up" @pointercancel="editor.up" @lostpointercapture="editor.up"/>
+          </div>
+          <div class="comic-seats" role="group" aria-label="按站位选中角色">
+            <button v-for="actor in lineup" :key="actor.key" type="button" :data-person="actor.id"
+              :class="{ speaking: actor === speaker }" :aria-pressed="actor === selected"
+              :aria-label="(objects.indexOf(actor)+1) + ' / ' + person(actor.id).name + (actor === speaker ? '，对白' : '')"
+              @click="editor.selectedKey.value = actor.key">
+              {{ shortName[actor.id] }}<small v-if="objects.filter(o => o.id === actor.id).length > 1"> {{ objects.indexOf(actor)+1 }}</small>
+              <span v-if="actor === speaker"> · 对白</span><span v-else-if="actor === selected"> · 选中</span>
+            </button>
           </div>
           <label class="comic-dialogue-field">
             <span class="comic-dialogue-label">
@@ -148,11 +230,12 @@ async function exportComic() {
             </select>
           </label>
           <template v-if="selected">
-            <label>横向位置 <input v-model.number="selected.x" type="range" min="35" max="565"></label>
-            <label>上下位置 <input v-model.number="selected.y" type="range" min="190" max="325"></label>
-            <label>角色大小 <input v-model.number="selected.scale" type="range" min=".6" max="1.5" step=".05"></label>
+            <label>横向位置 <input v-model.number="selected.x" @input="manual(selected)" type="range" min="35" max="565"></label>
+            <label>上下位置 <input v-model.number="selected.y" @input="manual(selected)" type="range" min="190" max="325"></label>
+            <label>角色大小 <input v-model.number="selected.scale" @input="manual(selected)" type="range" min=".6" max="1.5" step=".05"></label>
             <button type="button" @click="removeCharacter">移走这位角色</button>
           </template>
+          <button type="button" :disabled="!objects.length" @click="undoSeats ? undo() : tidy()">{{ undoSeats ? '撤销整理' : '整理本格' }}</button>
           <button type="button" @click="replaceDraft(newComic())">恢复最初的四格</button>
         </div>
       </template>
@@ -183,6 +266,14 @@ async function exportComic() {
 .comic-dialogue-label { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:3px 12px; font-size:.875rem; }
 .comic-dialogue-label span { color:#674760; }
 .comic-room .comic-dialogue-field textarea { display:block; width:100%; min-height:52px; font-size:1rem; line-height:1.45; resize:vertical; }
+.comic-seats { display:flex; gap:3px; padding:3px; background:#fff9ef; }
+.comic-room .comic-seats button { flex:1; min-width:0; min-height:44px; padding:3px 0; border:0; background:none; color:var(--ink); font-size:.8rem; font-weight:bold; }
+.comic-seats [data-person=hitori] { --ink:#923f60; --tag:#f8d9e2; }
+.comic-seats [data-person=nijika] { --ink:#865316; --tag:#f9e7b9; }
+.comic-seats [data-person=ryo] { --ink:#315a7f; --tag:#deebf0; }
+.comic-seats [data-person=kita] { --ink:#98343e; --tag:#f9dcdb; }
+.comic-room .comic-seats button.speaking { background:var(--tag); }
+.comic-room .comic-seats button[aria-pressed=true] { border:1px dashed currentColor; }
 .comic-cast { margin:5px 0 0; }
 .comic-cast button { min-height:44px; }
 .pg-settings p { margin:0; color:#684e61; }

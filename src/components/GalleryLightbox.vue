@@ -33,6 +33,19 @@ const photoMotion = usePhotoMotion({ lightbox, section });
 const { selectedImage, imageCounter, dialogOpen, previewImages, linkNotice, openImage, closeImage, stepImage, showImage, onDialogClose, clearLink, retryLink } = useGalleryPreview({ allImages, images, section, lightbox, loading, findImage: props.findImage, album: props.album, motion: photoMotion });
 const zoom = useGalleryZoom({ selectedImage, dialogOpen, surface: zoomSurface, stepImage, section, previewImages, reducedMotion, pageVisible, motion: photoMotion });
 const { track, neighbors, hint } = zoom.swipe;
+// Chromium can suppress the synthetic click immediately after a fast touch drag.
+// Fit is idempotent. Keep click for keyboard and mouse, and handle a clean touch release.
+let fitContact;
+function startFit(event) {
+  fitContact = event.isPrimary && event.pointerType === 'touch' ? event : null;
+}
+function finishFit(event) {
+  const down = fitContact;
+  fitContact = null;
+  if (down?.pointerId === event.pointerId &&
+      Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) < 9 &&
+      event.currentTarget.contains(document.elementFromPoint(event.clientX,event.clientY))) zoom.fit();
+}
 const lightboxTags = computed(() => {
   const image = selectedImage.value;
   return image ? [...new Set([image.tag, ...(image.tags || [])].filter(Boolean))] : [];
@@ -179,7 +192,12 @@ defineExpose({ openImage, dialogOpen, linkNotice, clearLink, retryLink, closeIma
             <div class="lightbox-navigation" role="group" aria-label="翻阅图片与适配">
               <button v-if="previewImages.length > 1" id="lightbox-prev" type="button" class="icon-button" aria-label="上一张" @click="stepImage(-1)">←</button>
               <div class="lightbox-fit-control">
-                <button type="button" class="lightbox-fit" @click="zoom.fit">适配屏幕</button>
+                <span v-if="zoom.zoomed.value && zoom.viewport.value && !imageState.unavailable" class="lightbox-map" aria-hidden="true"
+                  :style="{ aspectRatio: zoom.imageRatio.value }">
+                  <img :src="imageState.source" alt="" draggable="false">
+                  <i :style="zoom.viewport.value"></i>
+                </span>
+                <button type="button" class="lightbox-fit" @pointerdown="startFit" @pointerup="finishFit" @pointercancel="fitContact=null" @click="zoom.fit">适配屏幕</button>
                 <output id="lightbox-zoom-level" :class="{ 'visually-hidden': zoom.scale.value === 1 }" aria-live="polite">{{ zoom.zoomLabel.value }}</output>
               </div>
               <button v-if="previewImages.length > 1" id="lightbox-next" type="button" class="icon-button" aria-label="下一张" @click="stepImage(1)">→</button>

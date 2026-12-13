@@ -1,13 +1,29 @@
 <script setup>
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { journalEntry, rememberArticle } from '../../services/journalHistory.js';
+import { cast } from '../../data/playroom.js';
 import { journalNotes } from '../../data/journal.js';
 import { articleCover, articleUrl } from '../../services/articlePage.js';
 import { journalStartId, songCardLocation, songForNote, songNoteLocation, songSectionId } from '../../services/listeningNavigation.js';
 import { loadLocal, saveLocal } from '../../room/storage.js';
 import '../../styles/journal-reading.css';
 const share = ref('');
-const route = useRoute(), router = useRouter(), query = ref(''), category = ref('all'), message = ref('');
+const route = useRoute(), router = useRouter();
+const savedRow = journalEntry(route);
+const query = ref(savedRow?.query ?? ''), category = ref(savedRow?.category ?? 'all'), message = ref('');
+const bookmark = ref(savedRow?.slug);
+const portraits = new Map(cast.map(member => [member.id, import.meta.env.BASE_URL + member.thumbnail]));
+const noteLink = slug => ({ path:'/room/notes/' + slug, state:{ fromJournal:true } });
+function returnToList(event) {
+  if (!history.state?.fromJournal || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  router.back();
+}
+watch([query,category], () => {
+  bookmark.value = null;
+  if (journalEntry(route)) history.replaceState({ ...history.state, journalEntry:null }, '');
+});
 const song = computed(() => songForNote(route));
 const copyState = ref('idle'), manual = ref(false);
 let request = 0, waiting, restore, feedback = 0;
@@ -92,23 +108,28 @@ function markRead() {
       <label class="room-field" for="journal-category">分类<select id="journal-category" v-model="category"><option value="all">全部手记</option><option v-for="item in categories" :key="item">{{ item }}</option></select></label>
     </div>
     <div v-if="notes.length" class="journal-list">
-      <article v-for="note in notes" :key="note.slug" class="journal-entry" :class="{ 'journal-has-read': read.includes(note.slug) }"
-        :style="{ '--journal-ink': categoryInk[note.category] || '#664957' }">
-        <p class="journal-tag">{{ note.category }}</p>
-        <div class="journal-entry-copy">
-          <p class="journal-entry-meta"><time :datetime="note.date">{{ note.date }}</time> · {{ note.readingLabel || `约 ${readingTime(note)} 分钟` }}</p>
-          <h3><RouterLink :to="`/room/notes/${note.slug}`">{{ note.title }}</RouterLink></h3>
-          <p class="journal-summary">{{ note.summary }}</p>
-          <span v-if="read.includes(note.slug)" class="journal-read-tag">已读</span>
+      <article v-for="note in notes" :key="note.slug" class="journal-entry" :id="'journal-' + note.slug"
+        @click.capture="rememberArticle($event,route,note.slug,category,query)"
+        :class="{ 'journal-has-read': read.includes(note.slug), 'journal-current': bookmark === note.slug }"
+        :style="{ '--journal-ink': note.category === '角色小记' ? 'var(--member-ink,#87495a)' : categoryInk[note.category] || '#664957' }">
+        <div class="journal-tab">
+          <img v-if="note.category === '角色小记' && portraits.has(note.slug.split('-')[0])" :src="portraits.get(note.slug.split('-')[0])" width="32" height="32" alt="">
+          <span class="journal-tag">{{ note.category }}</span>
         </div>
-        <RouterLink :to="`/room/notes/${note.slug}`" class="journal-open" :aria-label="'翻开《' + note.title + '》'">翻开这页 <span aria-hidden="true">→</span></RouterLink>
+        <div class="journal-entry-copy">
+          <p class="journal-entry-meta"><time :datetime="note.date">{{ note.date }}</time> · {{ note.readingLabel || `约 ${readingTime(note)} 分钟` }} <span v-if="read.includes(note.slug)" class="journal-read-tag">已读</span></p>
+          <h3><RouterLink :to="noteLink(note.slug)">{{ note.title }}</RouterLink></h3>
+          <p class="journal-summary">{{ note.summary }}</p>
+        </div>
+        <span v-if="bookmark === note.slug" class="journal-bookmark">刚读到这里</span>
+        <RouterLink :to="noteLink(note.slug)" class="journal-open" :aria-label="'翻开《' + note.title + '》'">翻开这页 <span aria-hidden="true">→</span></RouterLink>
       </article>
     </div>
     <p v-else class="journal-empty" role="status">没有找到这篇手记，试试别的关键词。</p>
   </section>
   <section v-else-if="article" class="journal-reading">
     <article class="journal-sheet">
-      <RouterLink to="/room/notes" class="journal-back">← 返回手记列表</RouterLink>
+      <RouterLink to="/room/notes" class="journal-back" @click.capture="returnToList">← 返回手记列表</RouterLink>
       <header :id="journalStartId" tabindex="-1" aria-labelledby="journal-headline">
         <p class="journal-byline">{{ article.category }} · <time :datetime="article.date">{{ article.date }}</time> · {{ article.author }}</p>
         <h2 id="journal-headline" class="journal-headline">{{ article.title }}</h2>
@@ -170,17 +191,33 @@ function markRead() {
 <style scoped>
 .journal-filters { max-width:650px; margin:0 0 13px; gap:9px; }
 .journal-list { border-top:2px solid #907666; }
-.journal-entry { display:grid; grid-template-columns:86px minmax(0,1fr) auto; align-items:center; gap:8px 17px; position:relative; min-height:108px; padding:13px 16px 13px 0; border-bottom:1px solid #c9b6a1; background:#fffaed; }
+.journal-entry { display:grid; grid-template-columns:86px minmax(0,1fr) auto auto; align-items:center; gap:8px 17px; position:relative; min-height:108px; padding:13px 16px 13px 0; border-bottom:1px solid #c9b6a1; background:#fffaed; }
 .journal-entry:nth-child(even) { background:#f6ead8; }
 .journal-entry-copy { min-width:0; }
-.journal-tag { align-self:start; justify-self:start; color:#fff8ed; background:var(--journal-ink); font-size:11px; margin:3px 0 0; padding:4px 9px 4px 8px; clip-path:polygon(0 0,100% 0,93% 50%,100% 100%,0 100%); }
+.journal-tab { display:flex; align-items:center; justify-content:center; gap:4px; flex-direction:column; }
+.journal-tab img { border-radius:50%; object-fit:cover; border:2px solid #fff8eb; outline:1px solid var(--journal-ink); }
+.journal-current { box-shadow:inset 4px 0 var(--journal-ink); }
+.journal-current h3 { color:var(--journal-ink); }
+
+.journal-entry[id^=journal-ryo-] { --member-ink:#345f81; }
+.journal-entry[id^=journal-kita-] { --member-ink:#903742; }
+.journal-entry[id^=journal-hitori-] { --member-ink:#873e5a; }
+.journal-entry[id^=journal-nijika-] { --member-ink:#815325; }
+.journal-bookmark { display:inline-flex; align-items:center; gap:5px; color:var(--journal-ink); font-weight:600; font-size:13px; }
+@media(prefers-reduced-motion:no-preference) {
+  :global(html[data-motion=normal] .journal-bookmark) { animation:journal-mark-in .12s ease-out; }
+}
+@keyframes journal-mark-in { from { opacity:.55; } }
+.journal-bookmark::before { content:""; width:11px; height:16px; background:currentColor; clip-path:polygon(0 0,100% 0,100% 100%,50% 75%,0 100%); }
+.journal-open { grid-column:4; }
+.journal-tag { align-self:center; color:#fff8ed; background:var(--journal-ink); font-size:11px; margin:3px 0 0; padding:4px 9px 4px 8px; clip-path:polygon(0 0,100% 0,93% 50%,100% 100%,0 100%); }
 .journal-entry-meta { color:#694f4c; font-size:11px; margin:0 0 2px; }
 .journal-entry h3 { color:#43313c; font-size:clamp(17px,2.5vw,22px); margin:0; line-height:1.36; overflow-wrap:anywhere; }
 .journal-entry h3 a { text-decoration:none; }
 .journal-entry h3 a:hover { text-decoration:underline; text-underline-offset:4px; }
 .journal-summary { margin:5px 0 0; font-size:13px; color:#654e51; }
 .journal-open { font-size:13px; color:#6c3c55; min-height:44px; padding-inline:8px; text-decoration:none; white-space:nowrap; border-bottom:1px solid #a2737b; display:inline-flex; align-items:center; gap:4px; }
-.journal-read-tag { font-size:11px; color:#6f4157; }
+.journal-read-tag { margin-inline-start:7px; font-size:11px; color:#6f4157; }
 .journal-has-read::after { content:""; position:absolute; top:0; right:0; width:20px; height:20px; background:linear-gradient(225deg,#cba990 49%,#e9d7bd 50%,#fff8e6 60%); pointer-events:none; }
 .journal-empty { color:#634652; background:#fff9eb; padding:16px; border:1px solid #c9b6a1; }
 .journal-actions button { min-height:44px; }
@@ -207,10 +244,13 @@ function markRead() {
 @media(max-width:760px) {
   .journal-filters { display:grid; grid-template-columns:1.2fr minmax(112px,1fr); }
   .journal-filters .room-field { margin:0; }
-  .journal-entry { grid-template-columns:11px minmax(0,1fr) auto; gap:5px 6px; min-height:0; padding:10px 10px 8px 0; align-items:start; }
-  .journal-tag { grid-row:1/3; align-self:stretch; writing-mode:vertical-rl; padding:4px 1px; margin:0; letter-spacing:0; font-size:9px; clip-path:none; overflow:hidden; }
-  .journal-entry-copy { grid-column:2/-1; }
-  .journal-open { grid-column:2; justify-self:start; border:none; min-height:44px; padding-inline:0; }
+  .journal-entry { grid-template-columns:minmax(0,1fr) auto; gap:5px 8px; min-height:0; padding:12px 12px 5px; }
+  .journal-tab { flex-direction:row; justify-content:start; gap:8px; flex-wrap:wrap; grid-column:1/-1; }
+  .journal-tag { clip-path:none; margin:0; padding:2px 6px; font-size:12px; }
+  .journal-entry-copy { grid-column:1/-1; }
+  .journal-summary { font-size:14px; line-height:1.65; }
+  .journal-open { grid-column:1; grid-row:3; justify-self:start; border:none; min-height:44px; padding-inline:0; }
+  .journal-bookmark { grid-column:2; grid-row:3; }
   .journal-has-read::after { width:15px; height:15px; }
 }
 </style>

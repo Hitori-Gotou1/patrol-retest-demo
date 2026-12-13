@@ -90,6 +90,10 @@ const showPages = computed(() => {
   return [firstIndex, firstIndex + 1];
 });
 
+const paired = computed(() => mode.value === 'read' && showPages.value.length === 2);
+const pageRange = computed(() => paired.value ? showPages.value.map(i => i+1).join('–') : index.value+1);
+const pageSide = computed(() => index.value === showPages.value[0] ? '左页' : '右页');
+const fullText = ref(null);
 const visiblePages = computed(() => showPages.value.map(position => ({
   position, page: pages.value[position],
   picture: pageArt(pages.value[position], position + 1, { guides: mode.value === 'edit' && guides.value })
@@ -105,10 +109,18 @@ async function closePages() {
 function selectPage(number) {
   const selected = pages.value[number];
   if (!selected) return;
+  const turn = !showPages.value.includes(number) && mode.value === 'read';
+  const direction = Math.sign(number - index.value);
   edit(draft => { draft.selected = selected.id; });
   activeSlot.value = 0;
   notice.value = '';
   void closePages();
+  if (turn && !reducedMotion()) nextTick(() => {
+    for (const sheet of paper.value?.querySelectorAll(':scope > .fest-art') || []) {
+      sheet.animate([{ opacity:.72, transform:'translateX(' + direction*5 + 'px)' }, { opacity:1, transform:'none' }],
+        { duration:160, easing:'ease-out' });
+    }
+  });
 }
 
 function movePage(offset) {
@@ -192,8 +204,8 @@ watch(last, value => { if (value < first.value) first.value = value; });
     <div v-if="mode !== 'print'" class="fest-zine-layout" :class="{ 'fest-reading-workbench': mode === 'read' }">
         <aside class="fest-zine-page-list" @keydown.esc.stop="closePages">
           <button ref="pagePicker" type="button" class="fest-page-picker" :aria-expanded="pagesOpen" aria-controls="fest-page-list" @click="pagesOpen = !pagesOpen">
-            <strong>第 {{ index + 1 }} / {{ pages.length }} 页</strong>
-            <span>{{ pageRole(index + 1) }} <span aria-hidden="true">{{ pagesOpen ? '−' : '+' }}</span></span>
+            <strong>第 {{ pageRange }} / {{ pages.length }} 页</strong>
+            <span>{{ paired ? pageSide + " · 0" + (index + 1) : pageRole(index + 1) }} <span aria-hidden="true">{{ pagesOpen ? '−' : '+' }}</span></span>
           </button>
           <nav id="fest-page-list" class="fest-page-tabs" :class="{ 'fest-pages-open': pagesOpen }" aria-label="八页页序">
             <button v-for="(item, position) in pages" :key="item.id" type="button"
@@ -204,13 +216,31 @@ watch(last, value => { if (value < first.value) first.value = value; });
           </nav>
         </aside>
         <section class="fest-surface fest-paper-surface" aria-label="小刊版面">
-          <div class="fest-surface-label fest-proof-label"><span>{{ mode === 'edit' ? '稿页校样' : '小刊预览' }}</span><span>{{ pageNumber(index + 1) }}</span></div>
+          <div class="fest-surface-label fest-proof-label"><span>{{ mode === 'edit' ? '稿页校样' : '小刊预览' }}</span><span>{{ paired ? pageRange + " · 正在校对" + pageSide : pageNumber(index + 1) }}</span></div>
           <div v-if="mode === 'read'" class="fest-button-row fest-surface-buttons">
             <button type="button" :aria-pressed="!spread" @click="spread = false">逐页阅读</button>
             <button type="button" :aria-pressed="spread" @click="spread = true">跨页校对</button>
           </div>
-          <div ref="paper" class="fest-paper-pages" :class="{ 'fest-double': visiblePages.length === 2 }">
-            <FestivalArt v-for="item in visiblePages" :key="item.page.id" :picture="item.picture" :label="`${pageNumber(item.position + 1)} · ${item.page.title}`" />
+          <div ref="paper" class="fest-paper-pages" :class="{ 'fest-double': paired, 'fest-reader': mode === 'read' }">
+            <FestivalArt v-for="item in visiblePages" :key="item.page.id" :picture="item.picture" :label="`${pageNumber(item.position + 1)} · ${item.page.title}`" @click="paired && selectPage(item.position)" />
+            <template v-if="paired">
+              <button v-for="item in visiblePages" :key="'tab-' + item.page.id" type="button" class="fest-leaf"
+                :aria-pressed="index === item.position" @click="selectPage(item.position)">
+                <span>0{{ item.position + 1 }}　{{ item.page.title || '未命名' }}</span>
+              </button>
+              <div class="fest-excerpt">
+                <div><b>{{ pageSide }} · 0{{ index+1 }}</b>
+                  <button type="button" @click="fullText.showModal()">查看全文</button>
+                  <button type="button" @click="changeMode('edit')">编辑这一页 →</button>
+                </div>
+                <p :key="page.id">{{ page.caption || '这一页还没有图说。' }}</p>
+              </div>
+              <dialog ref="fullText" class="fest-fulltext" aria-label="校对内文">
+                <h3>{{ page.title || '未命名' }}</h3>
+                <p>{{ page.caption || '这一页还没有图说。' }}</p>
+                <button type="button" @click="fullText.close()">返回校对</button>
+              </dialog>
+            </template>
           </div>
           <div v-if="mode === 'read'" class="fest-button-row fest-surface-buttons">
             <button type="button" :disabled="index === 0" @click="selectPage(spread ? showPages[0] - 1 : index - 1)">上一页</button>

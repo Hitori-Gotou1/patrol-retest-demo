@@ -30,6 +30,12 @@ const sounds=useSoundPreferences(),exporting=ref(false),exportProgress=ref(0),vi
 let exportController;
 const projectSeconds=computed(()=>{try{return arrangementDuration(state.value.pattern,state.value.cycles)+2.4;}catch{return 0;}});
 const viewfinder = ref(null);
+const reference = ref(null), enlarged = ref(null), viewer = ref(null);
+const showLarge = ref(false);
+function openPreview() {
+  showLarge.value = true;
+  viewer.value.showModal();
+}
 const previewImages = shallowRef(null);
 const previewError = ref('');
 const previewTime = ref(0);
@@ -56,7 +62,16 @@ watchEffect(() => {
   if (canvas.width !== width) canvas.width = width;
   if (canvas.height !== height) canvas.height = height;
   const paint = canvas.getContext('2d');
-  if (paint) paintConcertFrame(paint, state.value, elapsedFrame.value, images, width, height);
+  if (!paint) return;
+  paintConcertFrame(paint, state.value, elapsedFrame.value, images, width, height);
+  // Both previews use the same decoded artwork, tempo and time cursor.
+  const small = reference.value;
+  if (small) {
+    paintConcertFrame(small.getContext('2d'), state.value, elapsedFrame.value, images, small.width, small.height);
+  }
+  if (showLarge.value && enlarged.value) {
+    enlarged.value.getContext('2d').drawImage(canvas, 0, 0);
+  }
 }, { flush:'post' });
 let frame,generation=0,alive=true;
 const lights=computed(()=>lightFrame(state.value.lights,position.value.step,position.value.fraction));
@@ -131,16 +146,27 @@ onBeforeUnmount(()=>{alive=false;exportController?.abort();stop();engine.dispose
     <div class="project-monitor" :class="{ 'is-portrait': videoOrientation === 'portrait' }">
       <label class="project-format">视频方向
         <select aria-label="视频方向" v-model="videoOrientation" :disabled="exporting">
-          <option value="landscape">横版 16:9</option><option value="portrait">竖版 9:16 · 舞台票根</option>
+          <option value="landscape">横版 16:9</option><option value="portrait">竖版 9:16</option>
         </select>
       </label>
       <figure class="project-picture">
         <canvas ref="viewfinder" data-editor-only :width="videoSize.width" :height="videoSize.height"
           :data-elapsed="elapsedFrame.toFixed(3)" :data-ready="!!previewImages" role="img"
           :aria-label="videoOrientation === 'portrait' ? '竖版票根与舞台窗口' : '横版完整舞台和标题'"></canvas>
-        <figcaption>{{ videoSize.width }} × {{ videoSize.height }} · {{ videoOrientation === 'portrait' ? '舞台票根' : '完整舞台' }}</figcaption>
-        <p v-if="previewError" role="status">{{ previewError }}</p>
+        <figcaption>
+          <span>{{ videoOrientation === 'portrait' ? '舞台票根' : '完整舞台' }}　{{ videoSize.width }} × {{ videoSize.height }}</span>
+          <button type="button" :disabled="!previewImages" @click="openPreview">放大查看 ↗</button>
+          <template v-if="videoOrientation === 'portrait'">
+            <small>同一秒的横版舞台</small>
+            <canvas ref="reference" width="384" height="216" aria-hidden="true" data-editor-only></canvas>
+          </template>
+        </figcaption>
       </figure>
+      <p v-if="previewError" role="status">{{ previewError }}</p>
+      <dialog ref="viewer" class="project-large" aria-label="放大演出预览" @close="showLarge=false">
+        <canvas ref="enlarged" :width="videoSize.width" :height="videoSize.height" role="img" aria-label="当前演出画面" data-editor-only></canvas>
+        <button type="button" @click="viewer.close()">返回预览 · {{ elapsedFrame.toFixed(2) }} 秒</button>
+      </dialog>
       <label class="project-scrub">预览位置 <strong>{{ elapsedFrame.toFixed(2) }} 秒</strong>
         <input type="range" min="0" :max="previewEnd" step=".05" :value="elapsedFrame" :disabled="playing || exporting" @input="previewTime = $event.target.valueAsNumber">
       </label>
@@ -197,10 +223,25 @@ onBeforeUnmount(()=>{alive=false;exportController?.abort();stop();engine.dispose
 .project-room .project-monitor label { color:#f3d9dc; }
 .project-format { display:flex; align-items:center; gap:9px; }
 .project-format select { flex:1; }
-.project-picture { display:grid; justify-items:center; margin:12px 0 5px; }
-.project-picture canvas { display:block; width:100%; height:auto; background:#211b29; outline:1px solid #a7849d; outline-offset:3px; }
-.is-portrait .project-picture canvas { width:min(100%,241px); }
-.project-picture figcaption { color:#f2dbc9; font:12px var(--mono,monospace); margin-top:8px; }
+.project-picture {
+  --slot:370px; height:var(--slot); margin:12px 0; min-width:0;
+  display:grid; align-items:center; justify-items:center; grid-template-rows:minmax(0,1fr) 44px; gap:8px;
+}
+.project-picture > canvas { width:100%; height:100%; object-fit:contain; min-height:0; min-width:0; }
+.project-picture figcaption { width:100%; color:#f2dbc9; font:12px/1.5 var(--mono,monospace); display:flex; align-items:center; justify-content:space-between; gap:6px; }
+.project-monitor .project-picture button, .project-large button { background:#382d42; color:#ffd6df; border:1px solid #bc8da1; font-size:13px; min-height:44px; padding:4px 8px; }
+.project-monitor .project-picture button:hover, .project-large button:hover { background:#53374d; }
+.project-picture small { font:13px/1.5 sans-serif; }
+.is-portrait .project-picture { grid-template-columns:min(46%,calc(var(--slot) * 9 / 16)) minmax(0,1fr); grid-template-rows:100%; gap:16px; }
+.is-portrait .project-picture figcaption { display:grid; align-content:center; justify-items:start; min-width:0; gap:10px; font-size:14px; }
+.project-picture figcaption canvas { width:100%; max-height:calc(var(--slot) * .48); object-fit:contain; }
+.project-large { text-align:center; background:#282231; max-width:96vw; border:1px solid #ba92a4; padding:12px; }
+.project-large::backdrop { background:#170f20cf; }
+.project-large canvas { display:block; width:auto; max-width:88vw; max-height:calc(90dvh - 86px); object-fit:contain; margin:0 auto 12px; }
+@media(prefers-reduced-motion:no-preference) {
+  :global(html[data-motion=normal] .project-monitor.is-portrait .project-picture) { animation:ticket-in .15s ease-out; }
+}
+@keyframes ticket-in { from { opacity:.8; transform:translateY(2px); } }
 .project-scrub { display:grid; grid-template-columns:1fr auto; align-items:center; }
 .project-scrub input { grid-column:1/-1; accent-color:#efb7c9; }
 .project-export-options .room-fields { grid-template-columns:1fr; margin-block:12px; gap:9px; }
@@ -224,8 +265,15 @@ onBeforeUnmount(()=>{alive=false;exportController?.abort();stop();engine.dispose
 @media(max-width:760px) {
   .project-viewfinder { grid-template-columns:minmax(0,1fr); }
   .project-monitor { padding:9px; }
-  .is-portrait .project-picture canvas { width:min(100%,208px); }
-  .project-export-options .room-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .project-picture { --slot:clamp(222px,61vw,330px); }
+  .is-portrait .project-picture { gap:12px; }
+  .is-portrait .project-picture figcaption { gap:5px; font-size:12px; }
+  .project-viewfinder { gap:6px; }
+  .project-viewfinder .project-export-options .room-fields { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin:5px 0; }
+  .project-export-options .room-hint { font-size:12px; line-height:1.5; margin:3px 0; }
+  .project-export-options .room-field select { font-size:13px; padding:5px; }
+  .project-export-options .room-actions { margin:5px 0; }
+  .project-export-options .room-actions button { font-size:13px; padding-inline:7px; }
   .project-artwork-layout, .project-artwork-slots { grid-template-columns: minmax(0, 1fr); }
 }
 </style>
