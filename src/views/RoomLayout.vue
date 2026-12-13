@@ -15,6 +15,7 @@ import { festivalPath } from '../data/festival.js';
 import {siteSections} from '../data/siteSections.js';
 import FirstWorkGuide from '../components/tools/FirstWorkGuide.vue';
 import {countEvent} from '../services/analytics.js';
+import { journalEntry } from '../services/journalHistory.js';
 import PageTransition from '../components/motion/PageTransition.vue';
 import QuickDirectory from '../components/room/QuickDirectory.vue';
 import SmoothFold from '../components/motion/SmoothFold.vue';
@@ -41,7 +42,7 @@ watch(() => route.path, async path => {
   const id=findActivity(path)?.id || path.split('/')[2];if(id!=='play')countEvent('open',id);
 
   document.title = `${path === '/room/works' ? '我的作品架' : findActivity(path)?.title || siteSections.find(s=>s.path===path)?.title || '小屋活动室'} · 一里小屋`;
-  if (returningToDirectory.value) return;
+  if (returningToDirectory.value || journalEntry(route)) return;
   await nextTick(); document.getElementById('room-heading')?.focus({ preventScroll: true });
 }, { immediate: true });
 </script>

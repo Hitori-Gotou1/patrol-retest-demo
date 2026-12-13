@@ -1,5 +1,6 @@
 import { settledDocumentPosition, settledListeningGuide, settledSceneAnchor } from './services/sceneAnchor.js';
 import { journalStartId, songCardId, songForCard, songForNote, songSectionId } from './services/listeningNavigation.js';
+import { journalEntry, restoreArticle } from './services/journalHistory.js';
 import { activityDirectoryEntry, restoreDirectoryCard } from './services/activityDirectoryHistory.js';
 import { festivalPath } from './data/festival.js';
 import {motionPreference as createMotionQuery} from './room/preferences.js';
@@ -104,6 +105,8 @@ const router = createRouter({
         return false;
       }
     }
+    const journal = journalEntry(to);
+    if (journal && restoreArticle(journal)) return false;
     const directory = activityDirectoryEntry(to);
     if (directory && restoreDirectoryCard(directory)) return false;
     if (savedPosition) return savedPosition;

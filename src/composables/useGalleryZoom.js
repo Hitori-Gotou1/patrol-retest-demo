@@ -24,6 +24,17 @@ export function useGalleryZoom(options) {
   const fitted = computed(() => scale.value === 1 && !atOriginalSize.value);
   const zoomLabel = computed(() => `${Math.round(scale.value * 100)}%`);
   const imageTransform = computed(() => ({ width: `${size.value.width}px`, height: `${size.value.height}px`, transform: `translate(${x.value}px, ${y.value}px) scale(${scale.value})` }));
+  const viewport = computed(() => {
+    const w = size.value.width * scale.value, h = size.value.height * scale.value;
+    if (!w || !h) return null;
+    const width = Math.min(1, available.value.width / w);
+    const height = Math.min(1, available.value.height / h);
+    return {
+      left: ((1 - width) / 2 - x.value / w) * 100 + '%',
+      top: ((1 - height) / 2 - y.value / h) * 100 + '%',
+      width: width * 100 + '%', height: height * 100 + '%'
+    };
+  });
   let observer;
   let pinch;
   let lastTap;
@@ -57,7 +68,7 @@ export function useGalleryZoom(options) {
     const previous = scale.value;
     const value = Math.max(minScale.value, Math.min(maxScale.value, next));
     if (clientX != null && surface.value) {
-      const bounds = pinch?.bounds || surface.value.getBoundingClientRect();
+      const bounds = surface.value.getBoundingClientRect();
       const anchorX = clientX - bounds.left - bounds.width / 2;
       const anchorY = clientY - bounds.top - bounds.height / 2;
       x.value = anchorX - (anchorX - x.value) * value / previous;
@@ -72,7 +83,7 @@ export function useGalleryZoom(options) {
   function doubleClick(event) { if (Date.now() - lastTouchZoom < 500 || event.sourceCapabilities?.firesTouchEvents) return; toggle(event); }
   function distance() { const [a, b] = [...pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); }
   function pointerDown(event) {
-    if (event.button != null && event.button !== 0) return;
+    if (pointers.size >= 2 || (event.button != null && event.button !== 0)) return;
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (pointers.size === 1) {
       const candidate = fitted.value && swipe.neighbors.value.length > 0;
@@ -82,9 +93,16 @@ export function useGalleryZoom(options) {
     if (pointers.size === 2) {
       swipe.stop();
       lastTap = pointerOrigin = null;
-      pinch = { distance: distance(), scale: scale.value, bounds: surface.value.getBoundingClientRect() };
+      const [a,b] = [...pointers.values()];
+      const bounds = surface.value.getBoundingClientRect();
+      // Anchor the point in image space once, even when both fingers move together.
+      pinch = {
+        distance: Math.max(1, distance()), scale: scale.value,
+        cx: bounds.left + bounds.width / 2, cy: bounds.top + bounds.height / 2,
+        x: (a.x + b.x) / 2 - x.value, y: (a.y + b.y) / 2 - y.value
+      };
     }
-    if (zoomed.value || pointerOrigin?.candidate) { try { surface.value?.setPointerCapture?.(event.pointerId); } catch { /* A detached or cancelled pointer can no longer be captured. */ } }
+    if (pinch || zoomed.value || pointerOrigin?.candidate) { try { surface.value?.setPointerCapture?.(event.pointerId); } catch { /* A detached or cancelled pointer can no longer be captured. */ } }
   }
   function pointerMove(event) {
     if (!pointers.has(event.pointerId)) return;
@@ -92,7 +110,12 @@ export function useGalleryZoom(options) {
     if (pointers.size === 2 && pinch) {
       if (event.cancelable) event.preventDefault();
       const [a, b] = [...pointers.values()];
-      setZoom(pinch.scale * distance() / Math.max(1, pinch.distance), (a.x + b.x) / 2, (a.y + b.y) / 2);
+      atOriginalSize.value = false;
+      scale.value = Math.max(minScale.value, Math.min(maxScale.value, pinch.scale * distance() / pinch.distance));
+      const ratio = scale.value / pinch.scale;
+      x.value = (a.x + b.x) / 2 - pinch.cx - (pinch.x - pinch.cx) * ratio;
+      y.value = (a.y + b.y) / 2 - pinch.cy - (pinch.y - pinch.cy) * ratio;
+      clamp();
       return;
     }
     if (pointers.size !== 1 || !pointerOrigin) return;
@@ -112,11 +135,20 @@ export function useGalleryZoom(options) {
     dragging.value = true;
     x.value = pointerOrigin.panX + dx; y.value = pointerOrigin.panY + dy;
     clamp();
+    // Drop overshoot at the edge so a reversal responds on the first pixel.
+    Object.assign(pointerOrigin, { x: event.clientX, y: event.clientY, panX: x.value, panY: y.value, moved: true });
   }
   function pointerUp(event) {
     if (!pointers.delete(event.pointerId)) return;
     dragging.value = false;
-    if (pointers.size || !pointerOrigin) { pinch = null; return; }
+    if (pinch && pointers.size === 1) {
+      const [point] = pointers.values();
+      pointerOrigin = { ...point, panX: x.value, panY: y.value, moved: true, candidate: false };
+      pinch = null;
+      lastTouchZoom = Date.now();
+      return;
+    }
+    if (!pointerOrigin) return;
     const origin = pointerOrigin;
     pointerOrigin = null; pinch = null;
     const dx = event.clientX - origin.x; const dy = event.clientY - origin.y;
@@ -167,5 +199,5 @@ export function useGalleryZoom(options) {
     if (surface.value) { observer = new ResizeObserver(measure); observer.observe(surface.value); }
   }, { flush: 'post' });
   onBeforeUnmount(() => observer?.disconnect());
-  return { swipe, scale, minScale, maxScale, zoomed, fitted, imageRatio, zoomLabel, imageTransform, dragging, imageLoaded, reset, fit, oneToOne, setZoom, toggle, doubleClick, pointerDown, pointerMove, pointerUp, pointerCancel, panKeyboard };
+  return { swipe, viewport, scale, minScale, maxScale, zoomed, fitted, imageRatio, zoomLabel, imageTransform, dragging, imageLoaded, reset, fit, oneToOne, setZoom, toggle, doubleClick, pointerDown, pointerMove, pointerUp, pointerCancel, panKeyboard };
 }

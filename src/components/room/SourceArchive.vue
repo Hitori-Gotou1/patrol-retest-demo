@@ -1,7 +1,7 @@
 <script setup>
 import '../../styles/review-folio.css';
-import { computed, nextTick, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { computed, nextTick, reactive, ref, watch } from 'vue';
+import { onBeforeRouteLeave, useRoute } from 'vue-router';
 import { galleryImages } from '../../data/gallery.js';
 import { withAttribution } from '../../data/galleryAttributions.js';
 import registry from '../../data/gallery-attributions.json' with { type:'json' };
@@ -24,7 +24,33 @@ const rows = computed(() => {
 });
 const activeRecord = computed(() => typeof route.query.source==='string' ? byId.get(route.query.source) : undefined);
 const draft = ref(loadLocal(draftKey,{},value => value && typeof value==='object' && !Array.isArray(value) ? value : {}));
-const creatorName = ref(''), original = ref(''), profile = ref('');
+// Keep incomplete values out of both persistent storage and exported credits.
+const edits = reactive(new Map());
+const current = computed(() => byId.get(selected.value));
+const fields = computed(() => edits.get(selected.value));
+function savedFields(id) {
+  const record = draft.value[id] || registry[id] || {};
+  return { creator:record.creator || '', sourceUrl:record.sourceUrl || '', creatorUrl:record.creatorUrl || '' };
+}
+const changed = computed(() => {
+  const ids = new Set();
+  for (const [id, values] of edits) {
+    const saved = savedFields(id);
+    if (Object.keys(saved).some(key => values[key] !== saved[key])) ids.add(id);
+  }
+  return ids;
+});
+function warn(event) {
+  event.preventDefault();
+  event.returnValue = true;
+}
+watch(() => changed.value.size > 0, (dirty, _, cleanup) => {
+  if (!dirty) return;
+  window.addEventListener('beforeunload',warn);
+  cleanup(() => window.removeEventListener('beforeunload',warn));
+});
+onBeforeRouteLeave(() => !changed.value.size ||
+  window.confirm('还有 ' + changed.value.size + ' 幅画的来源未保存。确定放弃这些改动并离开吗？'));
 const method = image => image.method.replace(/^AI生成/,'AI 生成');
 const host = url => url ? new URL(url).hostname : '';
 watch(activeRecord,entry => {
@@ -34,16 +60,13 @@ watch(activeRecord,entry => {
   query.value = entry.title;
 }, { immediate:true });
 
-function choose() {
-  const record = draft.value[selected.value] || registry[selected.value] || {};
-  creatorName.value = record.creator || '';
-  original.value = record.sourceUrl || '';
-  profile.value = record.creatorUrl || '';
+function choose(id) {
+  if (byId.has(id) && !edits.has(id)) edits.set(id, savedFields(id));
+  selected.value = id;
   message.value = '';
 }
 async function startDraft(id) {
-  selected.value = id;
-  choose();
+  choose(id);
   view.value = 'draft';
   await nextTick();
   draftInput.value?.focus({ preventScroll:true });
@@ -52,22 +75,24 @@ async function startDraft(id) {
 function save() {
   try {
     if (!byId.has(selected.value)) throw new Error('先选择图片。');
-    if (!creatorName.value.trim()) throw new Error('先填写核实后的作者名。');
-    const sourceUrl = httpsLink(original.value);
-    const creatorUrl = httpsLink(profile.value);
+    if (!fields.value.creator.trim()) throw new Error('先填写核实后的作者名。');
+    const sourceUrl = httpsLink(fields.value.sourceUrl);
+    const creatorUrl = httpsLink(fields.value.creatorUrl);
     if (!sourceUrl) throw new Error('请填写原作的 HTTPS 发布链接。');
-    if (profile.value && !creatorUrl) throw new Error('画师主页需要 HTTPS 链接。');
-    draft.value = { ...draft.value,[selected.value]:{
-      creator:creatorName.value.trim().slice(0,100), sourceUrl, creatorUrl, status:'documented',
+    if (fields.value.creatorUrl && !creatorUrl) throw new Error('画师主页需要 HTTPS 链接。');
+    const next = { ...draft.value,[selected.value]:{
+      creator:fields.value.creator.trim().slice(0,100), sourceUrl, creatorUrl, status:'documented',
       method:'站主整理的原作来源', note:'请在发布前核对原发布页的署名。'
     } };
-    if (!saveLocal(draftKey,draft.value)) throw new Error('草稿未能保存，请先导出来源表。');
+    if (!saveLocal(draftKey,next)) throw new Error('本机保存失败，填写内容仍在本页，请复制备份后再试。');
+    draft.value = next;
+    edits.set(selected.value,savedFields(selected.value));
     message.value = '这条来源草稿已保存在本机。';
   } catch (error) { message.value = error.message; }
 }
 function exportRegistry() {
   downloadJson({ ...registry,...draft.value },'hitori-gallery-attributions.json');
-  message.value = '已导出来源表，供站主核对并更新公开档案。';
+  message.value = changed.value.size ? '已导出已保存的版本，未包含临时改动。' : '已导出来源表，供站主核对并更新公开档案。';
 }
 </script>
 
@@ -115,14 +140,22 @@ function exportRegistry() {
       </section>
       <section ref="draftFields" class="source-drafts" aria-labelledby="draft-folder-title">
         <div class="source-folder-head"><h3 id="draft-folder-title">站主整理来源表</h3><span>{{ Object.keys(draft).length }} 条本机草稿</span></div>
-        <p>补录只保存在这台设备。导出来源表后，可以核对并更新已发布档案。</p>
+        <p>切换收藏时保留填写内容。标有 ✎ 的记录还未保存。</p>
         <div class="source-form">
-          <label class="room-field">选择收藏<select v-model="selected" @change="choose"><option value="">请选择图片</option><option v-for="image in images" :key="image.id" :value="image.id">{{ image.title }} · {{ image.id }}</option></select></label>
-          <span v-if="selected && draft[selected]" class="draft-badge">当前读到的是已保存的本机草稿</span>
-          <label class="room-field">画师 / 原作者<input ref="draftInput" v-model="creatorName" maxlength="100"></label>
-          <label class="room-field">原作发布链接<input v-model="original" type="url" maxlength="1000"></label>
-          <label class="room-field">画师主页（选填）<input v-model="profile" type="url" maxlength="1000"></label>
-          <div class="room-actions"><button type="button" @click="save">保存来源草稿</button><button type="button" @click="exportRegistry">导出来源表 JSON</button></div>
+          <label class="room-field">选择收藏<select :value="selected" @change="choose($event.target.value)"><option value="">请选择图片</option><option v-for="image in images" :key="image.id" :value="image.id">{{ changed.has(image.id) ? "✎ " : "" }}{{ image.title }} · {{ image.id }}</option></select></label>
+          <template v-if="current" :key="selected">
+            <div class="source-slip">
+              <img :src="assetUrl(current.thumbnail || current.src)" alt="">
+              <div><strong>{{ current.title }}</strong><code>{{ selected }}</code>
+                <span role="status">{{ changed.has(selected) ? '✎ 有改动，未保存' : draft[selected] ? '已保存的本机草稿' : registry[selected] ? '已发布资料' : '等待填写' }}</span>
+              </div>
+            </div>
+            <label class="room-field">画师 / 原作者<input ref="draftInput" v-model="fields.creator" maxlength="100"></label>
+            <label class="room-field">原作发布链接<input v-model="fields.sourceUrl" type="url" maxlength="1000"></label>
+            <label class="room-field">画师主页（选填）<input v-model="fields.creatorUrl" type="url" maxlength="1000"></label>
+          </template>
+          <small>{{ changed.size ? changed.size + ' 幅有改动，导出只含已保存版本。' : '仅保存在这台设备，离开前请保存。' }}</small>
+          <div class="room-actions"><button type="button" :disabled="!current" @click="save">保存来源草稿</button><button type="button" @click="exportRegistry">导出来源表 JSON</button></div>
         </div>
         <p class="room-status" role="status">{{ message }}</p>
       </section>
@@ -131,6 +164,15 @@ function exportRegistry() {
 </template>
 
 <style scoped>
+.source-slip { display:grid; grid-template-columns:32% minmax(0,1fr); gap:10px; align-items:center; padding:7px; background:#fff9ef; border:1px solid #d5bfa7; border-left:4px solid #a67c51; color:#442c37; }
+.source-slip img { width:100%; height:60px; object-fit:contain; }
+.source-slip div { display:grid; gap:2px; overflow-wrap:anywhere; font-size:14px; }
+.source-slip code { font-size:11px; }
+.source-slip span, .source-form small { color:#83441a; font-size:12px; }
+@media(prefers-reduced-motion:no-preference) {
+  :global(html[data-motion=normal] .source-slip img) { animation:slip-in .12s ease-out; }
+}
+@keyframes slip-in { from { opacity:.45; } }
 .source-library { display:grid; grid-template-columns:minmax(0,1.55fr) minmax(250px,.75fr); gap:clamp(10px,2vw,20px); align-items:start; }
 .source-records,.source-drafts { min-width:0; background:#f1dfcd; border:1px solid #b89a9e; }
 .source-folder-head { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px 8px; padding:9px 12px; background:#e2c8d4; color:#53384e; }

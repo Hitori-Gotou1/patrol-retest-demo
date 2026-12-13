@@ -853,3 +853,49 @@ body:has(.festival-page) .room-companion { display: none; }
   .fest-readings th, .fest-readings td { padding-inline: 6px; }
   .festival-page .fest-modebar.fest-sound-takes .fest-sound-take { padding-inline: 8px; }
 }
+
+/* Single cover and spreads share the same footprint, including the page controls. */
+.fest-paper-pages.fest-reader {
+  display:grid; height:579px; grid-template-columns:minmax(0,378px);
+  grid-template-rows:minmax(0,1fr); justify-items:center; padding:12px 5px;
+}
+.fest-reader.fest-double {
+  grid-template-columns:repeat(2,minmax(0,358px));
+  grid-template-rows:minmax(0,1fr) 44px; gap:6px 2px;
+}
+.fest-paper-pages.fest-reader > .fest-art {
+  width:auto; height:100%; max-width:100%; max-height:100%; align-self:center;
+  aspect-ratio:297/420; object-fit:contain;
+}
+.fest-reader.fest-double > .fest-art { cursor:pointer; }
+.fest-reader.fest-double > .fest-art:first-child { justify-self:end; }
+.fest-reader.fest-double > .fest-art:nth-child(2) { justify-self:start; }
+.festival-page .fest-reader .fest-leaf {
+  width:100%; min-width:0; height:44px; padding:4px; background:#39272a;
+  color:#f8e2cb; border:1px solid #987568; border-radius:0; font-size:14px;
+}
+.fest-leaf span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.festival-page .fest-reader .fest-leaf[aria-pressed=true] {
+  background:#f5dec3; color:#4b2f35; font-weight:700; box-shadow:inset 0 -4px #b06168;
+}
+.fest-excerpt { display:none; }
+.fest-fulltext { width:min(90vw,30rem); max-height:85dvh; overflow:auto; background:#fff4e4; color:#4e343a; padding:20px; border:1px solid #966258; overflow-wrap:anywhere; }
+.fest-fulltext p { white-space:pre-wrap; line-height:1.8; }
+.fest-fulltext::backdrop { background:#221622ad; }
+@media(max-width:790px) {
+  .fest-paper-pages.fest-reader { height:clamp(401px,116.67vw,510px); padding:7px 4px; }
+  .fest-reader.fest-double { grid-template-rows:minmax(0,1fr) 44px 134px; }
+  .festival-page .fest-reader .fest-leaf { font-size:13px; }
+  .fest-excerpt {
+    display:block; grid-column:1/-1; width:100%; height:100%; padding:4px 10px;
+    background:#fff1df; color:#4e343a; overflow:hidden;
+  }
+  .fest-excerpt div { display:flex; gap:4px; align-items:center; color:#814753; font-size:12px; }
+  .fest-excerpt b { margin-right:auto; }
+  .festival-page .fest-excerpt button { background:transparent; color:#763a4c; min-height:44px; border:0; padding:3px; font-size:13px; }
+  .fest-excerpt p {
+    margin:0; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;
+    font:15px/26px var(--serif,serif); overflow-wrap:anywhere;
+    background:repeating-linear-gradient(transparent 0 25px,#e7cbb8 25px 26px);
+  }
+}

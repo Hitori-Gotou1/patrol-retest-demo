@@ -162,6 +162,8 @@ def main_journey(browser):
     capture(page, '01-活动室入口.png')
     page.get_by_role('button', name='全部玩法', exact=False).click()
     expect(page.locator('#room-directory').get_by_role('link', name='地下文化祭', exact=True)).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(page.locator('#room-directory')).not_to_be_visible()
     page.get_by_role('button', name='打开全站搜索与设置').click()
     page.locator('#site-search').fill('琴盒布章社')
     expect(page.locator('.site-search-results').get_by_role('link', name='琴盒布章社', exact=False)).to_have_attribute('href', '#/room/festival/patch')

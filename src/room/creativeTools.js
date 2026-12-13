@@ -10,7 +10,7 @@ export const comicLayouts = [{ id: 'grid', label: '两列四格' }, { id: 'verti
 export const graffitiFormats = [{ id: 'wall', label: '演出墙 · 横向' }, { id: 'poster', label: '小海报 · 竖向' }];
 export const graffitiTools = [{ id: 'pen', label: '画笔' }, { id: 'eraser', label: '橡皮' }, { id: 'stamp', label: '印章' }];
 const ids=['hitori','nijika','ryo','kita'];
-export function newComic(){return {version:1,title:'今天，也一起。',layout:'grid',panels:Array.from({length:4},(_,i)=>({scene:comicScenes[i%3].id,caption:['放学以后','排练之前','稍微有点紧张','不过，大家都在'][i],dialogue:['今、今天要练哪一段？','从第一小节开始吧。','我来数拍子。','一、二、三、四！'][i],objects:[{key:`a${i}`,id:ids[i],x:190,y:265,scale:1},{key:`b${i}`,id:ids[(i+1)%4],x:410,y:265,scale:1}]}))};}
+export function newComic(){return {version:1,title:'今天，也一起。',layout:'grid',panels:Array.from({length:4},(_,i)=>({scene:comicScenes[i%3].id,caption:['放学以后','排练之前','稍微有点紧张','不过，大家都在'][i],dialogue:['今、今天要练哪一段？','从第一小节开始吧。','我来数拍子。','一、二、三、四！'][i],objects:[{key:`a${i}`,id:ids[i],x:190,y:265,scale:1,autoSeat:true},{key:`b${i}`,id:ids[(i+1)%4],x:410,y:265,scale:1,autoSeat:true}]}))};}
 function validateComicPanel(panel, index) {
   if (!panel || !Array.isArray(panel.objects) || panel.objects.length > 4) throw new Error('角色数据无效。');
   const keys = new Set();
@@ -23,7 +23,7 @@ function validateComicPanel(panel, index) {
     }
     keys.add(key);
     if (!speaker && panel.speaker && panel.speaker === object.key) speaker = key;
-    return { key, id:object.id, x:number(object.x,35,565,190), y:number(object.y,190,325,265), scale:number(object.scale,.6,1.5,1) };
+    return { key, ...(object.autoSeat === true ? { autoSeat:true } : {}), id:object.id, x:number(object.x,35,565,190), y:number(object.y,190,325,265), scale:number(object.scale,.6,1.5,1) };
   });
   return {
     scene:comicScenes.some(scene => scene.id === panel.scene) ? panel.scene : 'room',
