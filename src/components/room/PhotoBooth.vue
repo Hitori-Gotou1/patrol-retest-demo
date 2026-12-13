@@ -1,4 +1,5 @@
 <script setup>
+import { layoutPhotoCaption } from '../../room/svgLabel.js';
 import PhotoPaper from './PhotoPaper.vue';
 import EditorWorkspace from '../tools/EditorWorkspace.vue';
 import TemplateLibrary from '../tools/TemplateLibrary.vue';
@@ -15,6 +16,11 @@ const prints = ref(0);
 const stage = computed(() => paper.value?.svg);
 const objects = computed(() => state.value.objects);
 const captionFont = computed(() => photoCaptionFonts.find(font => font.id === state.value.captionFont) || photoCaptionFonts[0]);
+const captionText = computed({
+  get: () => state.value.caption,
+  set: text => { state.value.caption = text.replace(/[\r\n]+/g,' '); }
+});
+const proof = computed(() => layoutPhotoCaption(state.value.caption,captionFont.value.family));
 const editor = useStageEditor(stage, objects, { width: 720, height: 900, minY: 140, maxY: 720 });
 const selected = computed(() => objects.value.find(o => o.key === editor.selectedKey.value));
 const character = item => cast.find(c => c.id === item.id);
@@ -53,7 +59,7 @@ async function exportPhoto() {
     </header>
     <EditorWorkspace class="photo-workspace" title="拍贴编辑" :save-label="busy ? '冲洗中…' : '保存合影 PNG'" save-id="photo-export" :saving="busy" toolbar-tools @save="exportPhoto"><template #canvas>
       <div class="room-console photo-preview">
-        <div class="photo-paper">
+        <div class="photo-paper" :class="{long:proof.lines.length>1}">
           <PhotoPaper ref="paper" class="play-editor-svg" :photo="state" :editor="editor" label="合影编辑画布"/>
         </div>
         <div class="photo-output" aria-hidden="true">
@@ -65,7 +71,14 @@ async function exportPhoto() {
       <div class="play-settings">
         <h3 class="play-subheading">谁来入镜？</h3><div class="play-palette"><button v-for="person in cast" :key="person.id" type="button" :aria-pressed="objects.some(o=>o.id===person.id)" :class="{ 'is-editing': selected?.id === person.id }" @click="toggleCast(person)"><img :src="asset(person.thumbnail || person.image)" alt="" width="52" height="52">{{ person.name }}</button></div>
         <h3 class="play-subheading">加一点小心情</h3><div class="play-toolbar"><button v-for="item in stickers" :key="item.id" type="button" :aria-label="`添加${item.name}贴纸`" :class="{ 'is-editing': selected?.id === item.id }" @click="add(item.id)">{{ item.text }}</button></div>
-        <label class="room-field" for="photo-caption">相片上的一句话<input id="photo-caption" v-model="state.caption" maxlength="36"></label>
+        <label class="room-field" for="photo-caption"><span>相片上的一句话 <small>{{state.caption.length}} / 36</small></span>
+          <textarea id="photo-caption" rows="2" v-model="captionText" maxlength="36"></textarea>
+        </label>
+        <div v-if="proof.lines.length>1" aria-label="相纸断行校样" class="caption-proof">
+          <svg viewBox="0 0 660 90" :style="{fontFamily:captionFont.family}" aria-hidden="true">
+            <text v-for="(line,i) in proof.lines" :key="i" x="330" :y="35+i*40" text-anchor="middle" :font-size="proof.fontSize" font-weight="600" fill="currentColor">{{line}}</text>
+          </svg>
+        </div>
         <div class="play-toolbar photo-fonts" role="group" aria-label="相片文字字体">
           <button v-for="font in photoCaptionFonts" :key="font.id" type="button" :aria-label="`相片文字字体：${font.label}`" :aria-pressed="captionFont.id === font.id" @click="chooseCaptionFont(font.id)">{{ font.label }}</button>
         </div>
@@ -136,4 +149,12 @@ async function exportPhoto() {
   .photo-room :deep(.tools-collapsed.is-fullscreen .editor-workspace-body) { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { .photo-output span { animation: none; } }
+
+#photo-caption { resize:vertical;min-height:72px;line-height:1.5;font-size:16px; text-wrap:pretty }
+label[for=photo-caption] small { float:right;color:#7c4357 }
+.caption-proof { margin:4px 0 12px;background:#fff9ec;color:#612f46;border-block:1px solid #c6a694;padding:5px }
+.caption-proof svg { display:block;width:100% }
+@media (max-width:700px) and (min-height:740px) {
+  .photo-room :deep(.editor-workspace:not(.is-fullscreen)) .photo-paper.long { --photo-paper-limit:19rem; --photo-paper-viewport-limit:35dvh }
+}
 </style>

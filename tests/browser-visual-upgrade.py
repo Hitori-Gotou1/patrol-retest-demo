@@ -140,7 +140,7 @@ def test_photos(browser):
     assert page.locator('#lightbox-count').inner_text().startswith('07')
     share=page.url
     page.go_back();expect(page.locator('#lightbox')).to_be_hidden()
-    expect(page.locator('.gallery-image-button').first).to_be_focused()
+    expect(page.locator('.gallery-image-button').nth(6)).to_be_focused()
     page.go_forward();expect(page.locator('#lightbox')).to_be_visible()
     page.locator('#lightbox-close').click();expect(page.locator('#lightbox')).to_be_hidden()
     page.locator('.gallery-filter-toggle').click();expect(page.locator('#gallery-advanced')).to_have_attribute('aria-hidden','false')

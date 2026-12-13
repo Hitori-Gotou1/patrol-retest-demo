@@ -87,6 +87,7 @@ const router = createRouter({
       && (to.hash === from.hash || (to.query.image != null && from.query.image == null && !from.hash && to.hash === '#gallery'))) return false;
     if (to.path.startsWith('/collections/') && to.path === from.path
       && (to.query.image != null || from.query.image != null)) return false;
+    if (to.path === '/room/concert' && from.path === to.path && to.query.poster !== from.query.poster) return false;
     const card = songForCard(to);
     const song = songForNote(to);
     if (card || song) {

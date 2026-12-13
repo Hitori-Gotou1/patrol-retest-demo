@@ -236,7 +236,7 @@ def test_history_and_clipboard(browser):
     assert shared == BASE + '#/?image=quiet-guitar#gallery', shared
     page.go_back()
     expect(page.locator('#lightbox')).to_be_hidden()
-    expect(page.locator('.gallery-image-button').first).to_be_focused()
+    expect(page.locator('.gallery-image-button').nth(1)).to_be_focused()
     page.go_forward()
     expect(page.locator('#lightbox-title')).to_have_text('把心事，弹给夜晚听')
     page.keyboard.press('Escape')

@@ -2,7 +2,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router';
 import { galleryRouteImage } from '../services/galleryDiscovery.js';
 
-export function useGalleryPreview({ allImages, images, section, lightbox, loading, findImage, album, motion }) {
+export function useGalleryPreview({ allImages, images, section, lightbox, loading, findImage, album, motion, restoreWall }) {
   const route = useRoute();
   const router = useRouter();
   const selectedId = ref('');
@@ -47,11 +47,14 @@ export function useGalleryPreview({ allImages, images, section, lightbox, loadin
     gestureTarget = requestedId = null;
     motion?.reset();
     const last = selectedId.value;
-    selectedId.value = '';
-    if (!dialogOpen.value) return;
+    if (!dialogOpen.value) { selectedId.value = ''; return; }
     dialogOpen.value = false;
     document.body.style.overflow = originalOverflow;
+    const origin = returnFocus?.closest('#gallery-grid .gallery-image-button');
+    const returning = mounted && !album && origin && restoreWall?.(origin);
+    selectedId.value = '';
     if (mounted && album) { restoreLeaf(last); return; }
+    if (returning) return;
     const originId = returnFocus?.dataset.photoId || returnFocus?.dataset.previewId;
     const stillInResults = !originId || images.value.some(item => item.id === originId);
     const validFocus = returnFocus?.isConnected && stillInResults && !returnFocus.closest('.photo-card-leave-active');

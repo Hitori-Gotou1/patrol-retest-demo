@@ -1,6 +1,6 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { community, guestbookSubmissionUrl, validateGuestbookWall } from '../../room/guestbook.js';
+import { computed, nextTick, watch, onBeforeUnmount, onMounted, ref } from 'vue';
+import { community, guestbookProblems, guestbookSubmissionUrl, validateGuestbookWall } from '../../room/guestbook.js';
 const kind = ref('留言'), nickname = ref(''), message = ref(''), song = ref(''), link = ref(''), consent = ref(false);
 const wall = ref({ posts: [], updatedAt: null }), loading = ref(false), feedback = ref(''), error = ref('');
 const issueList = `https://github.com/${community.repository}/issues?q=${encodeURIComponent(`is:issue label:${community.pendingLabel}`)}`;
@@ -19,10 +19,34 @@ async function refresh() {
   } catch { if (alive) error.value = '暂时无法读取来信，可以稍后刷新，或到 GitHub 查看。'; }
   finally { clearTimeout(timeout); if (alive) loading.value = false; }
 }
-function prepare(event) {
+const attempted = ref(false);
+const issues = computed(() => attempted.value ? guestbookProblems(draft.value,consent.value) : {});
+const missing = computed(() => Object.keys(issues.value));
+watch([draft, consent], () => { feedback.value=''; });
+function attributes(key) {
+  return issues.value[key] ? {'aria-invalid':true,'aria-describedby':'error-'+key} : {};
+}
+function focusProblem() {
+  const field = document.getElementById('letter-'+missing.value[0]);
+  if (!field) return;
+  const rect = field.closest('label').getBoundingClientRect();
+  const safe = (document.querySelector('.site-navigation-header')?.getBoundingClientRect().bottom || 0)+16;
+  const bottom = window.visualViewport?.height || innerHeight;
+  if (rect.top < safe || rect.bottom > bottom-16 || matchMedia('(max-width:700px)').matches) {
+    window.scrollBy({top:rect.top-safe,behavior:'instant'});
+  }
+  field.focus({preventScroll:true});
+}
+async function prepare(event) {
+  attempted.value = true;
   feedback.value = '';
+  if (missing.value.length) {
+    event.preventDefault();
+    await nextTick();
+    focusProblem();
+    return;
+  }
   try {
-    if (!consent.value) throw new Error('请先确认公开提交说明。');
     guestbookSubmissionUrl(draft.value);
     feedback.value = '请在 GitHub 页面确认提交。审核通过后，来信会随小屋更新展示。';
   } catch (error) { event.preventDefault(); feedback.value = error.message; }
@@ -45,30 +69,33 @@ onBeforeUnmount(() => { alive = false; request?.abort(); });
         </header>
         <label v-if="kind === '点歌'" class="room-field guestbook-song" for="letter-song">
           歌曲 / 演奏者（必填）
-          <input id="letter-song" v-model="song" maxlength="120" required>
-        </label>
+          <input id="letter-song" v-bind="attributes('song')" v-model="song" maxlength="120" required>
+        <span v-if="issues.song" id="error-song" class="letter-error">{{issues.song}}</span></label>
         <label class="room-field guestbook-writing" for="letter-message">
           {{ kind === '点歌' ? '为什么推荐这首歌？' : '想说的话' }}
-          <textarea id="letter-message" v-model="message" rows="5" maxlength="600" required placeholder="写下一句感想，或说说为什么推荐这首歌。"></textarea>
+          <textarea id="letter-message" v-bind="attributes('message')" v-model="message" rows="5" maxlength="600" required placeholder="写下一句感想，或说说为什么推荐这首歌。"></textarea>
           <span class="letter-count">{{ message.length }} / 600 字</span>
-        </label>
+        <span v-if="issues.message" id="error-message" class="letter-error">{{issues.message}}</span></label>
         <label v-if="kind === '留言'" class="room-field guestbook-song song-optional" for="letter-song">
           歌曲 / 演奏者（选填）
-          <input id="letter-song" v-model="song" maxlength="120">
-        </label>
+          <input id="letter-song" v-bind="attributes('song')" v-model="song" maxlength="120">
+        <span v-if="issues.song" id="error-song" class="letter-error">{{issues.song}}</span></label>
         <div class="guestbook-sign">
-          <label class="room-field" for="letter-name">昵称（选填）<input id="letter-name" v-model="nickname" maxlength="40" autocomplete="nickname"></label>
-          <label class="room-field" for="letter-link">推荐链接（HTTPS，选填）<input id="letter-link" v-model="link" type="url" maxlength="1000" placeholder="https://…"></label>
+          <label class="room-field" for="letter-name">昵称（选填）<input id="letter-name" v-bind="attributes('name')" v-model="nickname" maxlength="40" autocomplete="nickname"><span v-if="issues.name" id="error-name" class="letter-error">{{issues.name}}</span></label>
+          <label class="room-field" for="letter-link">推荐链接（HTTPS，选填）<input id="letter-link" v-bind="attributes('link')" v-model="link" type="url" maxlength="1000" placeholder="https://…"><span v-if="issues.link" id="error-link" class="letter-error">{{issues.link}}</span></label>
         </div>
         <label class="room-check guestbook-consent">
-          <input id="letter-consent" v-model="consent" type="checkbox">我知道内容会公开在 GitHub，审核通过后才在小屋展示。
-        </label>
+          <input id="letter-consent" v-bind="attributes('consent')" v-model="consent" type="checkbox">我知道内容会公开在 GitHub，审核通过后才在小屋展示。
+        <span v-if="issues.consent" id="error-consent" class="letter-error">{{issues.consent}}</span></label>
         <div class="room-actions guestbook-send">
-          <a class="room-button primary" :href="submission || '#guestbook-title'" target="_blank" rel="noopener noreferrer" @click="prepare">在 GitHub 确认提交 ↗</a>
+          <a class="room-button primary" :href="(consent && submission) || '#guestbook-title'" target="_blank" rel="noopener noreferrer" @click="prepare">在 GitHub 确认提交 ↗</a>
           <a class="room-button" :href="issueList" target="_blank" rel="noopener noreferrer">查看来信 / 站主审核 ↗</a>
         </div>
         <p class="review-notice">填写的内容会随链接带到 GitHub。请在那里登录并确认提交。</p>
-        <p class="room-status guestbook-feedback" role="status">{{ feedback }}</p>
+        <div class="room-status guestbook-feedback" role="status">
+          <button v-if="missing.length" type="button" @click="focusProblem">还有 {{ missing.length }} 项待改 · {{ issues[missing[0]] }} ↑</button>
+          <template v-else>{{ feedback }}</template>
+        </div>
       </form>
       <section class="guestbook-received" aria-labelledby="guestbook-received">
         <div class="guestbook-wall-head">
@@ -151,4 +178,11 @@ onBeforeUnmount(() => { alive = false; request?.abort(); });
   .guestbook-sign { gap:0; }
   .guestbook-paper-head .room-field { max-width:105px; }
 }
+
+.guestbook-paper label:has([aria-invalid=true]) { background:#fae3e3;border-left:4px solid #963654;padding:10px;flex-wrap:wrap }
+.guestbook-paper [aria-invalid=true] { outline:2px solid #963654;outline-offset:1px }
+.letter-error { display:block;color:#802741;font-size:14px;line-height:1.6;font-weight:600;margin-top:6px }
+.guestbook-feedback button { min-height:44px;text-align:left;color:#78213d;background:#ffefea;border:1px solid #b87e83 }
+@media(prefers-reduced-motion:no-preference){ html[data-motion=normal] .letter-error {animation:ink .12s ease-out} }
+@keyframes ink {from{opacity:.4}}
 </style>

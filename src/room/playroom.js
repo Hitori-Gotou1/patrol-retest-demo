@@ -1,3 +1,4 @@
+import { frameSize } from './wallFrames.js';
 import {rasterData} from '../services/safeMedia.js';
 import { cast, stickers, photoCaptionFonts, roomProps, walkPlaces, searchObjects, concertOptions, concertEvents, ambientLayers } from '../data/playroom.js';
 
@@ -19,6 +20,8 @@ export function validateObjects(value, mode) {
     };
     if (mode === 'room') {
       if (o.layer === 'behind' || o.layer === 'front') item.layer = o.layer;
+      if (o.artwork && ['portrait','square','landscape'].includes(o.frame)) item.frame = o.frame;
+      if (o.artwork && typeof o.workId === 'string') item.workId = o.workId.slice(0,120);
       if (o.artwork) Object.assign(item, { artwork: o.artwork, artTitle: String(o.artTitle || '我的作品').slice(0, 60) });
     }
     return item;
@@ -36,8 +39,9 @@ export const roomSize = { width: 960, height: 620 };
 export const roomViewBox = `0 0 ${roomSize.width} ${roomSize.height}`;
 export const roomPlacement = item => `translate(${item.x},${item.y}) rotate(${item.rotation}) scale(${item.size})`;
 export function roomObjectBounds(item) {
-  const { w, h } = roomProps.find(prop => prop.id === item.id);
-  return { x: -w / 2 - 8, y: -h / 2 - 8, width: w + 16, height: h + 16 };
+  const { w, h } = frameSize(item);
+  const pad = item.artwork ? 2 : 8;
+  return { x: -w / 2 - pad, y: -h / 2 - pad, width: w + 2*pad, height: h + 2*pad };
 }
 export function validateRoom(v) {
   if (!v || v.version !== 1 || !Array.isArray(v.objects)) throw new Error('invalid room');
@@ -98,5 +102,17 @@ export function validateConcertDraft(v) {
   const plan=validateConcert(v.plan),eventId=concertEvents.some(e=>e.id===v.eventId)?v.eventId:'rain';
   const phase=['plan','event','result'].includes(v.phase)?v.phase:'plan';
   if(phase==='result')resolveConcert(plan,eventId,v.choiceId);
-  return {version:1,phase,plan,eventId,choiceId:String(v.choiceId||''),history:(Array.isArray(v.history)?v.history:[]).slice(0,5).filter(x=>x&&typeof x.name==='string'&&typeof x.grade==='string').map(x=>({name:x.name.slice(0,28),grade:x.grade.slice(0,28),audience:Math.round(clamp(x.audience,0,100)),quality:Math.round(clamp(x.quality,0,100))}))};
+  const history = (Array.isArray(v.history) ? v.history : []).slice(0,5)
+    .filter(x=>x && typeof x.name==='string' && typeof x.grade==='string')
+    .map(x=>{
+      const record = {name:x.name.slice(0,28), grade:x.grade.slice(0,28),
+        audience:Math.round(clamp(x.audience,0,100)), quality:Math.round(clamp(x.quality,0,100))};
+      // Older scores have no stage palette. Never infer it from the current plan.
+      if (Number.isSafeInteger(x.serial) && x.serial>0 && concertOptions.lights.choices.some(c=>c.id===x.light)
+          && concertOptions.sound.choices.some(c=>c.id===x.sound)) {
+        Object.assign(record,{serial:x.serial,sound:x.sound,light:x.light});
+      }
+      return record;
+    });
+  return {version:1,phase,plan,eventId,choiceId:String(v.choiceId||''),history};
 }

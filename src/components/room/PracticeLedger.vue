@@ -41,7 +41,21 @@ const label = computed(() => range.value === 'month'
   : `${days.value[0].key.slice(5)} 至 ${days.value.at(-1).key.slice(5)}`);
 const exact = seconds => seconds < 60 ? `${seconds} 秒` : `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒`;
 
+const leading = computed(() => (from.value.getDay()+6)%7);
+function navigateDay(event) {
+  if (range.value !== 'month') return;
+  const delta = {ArrowLeft:-1, ArrowRight:1, ArrowUp:-7, ArrowDown:7}[event.key];
+  if (!delta) return;
+  event.preventDefault();
+  const cells = Array.from(strip.value.querySelectorAll('.ledger-day'));
+  const target = cells[cells.indexOf(event.target)+delta];
+  if (target) {
+    chosen.value = target.dataset.date;
+    target.focus();
+  }
+}
 function reveal() {
+  if (range.value==='month') return;
   nextTick(() => {
     const row = strip.value;
     const day = row?.querySelector('[aria-pressed="true"]');
@@ -62,7 +76,6 @@ watch(chosen,reveal);
 
 function changeRange() {
   offset.value = 0;
-  chosen.value = '';
 }
 function turn(amount) {
   offset.value = Math.min(0,offset.value + amount);
@@ -84,8 +97,12 @@ function turn(amount) {
     </header>
     <div class="ledger-content">
       <div class="ledger-plot">
-        <div ref="strip" class="ledger-dates" :class="{ 'is-month':range==='month' }" role="group" :aria-label="label + '练习日期'">
-          <button v-for="day in days" :key="day.key" type="button" class="ledger-day" :data-date="day.key"
+        <div ref="strip" class="ledger-dates" :class="{ 'is-month':range==='month' }" @keydown="navigateDay" role="group" :aria-label="label + '练习日期'">
+          <template v-if="range==='month'">
+            <b v-for="day in '一二三四五六日'" :key="day" aria-hidden="true">{{day}}</b>
+            <span v-for="i in leading" :key="i" aria-hidden="true"></span>
+          </template>
+          <button v-for="day in days" :aria-current="day.key===today?'date':undefined" :tabindex="range==='month' && chosen!==day.key ? -1 : 0"  :key="day.key" type="button" class="ledger-day" :data-date="day.key"
             :aria-pressed="chosen===day.key" :data-seconds="day.seconds"
             :aria-label="`${day.key}，${day.records.length ? day.records.length + ' 次，' + exact(day.seconds) : '无练习记录'}`"
             @click="chosen=day.key">
@@ -123,7 +140,20 @@ function turn(amount) {
 .ledger-content { display:grid; grid-template-columns:minmax(0,1.9fr) minmax(190px,.72fr); }
 .ledger-plot { min-width:0; padding:8px; }
 .ledger-dates { position:relative; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(44px,1fr); overflow:auto hidden; scrollbar-width:thin; padding:3px 2px 6px; }
-.ledger-dates.is-month { grid-auto-columns:minmax(45px,1fr); }
+.ledger-dates.is-month { grid-auto-flow:row;grid-template-columns:repeat(7,minmax(0,1fr));padding:0;overflow:visible }
+.is-month b { text-align:center;background:#f1e5d4;color:#734b43;padding:5px 0;font-size:13px }
+.is-month .ledger-day { min-height:54px;display:flex;flex-direction:column;justify-content:center;gap:2px;font-size:15px;line-height:1.25;border-bottom:1px solid #decab6 }
+.is-month .ledger-day[aria-pressed=true] { border-color:var(--room-berry);color:#762d48;font-weight:bold }
+.is-month [aria-current=date] time { text-decoration:underline;text-underline-offset:3px }
+.is-month .date-tick,.is-month .day-notes {display:none}
+.is-month .trend-value {font-size:11px;color:#7f344c;white-space:normal;overflow-wrap:anywhere}
+@media(prefers-reduced-motion:no-preference) and (min-width:721px){
+  html[data-motion=normal] .is-month .ledger-day {transition:background-color .11s}
+}
+@media(max-width:380px){
+  .practice-trend:has(.is-month) { width:calc(100vw - 8px);max-width:none;margin-inline:calc(50% - 50vw + 4px) }
+  .practice-trend .ledger-plot:has(.is-month) {padding-inline:0}
+}
 .ledger-day { display:grid; grid-template-rows:21px 6px 62px 20px; align-items:center; justify-items:center; color:var(--ledger-ink); padding:5px 1px; min-width:0; min-height:108px; text-align:center; background:transparent; border:1px solid transparent; font:12px var(--mono,monospace); }
 .ledger-day[aria-pressed="true"] { background:#f3dce4; border-color:var(--room-berry); }
 .ledger-day:focus-visible { outline:2px solid var(--room-berry); outline-offset:-2px; }

@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { gsap } from 'gsap';
 import { motionPreference } from '../../room/preferences.js';
+const props = defineProps({ instant:Boolean });
 const shell = ref(null), content = ref(null);
 let observer, tween, height = 0, preference;
 function preferenceChanged() {
@@ -20,7 +21,7 @@ onMounted(() => {
     if (!content.value || Math.abs(next - height) < 1) return;
     const current = tween?.isActive() ? shell.value.getBoundingClientRect().height : height;
     height = next; tween?.kill();
-    if (preference.matches) { shell.value.style.height = ''; return; }
+    if (props.instant || preference.matches) { shell.value.style.height = ''; return; }
     tween = gsap.fromTo(shell.value, { height: current }, { height: next, duration: .28, ease: 'power2.inOut',
       onComplete: () => { if(shell.value) shell.value.style.height = ''; } });
   });
