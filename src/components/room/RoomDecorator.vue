@@ -201,7 +201,9 @@ async function exportRoom(){if(busy.value)return;busy.value=true;persist();try{a
 .room-prop-layers input[type='radio'] { flex:none; width:1rem; height:1rem; min-height:0; padding:0; margin:0; accent-color:#78516a; }
 @media(max-width:760px) {
   .decorate-room .play-preview { padding:4px; }
-  .room-light-options { position:static; margin:0; padding:0; }
+  /* A static grid item still honors z-index. Keep the tools below the pinned canvas. */
+  .decorate-room :deep(.editor-workspace-tools) { isolation:isolate; }
+  .room-light-options { position:static; z-index:auto; margin:0; padding:0; }
   .room-light-options button.primary { flex-basis:100%; }
 }
 

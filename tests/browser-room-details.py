@@ -109,6 +109,20 @@ def verify(browser, width):
     first, last = [frames.nth(i).bounding_box() for i in (0,1)]
     assert first["x"] + first["width"] <= last["x"] + 1, (first,last)
     place(".play-editor-svg", 132 if mobile else 203)
+    if mobile:
+        # Scroll the light buttons behind the pinned room while browsing the prints.
+        loc(".hang-picks").evaluate("""picks => {
+            const tools = picks.closest('.editor-workspace-tools')
+            const canvas = document.querySelector('.editor-workspace-canvas')
+            tools.scrollTop += picks.previousElementSibling.getBoundingClientRect().top
+                - canvas.getBoundingClientRect().bottom - 8
+        }""")
+        for frame in (frames.first, frames.last):
+            assert frame.evaluate("""frame => {
+                const {left, top, width, height} = frame.getBoundingClientRect()
+                return [0.25, 0.5, 0.75].every(y =>
+                    frame.contains(document.elementFromPoint(left + width / 2, top + height * y)))
+            }"""), "A toolbar covers the hanging photo"
     snap("room")
     prev = frames.last.get_attribute("transform")
     frames.first.press("ArrowLeft")

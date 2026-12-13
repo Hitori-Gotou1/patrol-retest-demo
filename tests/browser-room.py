@@ -319,12 +319,24 @@ def test_lifecycle_and_storage(browser):
 
 
 def test_routes_and_layout(browser):
+    screens = {
+        'rhythm': '#rhythm-level', 'stories': '.story-choices', 'studio': '#pattern-name',
+        'practice': '#practice-clock', 'notes': '#journal-search', 'guestbook': '#letter-kind',
+    }
     for width in (1440, 768, 390, 320):
         fixture = Fixture(browser, width=width)
         page = fixture.page
-        for route in ('rhythm', 'stories', 'studio', 'practice', 'notes', 'guestbook'):
+        for route, screen in screens.items():
             fixture.goto(route)
-            expect(page.locator('.room-nav [aria-current=page]')).to_have_count(1)
+            # Hash changes reuse the layout while the next screen loads.
+            expect(page.locator(screen)).to_be_visible()
+            if route == 'practice':
+                expect(page.locator('.practice-heading #room-heading')).to_have_text('练琴计时')
+                expect(page.locator('.practice-nav [aria-controls=room-directory]')).to_be_visible()
+            else:
+                current = page.locator('.room-nav [aria-current=page]')
+                expect(current).to_have_count(1)
+                assert urlsplit(current.get_attribute('href')).fragment == '/room/' + route
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), (width,route)
             page.screenshot(path=str(OUTPUT / f'{route}-{width}.png'))
         page.goto(BASE + '#/#theater', wait_until='networkidle')
