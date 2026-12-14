@@ -50,6 +50,22 @@ def check(browser, width):
     snap("home")
     assert loc("#hero-image").bounding_box()["y"] >= loc(".site-navigation-header").bounding_box()["height"] - 10
     go("video")
+    # Emulate a late gallery row after the first direct jump.
+    wall = loc("#gallery")
+    wall.evaluate("""el => {
+        const row = document.createElement('div')
+        row.id = 'late-print'
+        row.style.height = '128px'
+        el.append(row)
+    }""")
+    wait(350)
+    assert abs(loc("#video").bounding_box()["y"]) < 2
+    p.keyboard.press("Shift")
+    p.evaluate("scrollBy({top:150,behavior:'instant'})")
+    loc("#late-print").evaluate("row => row.style.height='192px'")
+    wait(350)
+    assert loc("#video").bounding_box()["y"] < -20, "Jump overrode manual reading"
+    loc("#late-print").evaluate("row => row.remove()")
     go("home")
     p.evaluate("""() => {
       window.stops = []
