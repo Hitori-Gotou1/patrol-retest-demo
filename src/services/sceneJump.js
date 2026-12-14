@@ -1,7 +1,35 @@
 import { reducedMotion } from '../room/preferences.js';
+import { cloudTimeoutMs } from './cloudConnection.js';
 
-let current;
+let current, stopTracking;
+
+// A newly fetched print can change the wall's row count after the jump.
+// Follow the wall's layout only until the visitor takes control.
+function trackWall(video) {
+  const wall = document.getElementById('gallery');
+  if (!wall || typeof ResizeObserver === 'undefined') return;
+  const controller = new AbortController();
+  const observer = new ResizeObserver(() => {
+    if (controller.signal.aborted || !video.isConnected) return;
+    const offset = video.getBoundingClientRect().top;
+    if (Math.abs(offset) >= 1) window.scrollBy({ top: offset, behavior: 'instant' });
+  });
+  function stop() {
+    controller.abort();
+    observer.disconnect();
+    clearTimeout(timer);
+    stopTracking = undefined;
+  }
+  const timer = setTimeout(stop, wall.hasAttribute('data-gallery-loading') ? cloudTimeoutMs + 1000 : 1500);
+  stopTracking = stop;
+  for (const type of ['pointerdown', 'touchstart', 'wheel', 'keydown', 'pagehide']) {
+    window.addEventListener(type, stop, { passive: true, capture: true, signal: controller.signal });
+  }
+  observer.observe(wall, { box: 'border-box' });
+}
+
 export function cancelSceneJump() {
+  stopTracking?.();
   current?.skipTransition();
   current = undefined;
   document.documentElement.classList.remove('scene-jump');
@@ -11,9 +39,12 @@ export function cancelSceneJump() {
 // Snapshot only the two viewports; keep ordinary reading and adjacent moves native.
 export function jumpToScene(element) {
   cancelSceneJump();
-  if (reducedMotion() || Math.abs(element.getBoundingClientRect().top) <= innerHeight * 1.35) return false;
-  const land = () => window.scrollTo({ top: scrollY + element.getBoundingClientRect().top, behavior: 'instant' });
-  if (!document.startViewTransition || document.hidden) {
+  if (Math.abs(element.getBoundingClientRect().top) <= innerHeight * 1.35) return false;
+  const land = () => {
+    window.scrollTo({ top: scrollY + element.getBoundingClientRect().top, behavior: 'instant' });
+    if (element.id === 'video') trackWall(element);
+  };
+  if (reducedMotion() || !document.startViewTransition || document.hidden) {
     land();
     return true;
   }
