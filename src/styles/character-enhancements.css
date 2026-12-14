@@ -219,10 +219,9 @@ body[data-active-scene='about'] .scene-navigation { color: var(--active-characte
   .cast-role { margin-top: .3rem; font-size: .875rem; }
   .cast-art { min-height: clamp(13rem, 63vw, 19rem); }
   .cast-portrait-motion { inset: 17px 6px 30px; }
-  .about.character-scene .cast-main {
-    height: 145%;
+  .about.character-scene .cast-art[data-framing="close"] .cast-main {
     object-position: 50% 0%;
-    transform: translateX(var(--portrait-x)) scale(var(--portrait-scale));
+    transform: translateX(var(--portrait-x)) scale(calc(1.45 * var(--portrait-scale)));
     transform-origin: 50% 0%;
     filter: drop-shadow(4px 6px 0 color-mix(in srgb, var(--cast-deep) 18%, transparent));
   }
@@ -268,4 +267,31 @@ body[data-active-scene='about'] .scene-navigation { color: var(--active-characte
 }
 @media (prefers-reduced-motion: reduce) {
   .cast-controls button { transition: none; }
+}
+
+.cast-lens { display:inline-flex; width:fit-content; gap:2px; margin-top:8px; border-bottom:1px solid var(--room-paper-edge); }
+.cast-lens button {
+  min-height:44px; min-width:44px; padding:0 .6rem; cursor:pointer; color:var(--room-ink-muted);
+  font:500 .81rem/1.4 var(--font); border:0; border-bottom:3px solid transparent; background:none;
+}
+.cast-lens button[aria-pressed=true] { border-color:var(--cast-deep); color:var(--room-ink); font-weight:750; }
+.cast-lens button:focus-visible { outline:2px solid var(--cast-deep); outline-offset:-2px; }
+@media(width > 50rem) {
+  .cast-identity .cast-lens { margin:0 0 0 auto; }
+  .about.character-scene .cast-art[data-framing="close"] .cast-main {
+    object-position:50% 0; transform-origin:50% 0;
+    transform:translateX(var(--portrait-x)) scale(calc(1.56 * var(--portrait-scale)));
+  }
+  .cast-art[data-framing="close"] .cast-art-caption { background:var(--cast-paper); bottom:0; padding:.45rem; }
+}
+@media(max-width:50rem) {
+  .cast-lens button { padding:0 .25rem; }
+  .about.character-scene .cast-art[data-framing="full"] .cast-main {
+    transform:translateX(-7%); object-position:50% 50%;
+    filter:drop-shadow(3px 4px 0 color-mix(in srgb,var(--cast-deep) 18%,transparent));
+  }
+  .cast-art[data-framing="full"] .cast-companion { width:32%; right:0; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  html[data-motion="normal"] .cast-art .cast-main { transition:transform 155ms ease-out, transform-origin 155ms ease-out; }
 }

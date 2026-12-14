@@ -2,7 +2,6 @@
 import { computed, defineAsyncComponent, ref, onMounted, onUnmounted, watch } from 'vue';
 import { useRoute } from 'vue-router';
 const MusicPlayer = defineAsyncComponent(() => import('./MusicPlayer.vue'));
-import FluidPanel from './motion/FluidPanel.vue';
 import CinemaAtmosphere from './motion/CinemaAtmosphere.vue';
 import { useSceneMotion } from '../composables/useSceneMotion.js';
 import { cinemaMoods, cinemaMoodKey, readCinemaMood, saveCinemaMood } from '../room/cinemaMood.js';
@@ -68,17 +67,36 @@ onUnmounted(() => { window.removeEventListener('storage', syncMood); pauseVideo(
           </div>
         </details>
       </div>
-      <FluidPanel><div class="media-panel" :data-panel="mode">
+      <div class="media-panel" :data-panel="mode">
       <div v-show="mode === 'guide'" class="media-pane" :class="{'is-current':mode==='guide'}"><MusicGuide /></div>
       <div v-show="mode === 'music'" class="media-pane" :class="{'is-current':mode==='music'}"><MusicPlayer v-if="musicOpened" ref="music" :visual-active="active && mode==='music'" @energy="energy" @pause="energy(0)" @play="pauseVideo" /></div>
       <div v-show="mode === 'video'" class="video-layout media-pane" :class="{'is-current':mode==='video'}">
         <div id="video-stage" class="video-stage">
-          <div v-if="!videoSource" id="video-empty" class="video-empty"><span class="screen-corner top-left" aria-hidden="true"></span><span class="screen-corner bottom-right" aria-hidden="true"></span><p class="screen-label">想再看一遍的瞬间</p><button id="choose-video" class="play-button" type="button" aria-label="选择本地视频预览" @click="fileInput?.click()"><span aria-hidden="true">▶</span></button><span class="screen-caption">把喜欢的片段，留在这里。</span></div>
+          <div v-if="!videoSource" id="video-empty" class="video-empty">
+            <div class="projection-invite">
+              <span>私人放映</span>
+              <button id="choose-video" type="button" @click="fileInput?.click()">
+                <svg width="20" height="18" viewBox="0 0 22 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <path d="M1 15V2h7l2 3h10v3M1 16l3-8h17l-3 8Z"/>
+                </svg>
+                选择本地视频
+              </button>
+              <small>仅在本机预览，不会上传</small>
+            </div>
+          </div>
           <video v-else id="video-player" ref="video" :src="videoSource" :poster="site.video.poster ? assetUrl(site.video.poster) : undefined" controls playsinline preload="metadata" aria-label="收藏的视频" @play="music?.pause()" @loadedmetadata="videoStatus = '视频已就绪，点击播放即可观看。'" @error="videoStatus = '视频无法播放，请换用浏览器支持的 MP4 / WebM 文件。'"></video>
         </div>
-        <div class="video-info"><h3 id="video-name">{{ videoSource ? videoTitle : '下一场心动，由你来选。' }}</h3><p id="video-description">{{ videoSource ? videoDescription : '这里留给你最喜欢的演出、片段，或自己剪辑的视频。' }}</p><button class="button button-outline" type="button" @click="fileInput?.click()">选择本地视频</button><input id="video-file" ref="fileInput" type="file" accept="video/*" hidden @change="selectFile"><p class="local-note">仅在当前浏览器预览，不会上传。<br>公开展示的视频将在选好素材后加入。</p><p id="video-status" class="video-status" role="status">{{ videoStatus }}</p></div>
+        <input id="video-file" ref="fileInput" type="file" accept="video/*" hidden @change="selectFile">
+        <div class="video-info" v-show="videoSource || videoStatus">
+          <template v-if="videoSource">
+            <h3 id="video-name">{{ videoTitle }}</h3>
+            <p id="video-description">{{ videoDescription }}</p>
+            <button class="button button-outline" type="button" @click="fileInput?.click()">更换本地视频</button>
+          </template>
+          <p id="video-status" class="video-status" role="status">{{ videoStatus }}</p>
+        </div>
       </div>
-      </div></FluidPanel>
+      </div>
       <RouterLink to="/room/practice" class="room-entry-link">给今天留一段练习 · 练琴计时 ↗</RouterLink>
       <div class="cinema-closing"><span aria-hidden="true">✦</span><p>即使步伐很小，也有正在前进的声音。</p><RouterLink :to="{path:'/',hash:'#home'}">回到开场 ↑</RouterLink></div>
       <footer class="site-footer"><RouterLink class="brand" :to="{path:'/',hash:'#home'}"><span class="brand-mark" aria-hidden="true"><i></i><i></i></span>一里小屋</RouterLink><RouterLink to="/about" class="about-site-link">关于这个小小的空间 ↗</RouterLink></footer>
@@ -159,7 +177,31 @@ onUnmounted(() => { window.removeEventListener('storage', syncMood); pauseVideo(
 .video-section .video-empty {
   display: flex;
   height: 100%;
-  background: linear-gradient(#180f1c35, #14101bb0), url('/assets/bocchi-cover.webp') center 41% / cover;
+  flex-direction:row;
+  justify-content:flex-start;
+  align-items:center;
+  padding:clamp(9px,3.5vw,56px);
+  background: linear-gradient(90deg,#100c17eb, #150e1bc4 32%, transparent 63%), url('/assets/bocchi-cover.webp') center / cover;
+}
+.projection-invite {
+  position:relative; z-index:1; display:grid; justify-items:start;
+  gap:clamp(7px,1.4vw,20px); text-align:left;
+}
+.projection-invite > span { color:#fff1de; font:700 clamp(1rem,2.8vw,2.25rem)/1.2 var(--room-serif); }
+.projection-invite small { color:#fff1de; font-size:clamp(.69rem,1.3vw,.875rem); }
+#choose-video {
+  display:flex; align-items:center; gap:.45em;
+  font-size:clamp(.78rem,1.5vw,1rem); font-weight:700;
+  min-height:44px; padding:.6em .85em; border:0; cursor:pointer;
+  background:var(--room-berry-light); color:#351d32;
+}
+#choose-video:hover { background:#fff1dd; }
+.video-section .video-info { min-width:0; overflow-wrap:anywhere; }
+@media(max-width:360px) {
+  .video-section .video-empty { padding:8px; }
+  #choose-video { padding-inline:.5em; }
+  .projection-invite small { max-width:8em; line-height:1.45; text-wrap:balance; }
+
 }
 .video-section .video-info { width: min(100%, 870px); padding: 0; }
 .video-section .video-info h3 { color: #f7e9ed; font-size: clamp(1rem, 2vw, 1.36rem); margin: 6px 0; }
@@ -169,9 +211,13 @@ onUnmounted(() => { window.removeEventListener('storage', syncMood); pauseVideo(
 .video-section .video-info .video-status:empty { display: none; }
 @media (max-width: 760px) {
   .video-section.scene { padding-top: 116px; }
+  .video-section .media-heading h2 { font-size:clamp(1rem,6.5vw,1.8rem); }
   .video-section .media-heading { margin-bottom: .6rem; }
   .media-toolbar > * { width: 100%; }
   .video-section .media-tabs button { padding-inline: .3rem; }
   .media-toolbar { gap: 0; padding-bottom: .12rem; margin-bottom: .65rem; }
 }
+.video-section .media-panel { overflow-anchor:none; }
+.video-section .media-pane.is-current { animation-duration:.16s; }
+html[data-motion="reduce"] .video-section .media-pane.is-current { animation:none; }
 </style>

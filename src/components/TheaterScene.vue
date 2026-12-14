@@ -71,10 +71,10 @@ onBeforeUnmount(() => { disposed = true; liveModeActive.value = false; });
           </button>
         </div>
         <div class="bocchi-theater" id="bocchi-theater" :data-scene="selected">
-          <div class="theater-visual" aria-hidden="true"><TheaterPanelArt :key="selected" :scene="selected" /></div>
+          <div :key="selected" class="theater-visual" aria-hidden="true"><TheaterPanelArt :scene="selected" /></div>
           <div class="thought-panel">
             <div class="thought-bubble" role="status" aria-live="polite" aria-atomic="true">
-              <h3 id="thought-title">{{ current.title }}</h3><p id="thought-text">{{ current.text }}</p><span id="scene-note">{{ current.note }}</span>
+              <div :key="selected" class="comic-copy"><h3 id="thought-title">{{ current.title }}</h3><p id="thought-text">{{ current.text }}</p><span id="scene-note">{{ current.note }}</span></div>
             </div>
           </div>
         </div>
@@ -248,8 +248,34 @@ onBeforeUnmount(() => { disposed = true; liveModeActive.value = false; });
   .theater-scene [data-scene="name"] .thought-bubble::before { left: 72%; }
   .theater-scene [data-scene="guitar"] .thought-bubble::before { left: 43%; }
 }
+/* Give the neck and headstock a clear run across the whole drawing. */
+@media (min-width:761px) {
+  .theater-scene .bocchi-theater {
+    grid-template-columns:minmax(0,1fr) clamp(245px,30%,350px);
+    align-items:center;
+    padding-right:clamp(16px,3vw,46px);
+  }
+  .theater-scene .bocchi-theater[data-scene] .thought-panel {
+    position:relative; inset:auto; width:100%; transform:none; padding:18px 0;
+  }
+  .theater-scene .bocchi-theater[data-scene] .thought-bubble::before {
+    inset:45% auto auto -8px; transform:rotate(45deg);
+  }
+  .theater-scene .theater-visual { overflow:hidden; }
+  .theater-visual :deep(svg) { height:auto; aspect-ratio:5/2; }
+  .theater-visual :deep(svg[data-art="box"]) { scale:1.28; transform-origin:15% 90%; }
+  .theater-visual :deep(svg[data-art="name"]) { scale:1.19; transform-origin:98% 88%; }
+}
+@media(max-width:760px) {
+  .theater-scene .theater-visual { overflow:hidden; }
+  .theater-visual :deep(svg[data-art="box"]) { scale:1.42; transform-origin:30% 90%; }
+  .theater-visual :deep(svg[data-art="name"]) { scale:1.24; transform-origin:72% 94%; }
+  .theater-scene .thought-bubble { min-height:8.1rem; }
+}
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-motion="reduce"]) .theater-visual :deep(svg) { animation: page-ink-in .18s ease both; }
-  @keyframes page-ink-in { from { opacity: .64; } to { opacity: 1; } }
+  html[data-motion="normal"] .theater-scene :is(.theater-visual,.comic-copy) {
+    animation: page-ink-in .15s ease-out both;
+  }
+  @keyframes page-ink-in { from { opacity:.5; transform:translateY(3px) } to { opacity:1; transform:none } }
 }
 </style>

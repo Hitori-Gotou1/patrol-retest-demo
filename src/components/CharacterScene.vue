@@ -14,6 +14,13 @@ const scene = ref(null);
 useSceneMotion(scene, { entrance: false });
 const content = ref(null);
 const reaction = ref('');
+const framing = ref(null);
+const narrow = window.matchMedia('(max-width: 50rem)');
+const defaultFraming = ref(narrow.matches ? 'close' : 'full');
+const lens = computed(() => framing.value ?? defaultFraming.value);
+function syncFraming() { defaultFraming.value = narrow.matches ? 'close' : 'full'; }
+narrow.addEventListener('change', syncFraming);
+onBeforeUnmount(() => narrow.removeEventListener('change', syncFraming));
 const easterEgg = ref(null);
 const interactionBlocked = computed(() => busy.value || liveModeActive.value);
 const {
@@ -102,6 +109,11 @@ onBeforeUnmount(() => clearTimeout(reactionTimer));
           <header class="cast-identity">
             <h3>{{ member.name }}</h3><p lang="ja">{{ member.nameJa }}</p>
             <span class="cast-role">{{ member.role }}</span><span class="cast-cv">CV. {{ member.cv }}</span>
+            <div v-if="!failures[selectedIndex]" class="cast-lens" role="group" aria-label="立绘取景">
+              <button v-for="(label,key) in { full:'全身', close:'近景' }" :key="key" type="button"
+                :data-lens="key" :aria-pressed="lens === key"
+                @click="framing=key">{{ label }}</button>
+            </div>
           </header>
           <div class="cast-response" :class="{ 'visually-hidden': !reaction }" role="status" aria-atomic="true">
             <template v-if="reaction">
@@ -109,7 +121,7 @@ onBeforeUnmount(() => clearTimeout(reactionTimer));
               <p>{{ reaction }}</p>
             </template>
           </div>
-          <div class="cast-art" @pointerdown="startSwipe" @pointerup="finishSwipe" @pointercancel="pointerStart = null">
+          <div class="cast-art" :data-framing="lens" @pointerdown="startSwipe" @pointerup="finishSwipe" @pointercancel="pointerStart = null">
             <CharacterPoster v-for="(person, index) in members" :key="person.id" :member="person"
               :active="index === selectedIndex" :failed="failures[index]"
               :boxed="boxed && person.id === 'hitori' ? asset(easterEggSettings.boxAsset) : undefined" />
