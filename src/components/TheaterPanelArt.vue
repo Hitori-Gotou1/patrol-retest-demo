@@ -3,7 +3,7 @@ defineProps({ scene: { type: String, required: true } });
 </script>
 
 <template>
-  <svg class="theater-comic-art" viewBox="0 0 960 384" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+  <svg :data-art="scene" class="theater-comic-art" viewBox="0 0 960 384" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
     <g stroke="#493447" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
       <g v-if="scene === 'box'">
         <path d="M146 340h416" stroke="#b69b84" stroke-width="2"/>
@@ -45,8 +45,8 @@ defineProps({ scene: { type: String, required: true } });
         <path d="M229 179l-24-9 3-16 26 11Z" fill="#f5cd76"/>
         <path d="M274 329q-43 20-15 58l29 14h100q61-17 41-70c-17-31-54-8-65-18-13-12-20-26-45-22-17 2-20 25-45 38Z" fill="#3c303c"/>
         <path d="M381 347L891 163l9 21-503 185Z" fill="#967160"/>
-        <path d="M886 164l91-37v29l-78 34Z" fill="#433446"/>
-        <path d="M384 351L960 145M391 356L960 151M398 361L960 157" stroke="#ffe6a9" stroke-width="2"/>
+        <path d="M886 164l57-23 9 23-53 26Z" fill="#433446"/>
+        <path d="M384 351L936 153M391 356L937 157M398 361L940 161" stroke="#ffe6a9" stroke-width="2"/>
         <path d="M252 298q35 26 87 39l15 13q-1 14-20 12l-82-16m128-58q20 2 40 15l14 8q1 17-14 16l-35-8" fill="#ffe9d7"/>
         <path d="M302 369h47" stroke="#fff4dc" stroke-width="3"/>
       </g>

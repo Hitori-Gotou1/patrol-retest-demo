@@ -73,3 +73,14 @@ body[data-active-scene='gallery'] .site-header.site-navigation-header {
 @media (max-width: 370px) {
   .site-header.site-navigation-header nav { gap: clamp(4px, 1.65vw, 6px); font-size: clamp(.63rem, 3vw, .72rem); }
 }
+
+/* Only the explicit long jump takes a snapshot, never a wheel or swipe. */
+html.scene-jump::view-transition { pointer-events: none; }
+html.scene-jump::view-transition-group(root) { animation-duration: 160ms; }
+html.scene-jump::view-transition-old(root) { animation: none; mix-blend-mode: normal; }
+html.scene-jump::view-transition-new(root) {
+  animation: chapter-dissolve 160ms ease-out both;
+  mix-blend-mode: normal;
+}
+@keyframes chapter-dissolve { from { opacity: 0; } to { opacity: 1; } }
+html[data-motion="reduce"].scene-jump::view-transition-new(root) { animation: none; }

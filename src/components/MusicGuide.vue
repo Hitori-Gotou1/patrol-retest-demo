@@ -1,9 +1,20 @@
 <script setup>
+import { ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { listeningSelections, officialAlbum, officialListening } from '../data/editorial.js';
 import { rememberSongCard, songCardId, songNoteLocation } from '../services/listeningNavigation.js';
 
 const route = useRoute();
+const cue = ref('');
+function findTrack(song) {
+  const card = document.getElementById(songCardId(song));
+  if (!card) return;
+  cue.value = song.id;
+  const header = document.querySelector('.site-navigation-header');
+  const top = scrollY + card.getBoundingClientRect().top - (header?.getBoundingClientRect().bottom || 0) - 12;
+  window.scrollTo({top, behavior:'instant'});
+  card.focus({preventScroll:true});
+}
 function openNote(event, song, navigate) {
   if (!event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
     rememberSongCard(song, route);
@@ -18,12 +29,26 @@ function openNote(event, song, navigate) {
       <div><h3 id="listening-title">从四首歌开始，听见结束乐队。</h3><p>先听喜欢的声音，再慢慢认识合奏。以下为本站原创导听文字。</p></div>
       <a :href="officialListening" target="_blank" rel="noopener noreferrer">去官方平台收听</a>
     </div>
+    <div class="track-index" role="group" aria-label="直接找到一首歌">
+      <button v-for="song in listeningSelections" :key="song.id" type="button"
+        :aria-controls="songCardId(song)" :style="{ '--song-color':song.color }" @click="findTrack(song)">
+        <b>{{ song.number }}</b><span lang="ja">{{ song.title }}</span>
+      </button>
+    </div>
     <div class="listening-grid">
-      <article v-for="song in listeningSelections" :id="songCardId(song)" :key="song.id" :style="{ '--song-color': song.color }">
-        <div class="listening-number" :aria-label="`导听第 ${song.number} 首`">{{ song.number }}</div>
+      <article v-for="song in listeningSelections" tabindex="-1" :aria-labelledby="songCardId(song)+'-title'" :class="{'is-cued':cue===song.id}" :id="songCardId(song)" :key="song.id" :style="{ '--song-color': song.color }">
+        <div class="listening-number" :aria-label="`导听第 ${song.number} 首`">
+          {{ song.number }}
+          <svg aria-hidden="true" viewBox="0 0 48 36" stroke="currentColor" fill="none" stroke-width="1.6">
+            <path v-if="song.number==='01'" d="M0 24h8l4-10 5 19L24 2l5 26 4-14 4 10h11"/>
+            <g v-else-if="song.number==='02'"><circle cx="24" cy="17" r="12"/><ellipse cx="24" cy="17" rx="24" ry="5" transform="rotate(-25 24 17)"/><path d="M5 3v7M1.5 6.5h7"/></g>
+            <path v-else-if="song.number==='03'" d="M6 26V10m6 21V5m6 20V11m12 16V9m6 24V3m6 18V15" stroke-width="3"/>
+            <g v-else><path d="m4 25 13-15 12 17 14-20"/><circle v-for="[x,y] in [[4,25],[17,10],[29,27],[43,7]]" :key="x" :cx="x" :cy="y" r="2.8" fill="currentColor"/></g>
+          </svg>
+        </div>
         <div>
           <p class="listening-caption">{{ song.caption }}</p>
-          <h4>{{ song.title }}</h4>
+          <h4 :id="songCardId(song)+'-title'" lang="ja">{{ song.title }}</h4>
           <p class="listening-focus">这一遍，听听{{ song.focus }}</p>
           <p class="listening-description">{{ song.text }}</p>
           <RouterLink :to="songNoteLocation(song)" custom v-slot="{ href, navigate }">
@@ -69,5 +94,22 @@ function openNote(event, song, navigate) {
   .listening-grid { grid-template-columns: minmax(0, 1fr); }
   .listening-grid article { gap: 9px; }
   .listening-number { width: 34px; }
+}
+
+.track-index { display:none; }
+.listening-number { height:auto; align-self:start; padding:2px 0 5px; }
+.listening-number svg { display:block; width:84%; margin:0 auto; }
+.listening-grid article:focus { outline:2px solid var(--room-berry); outline-offset:2px; }
+.listening-grid .is-cued:focus-within { background:color-mix(in srgb,var(--song-color) 16%,transparent); }
+@media(max-width:700px) {
+  .track-index { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; margin:12px 0 4px; }
+  .track-index button {
+    display:flex; gap:6px; align-items:center; text-align:left; min-height:48px; padding:4px;
+    color:var(--room-ink); background:#fff9ec; border:1px solid var(--room-paper-edge);
+    font:600 .8rem/1.45 var(--font); overflow-wrap:anywhere; cursor:pointer;
+  }
+  .track-index span { text-wrap:balance; }
+  .track-index b { font:700 .8rem/2 var(--mono); flex:none; min-width:26px; text-align:center; color:#302333; background:var(--song-color); }
+  .track-index button:focus-visible { outline:2px solid var(--room-berry); outline-offset:-2px; }
 }
 </style>

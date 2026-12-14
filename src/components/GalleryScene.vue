@@ -230,9 +230,9 @@ const narrowWall = window.matchMedia('(max-width:22rem)');
 const singleColumn = ref(narrowWall.matches);
 function syncColumns() { singleColumn.value = narrowWall.matches; }
 const wallCards = computed(() => {
-  const cards = visibleImages.value.map(item => {
+  const cards = visibleImages.value.map((item, index) => {
     const ratio = frameRatio(item);
-    return { item, ratio, shape: frameShape(ratio), full: false };
+    return { item, index, ratio, shape: frameShape(ratio), full: false };
   });
   for (let index = 0; index < cards.length; index += 1) {
     const card = cards[index];
@@ -411,7 +411,7 @@ onBeforeUnmount(() => {
 <RouterLink to="/manage-gallery" class="gallery-upload-link">站主上传与管理 ↗</RouterLink></div></SmoothFold>
       <p v-if="viewer?.linkNotice" class="gallery-link-notice" role="status">{{ viewer.linkNotice }} <button type="button" @click="viewer.clearLink">清除图片定位</button></p>
       <FluidPanel :instant="!!bookmark"><Transition name="gallery-mode"><div v-if="mode === 'wall'" key="wall" class="gallery-wall-panel" data-arrive="1"><TransitionGroup tag="div" :css="!bookmark" name="photo-card" id="gallery-grid" class="gallery-grid">
-        <template v-for="{ item, ratio, shape, full, marker, marked } in wallCards" :key="item.id">
+        <template v-for="{ item, index, ratio, shape, full, marker, marked } in wallCards" :key="item.id">
           <div v-if="marker" class="wall-bookmark">
             <strong>刚刚看到　{{ positionOf(bookmark.id)+1 }} / {{ images.length }}</strong>
             <button v-if="positionOf(bookmark.start) >= 0" type="button" @click="backToEntry">回到第 {{ positionOf(bookmark.start)+1 }} 幅 ↑</button>
@@ -427,7 +427,12 @@ onBeforeUnmount(() => {
               </button>
             </div>
             <div class="gallery-card-caption">
-              <div><h3>{{ item.title }}</h3><small>{{ item.creator || item.credit || item.subtitle }}</small></div>
+              <div>
+                <span v-if="full && shape !== 'landscape'" class="print-number">NO. {{ String(index+1).padStart(2,'0') }}　/　{{ images.length }}</span>
+                <h3>{{ item.title }}</h3>
+                <p v-if="full && shape !== 'landscape' && item.alt && item.alt !== item.title" class="print-detail">{{ item.alt }}</p>
+                <small>{{ item.creator || item.credit || item.subtitle }}</small>
+              </div>
               <button type="button" class="favorite" :aria-label="favoriteLabel(item)" :aria-pressed="favorites.has(item.id)" @click="toggleFavorite(item, $event)">{{ favorites.has(item.id) ? '♥' : '♡' }}</button>
             </div>
           </article>
@@ -573,4 +578,41 @@ onBeforeUnmount(() => {
   html[data-motion=normal] .wall-bookmark { animation:bookmark-arrive .14s ease-out }
 }
 @keyframes bookmark-arrive { from {opacity:0;transform:translateY(-3px)} }
+
+.print-number,.print-detail { display:none; }
+@media(min-width: 48rem) {
+  #gallery-grid .gallery-card[data-full-row="true"]:not([data-frame="landscape"]) {
+    display:grid;
+    grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);
+    align-items:center;
+    width:min(100%,49rem);
+    padding:clamp(10px,1.4vw,20px);
+    gap:clamp(16px,3vw,40px);
+  }
+  .gallery-card[data-full-row="true"] .print-number {
+    display:block; font: .85rem var(--mono); color:var(--room-berry);
+    border-bottom:1px solid var(--room-paper-edge); padding-bottom:12px;
+  }
+  .gallery-card[data-full-row="true"] .print-detail {
+    display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden;
+    font-size:1rem; line-height:1.7; color:var(--room-ink-muted); margin:0 0 18px; overflow-wrap:anywhere;
+  }
+  .gallery-card[data-full-row="true"]:not([data-frame="landscape"]) .gallery-card-caption {
+    grid-template-columns:minmax(0,1fr); border:0; padding:0 .6rem 0 0; gap:1rem;
+  }
+  .gallery-card[data-full-row="true"]:not([data-frame="landscape"]) h3 {
+    margin:16px 0 8px; font:700 1.6rem/1.4 var(--room-serif);
+  }
+  .gallery-card[data-full-row="true"]:not([data-frame="landscape"]) .favorite { border:1px solid var(--room-paper-edge); }
+  .gallery-card[data-full-row="true"]:not([data-frame="landscape"]) .gallery-image-button img { max-height: min(46vh,30rem); }
+}
+@media(max-width: 47.99rem) {
+  .gallery-section .section-label { margin-bottom:6px; }
+  .gallery-section .section-heading { margin-bottom:10px; gap:10px; }
+  .gallery-section .gallery-view-bar { margin:0 0 4px; }
+  .gallery-section .gallery-discovery-tools { margin-bottom:2px; }
+  .gallery-grid { --narrow-art-height:clamp(13rem,71vw,22rem); }
+  #gallery-grid .gallery-card[data-full-row="true"]:not([data-frame="landscape"]) .gallery-card-caption > div { display:block; }
+  #gallery-grid .gallery-card[data-full-row="true"]:not([data-frame="landscape"]) .gallery-card-caption h3 { margin:0; }
+}
 </style>

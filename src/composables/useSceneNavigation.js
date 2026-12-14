@@ -158,15 +158,11 @@ export function useSceneNavigation() {
     userInput();
     const input = inputVersion;
     const hash = `#${id}`;
-    const sameLocation = isHome.value && route.hash === hash;
     const keyboard = event.detail === 0;
     await navigate(event);
     await nextTick();
     if (!mounted || !isHome.value || route.hash !== hash || input !== inputVersion) return;
-    if (sameLocation) {
-      const section = document.getElementById(id);
-      if (section) scrollToSection(section);
-    }
+    // Vue Router also runs scrollBehavior on repeated hash links.
     if (!keyboard) return;
     await settledSceneAnchor(hash);
     if (!mounted || !isHome.value || route.hash !== hash || input !== inputVersion) return;

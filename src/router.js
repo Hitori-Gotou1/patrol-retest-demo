@@ -1,3 +1,4 @@
+import { cancelSceneJump, jumpToScene } from './services/sceneJump.js';
 import { settledDocumentPosition, settledListeningGuide, settledSceneAnchor } from './services/sceneAnchor.js';
 import { journalStartId, songCardId, songForCard, songForNote, songSectionId } from './services/listeningNavigation.js';
 import { journalEntry, restoreArticle } from './services/journalHistory.js';
@@ -80,6 +81,7 @@ const router = createRouter({
   ],
   async scrollBehavior(to, from, savedPosition) {
     const generation = ++scrollGeneration;
+    cancelSceneJump();
     // Modal query changes keep the current page position; fresh links still
     // use their gallery anchor and ordinary scene navigation stays unchanged.
     if (from.matched.length && to.path === '/' && from.path === '/'
@@ -113,6 +115,10 @@ const router = createRouter({
     if (savedPosition) return savedPosition;
     if (to.path === '/' && to.hash) await settledSceneAnchor(to.hash);
     if (generation !== scrollGeneration) return false;
+    if (from.matched.length && from.path === '/' && to.path === '/' && legacyScenes.has(to.hash)) {
+      const target = document.getElementById(to.hash.slice(1));
+      if (target && jumpToScene(target)) return false;
+    }
     if (to.hash) return { el: to.hash, behavior: from.path === to.path && from.matched.length && !createMotionQuery().matches ? 'smooth' : 'instant' };
     if (to.path === festivalPath && from.path.startsWith(festivalPath + '/')) return { top: festivalDeskScroll, behavior: 'instant' };
     return { top: 0, behavior: 'instant' };

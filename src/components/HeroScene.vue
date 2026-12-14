@@ -1,6 +1,7 @@
 <script setup>
 import {motionPreference as createMotionQuery} from '../room/preferences.js';
 import { ref, onMounted, onUnmounted } from 'vue';
+import members from '../data/characters.json' with { type: 'json' };
 import gsap from 'gsap';
 import { useSceneMotion } from '../composables/useSceneMotion.js';
 import { site, assetUrl } from '../data/site.js';
@@ -27,7 +28,7 @@ onMounted(() => {
   context.add('(prefers-reduced-motion: no-preference)', () => {
     const elements = root.value.querySelectorAll('.hero-content > *, .hero-bottom');
     // 信息始终在文档中可读，GSAP 只负责短暂的分层入场。
-    if (!motion.matches) gsap.from(elements, { y: 24, opacity: 0, stagger: .09, duration: .8, ease: 'power3.out', clearProps: 'transform,opacity' });
+    if (!motion.matches) gsap.from(elements, { y: 10, opacity: .45, stagger: .032, duration: .34, ease: 'power3.out', clearProps: 'transform,opacity' });
     moveX = gsap.quickTo(backdrop.value, 'x', { duration: .8, ease: 'power2.out' });
     moveY = gsap.quickTo(backdrop.value, 'y', { duration: .8, ease: 'power2.out' });
     return () => { moveX = null; moveY = null; };
@@ -60,7 +61,14 @@ onUnmounted(() => { context?.revert(); observer?.disconnect(); motion?.removeEve
       <p class="hero-description">平时，想躲进纸箱。上台，想被你听见。<br>从一个人的练习，到四个人的舞台，<br>这里收藏后藤一里的每一点勇气。</p>
       <div class="hero-actions"><RouterLink class="button button-pink" :to="{path:'/',hash:'#about'}">走近结束乐队</RouterLink><RouterLink class="text-link" :to="{path:'/',hash:'#theater'}">敲敲她的纸箱</RouterLink></div>
     </div>
-    <div class="hero-bottom"><RouterLink :to="{path:'/',hash:'#about'}" class="scroll-cue">往下，故事才刚刚开始 <span aria-hidden="true">↓</span></RouterLink></div>
+    <div class="hero-bottom"><RouterLink :to="{path:'/',hash:'#about'}" class="scroll-cue">
+      <span class="band-preview" aria-hidden="true">
+        <i v-for="person in members" :key="person.id" :style="{ background:person.theme.primary }">
+          <img :src="assetUrl(person.thumbnail)" :style="{ objectPosition:person.portraitLayout.thumbnailPosition, transform:'scale('+person.portraitLayout.thumbnailScale+')', transformOrigin:person.portraitLayout.thumbnailOrigin }" alt="" width="36" height="36" decoding="async" fetchpriority="low">
+        </i>
+      </span>
+      下一幕 · 结束乐队 <span aria-hidden="true">↓</span>
+    </RouterLink></div>
   </section>
 </template>
 
@@ -74,13 +82,13 @@ onUnmounted(() => { context?.revert(); observer?.disconnect(); motion?.removeEve
 .hero.scene::after {
   content: "";
   position: absolute;
-  inset: 92px 35px 34px;
+  inset: 86px 35px 34px;
   border: 1px solid #efbfd344;
   pointer-events: none;
   z-index: -1;
 }
-.hero-backdrop { inset: -10px; }
-.hero-backdrop :is(img, video) { object-position: 68% 39%; }
+.hero-backdrop { inset: 74px -10px -10px; }
+.hero-backdrop :is(img, video) { object-position: 68% 0%; }
 .hero-backdrop img { filter: brightness(1.16) saturate(1.06); }
 .hero-backdrop::after {
   background:
@@ -108,18 +116,30 @@ onUnmounted(() => { context?.revert(); observer?.disconnect(); motion?.removeEve
 .hero.scene .hero-description { color: #f4dfe9; line-height: 1.75; }
 .hero.scene .button { background: #f8afc9; color: #2f1829; padding-inline: 23px; font-size: .91rem; min-height: 47px; }
 .hero.scene .text-link { text-decoration: underline; text-underline-offset: 5px; }
-.hero-bottom { inset: auto var(--poster-edge) 48px; }
+.hero-bottom { inset: auto var(--poster-edge) 46px; }
+.hero-bottom .scroll-cue { gap: 12px; color: #f6dfea; text-decoration: none; font-size: .84rem; }
+.band-preview { display: flex; padding-left: 7px; }
+.band-preview i { width: 37px; height: 37px; overflow: hidden; border-radius: 50%; margin-left: -7px; border: 2px solid #241927; }
+.band-preview img { display:block; width:100%; height:100%; object-fit:cover; }
+@media(max-width:410px) {
+  .hero-bottom .scroll-cue { gap: 7px; font-size: .76rem; }
+  .band-preview i { width: 31px; height: 31px; }
+}
+@media(min-width:761px) and (max-height:760px) {
+  .hero.scene { padding-block: 95px 110px; }
+  .hero-bottom { bottom: 42px; }
+}
 
 @media (max-width: 760px) {
   .hero.scene {
     --poster-edge: clamp(18px, 6vw, 33px);
     min-height: max(720px, 100svh);
-    padding-block: clamp(354px, 48svh, 515px) 62px;
+    padding-block: clamp(350px, 51svh, 570px) 94px;
     align-items: flex-start;
   }
   .hero.scene::after { inset: 112px 11px 13px; border-color: #d795b239; }
-  .hero-backdrop { inset: 86px -6px auto; height: clamp(382px, 57svh, 560px); }
-  .hero-backdrop :is(img, video) { object-position: 76% 36%; }
+  .hero-backdrop { inset: 104px -6px auto; height: clamp(383px, 60svh, 626px); }
+  .hero-backdrop :is(img, video) { object-position: 74% 0%; }
   .hero-backdrop img { filter: brightness(1.15) saturate(1.04); }
   .hero-backdrop::after {
     background: linear-gradient(0deg, #141019 1%, #16101bb8 21%, #1b111e16 44%, transparent 74%);
@@ -133,5 +153,9 @@ onUnmounted(() => { context?.revert(); observer?.disconnect(); motion?.removeEve
   .hero.scene .button { padding-inline: 14px; font-size: .85rem; }
   .hero.scene .text-link { display: inline-flex; min-height: 44px; align-items: center; }
   .hero-bottom { bottom: 17px; }
+}
+@media(max-width:350px) {
+  .hero-bottom .scroll-cue { gap:5px; font-size:.69rem; }
+  .band-preview i { width:27px; height:27px; }
 }
 </style>
