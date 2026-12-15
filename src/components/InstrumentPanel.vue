@@ -1,6 +1,6 @@
 <script setup>
 import {motionPreference as createMotionQuery} from '../room/preferences.js';
-import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { gsap } from 'gsap';
 import { instrumentProfiles } from '../data/instruments.js';
 import { useInteractionAudio } from '../composables/useInteractionAudio.js';
@@ -22,7 +22,18 @@ function clear() {
   clearVisual();
 }
 function reset() { clear(); open.value = false; pointer = null; }
-function toggle() { if (props.disabled) return; if (open.value) reset(); else open.value = true; }
+async function toggle() {
+  if (props.disabled) return;
+  if (open.value) return reset();
+  open.value = true;
+  await nextTick();
+  if (!panel.value || !open.value) return;
+  // Bring the strings and the feedback line into reach without centering the entire chapter.
+  const rect = panel.value.getBoundingClientRect();
+  const header = document.querySelector('.site-navigation-header')?.getBoundingClientRect().bottom || 0;
+  const delta = Math.min(rect.bottom + 16 - window.innerHeight, rect.top - header - 8);
+  if (delta > 0) window.scrollBy({ top: delta, behavior: media.matches ? 'instant' : 'smooth' });
+}
 function pointerDown(event) { pointer = { x: event.clientX, y: event.clientY }; }
 function pointerUp(event) {
   if (pointer && Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > 16) suppressUntil = performance.now() + 350;
@@ -94,4 +105,15 @@ onBeforeUnmount(() => { clear(); observer?.disconnect(); media?.removeEventListe
 .drum-pads{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.drum-pads .instrument-vibration{inset:3px 5px 26px;border:2px solid var(--cast-deep);border-radius:50%;box-shadow:inset 0 0 0 4px color-mix(in srgb,var(--cast-paper) 50%,transparent);background:color-mix(in srgb,var(--cast-primary) 50%,var(--cast-paper))}.drum-pads [data-pad=hat] .instrument-vibration{border-radius:50%;transform:scaleY(.55)}.drum-pads .instrument-vibration i{position:absolute;inset:30%;border:1px solid var(--cast-deep);border-radius:50%;opacity:.6}.instrument-pad kbd{font:8px var(--mono);border-bottom:1px solid;padding:0 2px;opacity:.6}
 .instrument-note{font-size:9px;line-height:1.7;margin:8px 0 3px;opacity:.75}.instrument-status{font-size:9px;line-height:1.7;margin:0;min-height:16px}.instrument-panel button:focus-visible{outline:2px solid var(--cast-ink);outline-offset:2px}
 @media(max-width:760px){.instrument-panel{max-width:none}.instrument-console{padding-inline:10px}.instrument-caption small{font-size:6px}.instrument-pad{height:110px}}
+.instrument-toggle { font-size:.86rem; font-weight:600; }
+.instrument-caption { font-size:.84rem; font-weight:600; }
+.instrument-note, .instrument-status { font-size:.75rem; line-height:1.6; }
+.instrument-status { min-height:1.6em; }
+.string-pads {
+  border-block:3px double color-mix(in srgb,var(--cast-ink) 45%,transparent);
+  background:repeating-linear-gradient(0deg,transparent 0 24px,#35253826 24px 26px),
+    linear-gradient(90deg,#33233709, transparent, #33233709);
+}
+.string-pads .instrument-pad-name { background:var(--cast-ink); color:var(--cast-paper); font-size:.78rem; }
+.string-pads .instrument-pad[data-active=true] .instrument-pad-name { background:var(--cast-primary); color:var(--cast-ink); }
 </style>

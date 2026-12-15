@@ -168,3 +168,48 @@
 @media (min-width:931px) and (max-width:1099px) {
   .music-tracklist { grid-column:auto; }
 }
+
+/* The three sleeve tabs stay beside the transport on a phone. */
+.music-spine { object-fit:contain; }
+.music-tracklist button { padding:8px; gap:10px; }
+.music-tracklist .music-track-index { color:var(--sleeve); opacity:1; font-size:.74rem; padding:0; }
+.music-tracklist button.is-current { background:color-mix(in srgb,var(--sleeve) 18%,#241c28); }
+@media (min-width:631px) and (max-width:1080px) {
+  .music-spine { display:none; }
+}
+@media (max-width:630px) {
+  .music-art { max-width:clamp(145px,48vw,210px); }
+  .music-vinyl-label { gap:1px; }
+  .music-vinyl-label strong { font-size:9px; }
+  .music-tracklist { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+  .music-tracklist li + li { border:0; }
+  .music-tracklist button {
+    display:grid; grid-template-columns:auto 1fr; align-content:center;
+    border:1px solid #fff1ef29; padding:9px 5px 7px; gap:4px;
+    min-height:62px; height:100%; text-align:center; background:#211922;
+  }
+  .music-tracklist .music-tab { inset:0 0 auto; width:100%; height:3px; }
+  .music-tracklist .music-track-index { text-align:left; font-weight:bold; }
+  .music-tracklist .music-track-length { grid-area:1/2; text-align:right; font-size:.66rem; }
+  .music-tracklist .music-track-name { grid-column:1/-1; font-size:clamp(.72rem,3.2vw,.87rem); text-wrap:balance; }
+  .music-track-name small, .music-spine { display:none; }
+  .music-player .music-tracklist button.is-current { border-color:var(--sleeve); }
+}
+@media (max-width:630px) and (max-height:780px) {
+  /* A short screen can keep the whole record in reach beside its label. */
+  .music-deck { grid-template-columns:minmax(0,1fr) minmax(138px,1.15fr); gap:5px 8px; }
+  .music-heading { margin-bottom:6px; }
+  .music-art { max-width:170px; }
+  .music-vinyl-label { font-size:0; gap:0; }
+  .music-vinyl-label strong { letter-spacing:0; font-size:8px; }
+  .music-vinyl-label small { font-size:7px; }
+  .music-console { display:contents; }
+  .music-now { grid-template-columns:minmax(0,1fr); gap:3px; }
+  .music-now-label { font-size:.67em; }
+  .music-track-title { font-size:1em; }
+  .music-track-subtitle { margin-top:2px; }
+  .music-controls, .music-spectrum, .music-tracklist { grid-column:1/-1; }
+  .music-controls { margin:0; padding:0; }
+  .music-spectrum { height:18px; margin:0; }
+  .music-status { margin-top:6px; }
+}

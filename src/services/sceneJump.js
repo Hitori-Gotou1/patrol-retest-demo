@@ -48,6 +48,8 @@ export function jumpToScene(element) {
     land();
     return true;
   }
+  // Cancel a previous smooth anchor scroll before the browser freezes its snapshot.
+  window.scrollTo({ top: window.scrollY, behavior: 'instant' });
   document.documentElement.classList.add('scene-jump');
   const transition = document.startViewTransition(() => {
     if (current === transition && element.isConnected) land();

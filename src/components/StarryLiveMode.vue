@@ -12,6 +12,7 @@ const dialog = ref(null);
 const phase = ref('intro');
 const lighting = ref('warm');
 const selected = ref('hitori');
+const beatNumber = ref(0);
 const reduced = ref(false);
 const compactEffects = ref(false);
 const announcement = ref('灯光准备中，欢迎来到 STARRY。');
@@ -47,6 +48,8 @@ function settleStage() {
 function runEntrance() {
   intro?.kill(); beatTween?.kill(); stop();
   gsap.set(all('.starry-beat-ring'), { opacity: 0 });
+  beatNumber.value = 0;
+  lastBeat = -Infinity;
   phase.value = 'intro';
   lighting.value = 'warm';
   announcement.value = '灯光准备中，欢迎来到 STARRY。';
@@ -81,7 +84,11 @@ function selectMember(id) {
 }
 function setLighting(mode) {
   if (phase.value !== 'ready') return;
-  if (mode === 'spotlight' && lighting.value !== mode) announcement.value = '';
+  beatTween?.kill();
+  gsap.set(all('.starry-beat-ring'), { opacity: 0 });
+  announcement.value = mode === 'spotlight'
+    ? `${selectedMember.value.name} · ${selectedMember.value.shortRole}，敲一下，点亮脚下的光。`
+    : '四个人的声音，在这里相遇。点击成员，或轻敲一下节拍。';
   lighting.value = mode;
 }
 function beat() {
@@ -89,13 +96,14 @@ function beat() {
   const now = performance.now();
   if (now - lastBeat < 180) return;
   lastBeat = now;
+  beatNumber.value = beatNumber.value % 4 + 1;
   play('kick');
   beatTween?.kill();
   const pulse = all('.starry-beat-ring');
-  if (!reduced.value && !spotlight.value) {
-    beatTween = gsap.fromTo(pulse, { opacity: .38, scale: .8 }, { opacity: 0, scale: 1.18, duration: .55, ease: 'power2.out' });
+  if (!reduced.value) {
+    beatTween = gsap.fromTo(pulse, { opacity: .95, scale: .35 }, { opacity: 0, scale: 1, duration: .52, ease: 'power2.out' });
   }
-  announcement.value = '咚。你的节拍，也加入了这场演出。';
+  announcement.value = `第 ${beatNumber.value} 拍 / 4　·　${spotlight.value ? selectedMember.value.name : '结束乐队'}`;
 }
 function close() {
   if (closing) return;
@@ -168,14 +176,25 @@ onBeforeUnmount(() => {
               <span class="starry-lamp"></span><span class="starry-beam" :data-beam="member.id"></span>
             </div>
           </div>
-          <div class="starry-sign"><span>TONIGHT, WE ARE</span><h2 id="starry-title">STARRY<span aria-hidden="true">✦</span></h2><p>結束バンド <i></i> KESSOKU BAND</p></div>
+          <div class="starry-sign">
+            <span>TONIGHT, WE ARE</span>
+            <h2 id="starry-title">STARRY<svg viewBox="0 0 100 102" aria-hidden="true">
+              <path fill="#ffdc70" d="M68 1L68 37 99 38 67 57 71 87 49 68 3 99 34 57 11 42 43 39Z"/>
+              <path fill="#ff8bbb" d="M5 80L29 58 31 62Z"/>
+              <path fill="#8fe2f8" d="M23 2L26 16 40 18 26 21 22 34 20 21 7 19 20 15Z"/>
+            </svg></h2>
+            <p>結束バンド <i></i> KESSOKU BAND</p>
+          </div>
           <div class="starry-haze" aria-hidden="true"></div>
           <div class="starry-speaker starry-speaker-left" aria-hidden="true"><i></i><i></i><b>ST.</b></div><div class="starry-speaker starry-speaker-right" aria-hidden="true"><i></i><i></i><b>ST.</b></div>
           <template v-if="spotlight">
             <div class="starry-solo-copy" aria-live="polite" aria-atomic="true">
+              <span class="solo-tag">{{ selectedMember.lettering }}　/　{{ selectedMember.instrument }}</span>
               <h3>{{ selectedMember.name }}</h3><p>{{ selectedMember.shortRole }}</p>
+              <div class="solo-line">{{ selectedMember.originalLine }}</div>
             </div>
             <div :key="selectedMember.id" class="starry-solo">
+              <div class="solo-print" aria-hidden="true">{{ selectedMember.lettering }}</div>
               <div class="starry-solo-lamp starry-lamp" aria-hidden="true"></div>
               <div class="starry-solo-beam" aria-hidden="true"></div>
               <div class="starry-solo-pool" aria-hidden="true"></div>
@@ -200,7 +219,7 @@ onBeforeUnmount(() => {
       </div>
       <footer class="starry-console">
         <div class="starry-light-controls" role="group" aria-label="舞台灯光"><span class="starry-control-label">舞台灯光 <small>LIGHTING</small></span><button v-for="mode in lightModes" :key="mode.id" type="button" :data-light-mode="mode.id" :aria-pressed="lighting === mode.id" :disabled="phase === 'intro'" @click="setLighting(mode.id)"><b>{{ mode.label }}</b><small>{{ mode.note }}</small></button></div>
-        <div class="starry-performance-controls"><button id="starry-beat" type="button" :disabled="phase === 'intro'" @click="beat"><span aria-hidden="true">◉</span> 敲一下节拍</button><button v-if="phase === 'intro'" id="starry-skip" type="button" @click="skipEntrance">跳过入场 →</button><button v-else id="starry-replay" type="button" @click="runEntrance">重播开场 ↺</button></div>
+        <div class="starry-performance-controls"><button id="starry-beat" type="button" :disabled="phase === 'intro'" @click="beat"><span class="beat-count" aria-hidden="true"><i v-for="n in 4" :key="n" :class="{ current: beatNumber === n }">{{ n }}</i></span>敲一下节拍</button><button v-if="phase === 'intro'" id="starry-skip" type="button" @click="skipEntrance">跳过入场 →</button><button v-else id="starry-replay" type="button" @click="runEntrance">重播开场 ↺</button></div>
         <p class="starry-status" role="status" aria-live="polite">{{ announcement }}</p>
       </footer>
     </dialog>
@@ -239,9 +258,8 @@ onBeforeUnmount(() => {
 [data-lighting='colors'] .starry-beam::after,[data-phase='intro'] .starry-beam::after { opacity:1; }
 [data-phase='intro'] .starry-beam,[data-phase='intro'] .starry-beam::before,[data-phase='intro'] .starry-beam::after { transition:none; }
 .starry-sign { position:absolute; top:24px; left:50%; transform:translateX(-50%); width:80%; text-align:center; z-index:1; }
-.starry-sign > span { font:9px var(--mono); letter-spacing:5px; color:#c7b8bd; }
+.starry-sign > span { display:block; font:9px var(--mono); letter-spacing:5px; color:#c7b8bd; }
 .starry-sign h2 { margin:5px 0 0; font:900 clamp(50px,7.5vw,108px)/.9 Arial,sans-serif; letter-spacing:-.07em; color:#fff8ec; text-shadow:3px 3px 0 #e9667055; }
-.starry-sign h2 > span { display:inline-block; color:#f6c945; font-size:.55em; vertical-align:top; margin:0 0 0 9px; }
 .starry-sign p { margin:12px 0 0; display:flex; justify-content:center; gap:13px; align-items:center; font:9px var(--mono); letter-spacing:2px; color:#cbbec8; }
 .starry-sign p i { width:25px; height:1px; background:currentColor; }
 .starry-band { inset-block:150px 24px; z-index:3; }
@@ -269,7 +287,22 @@ onBeforeUnmount(() => {
 .starry-prelude > span,.starry-prelude small { font:10px var(--mono); letter-spacing:3px; color:#cbbec8; }
 .starry-prelude strong { font-size:clamp(26px,4vw,54px); line-height:1.6; letter-spacing:4px; font-weight:500; }
 [data-phase='ready'] .starry-curtain,[data-phase='ready'] .starry-prelude { opacity:0; visibility:hidden; }
-.starry-beat-ring { position:absolute; inset:10% 10% 8%; border:3px solid var(--spot-color); border-radius:50%; opacity:0; pointer-events:none; z-index:2; }
+.starry-beat-ring {
+  --ring: #ffda85;
+  position:absolute;
+  left: 50%; bottom:var(--light-floor);
+  translate:-50% 50%;
+  width: min(93%, 1120px); height:14%;
+  border-radius:50%;
+  border:3px solid var(--ring);
+  box-shadow:0 0 15px var(--ring), inset 0 0 14px var(--ring);
+  opacity:0; pointer-events:none; z-index:2;
+}
+[data-spotlight] .starry-beat-ring {
+  --ring:var(--spot-color);
+  left:var(--solo-focus); bottom:var(--solo-floor);
+  width:min(51%, 630px);
+}
 .starry-dust { position:absolute; inset:20% 15% 10%; pointer-events:none; }
 .starry-dust i { position:absolute; width:2px; height:2px; background:#fff8ec55; left:calc(var(--n) * 11%); top:calc(mod(var(--n) * 17, 70) * 1%); border-radius:50%; }
 [data-lite='true'] .starry-dust { display:none; }
@@ -285,8 +318,18 @@ onBeforeUnmount(() => {
 .starry-light-controls button small { display:block; margin-top:4px; font:.625rem var(--mono); }
 .starry-light-controls button[aria-pressed='true'] { border-color:#f6c945; background:#f6c9450a; color:#f6c945; }
 .starry-performance-controls { display:flex; gap:12px; align-items:center; }
-#starry-beat { padding:12px 16px; background:#f6c945; border:0; color:#251c12; font-size:12px; min-height:48px; }
-#starry-beat > span { padding-right:7px; font-size:17px; vertical-align:middle; }
+#starry-beat { background:#f6c945; border:0; color:#251c12; font-size:12px; min-height:48px; }
+#starry-beat { display:flex; align-items:center; gap:10px; justify-content:center; padding:8px; white-space:nowrap; }
+.beat-count { display:flex; gap:3px; }
+.beat-count i {
+  font: bold .75rem/1 var(--mono); width:18px; height:22px;
+  border:1px solid #34222255; display:grid; place-items:center;
+}
+.beat-count .current { background:#281728; color:#fff5e6; border-color:#281728; }
+@media(max-width:359px) {
+  .beat-count { gap:1px; }
+  .beat-count i { width:14px; }
+}
 #starry-beat:active { transform:scale(.97); }
 #starry-skip,#starry-replay { background:transparent; border:0; border-bottom:1px solid #fff8ec45; font-size:11px; min-height:44px; padding:10px 0; color:#e1d3de; white-space:nowrap; }
 .starry-light-controls button:disabled,#starry-beat:disabled { opacity:.4; }
@@ -335,7 +378,7 @@ onBeforeUnmount(() => {
   --solo-focus:69%;
   --solo-floor:84px;
 }
-[data-spotlight='true'] .starry-stage :is(.starry-lights,.starry-speaker,.starry-sign > span,.starry-sign p,.starry-beat-ring) { display:none; }
+[data-spotlight='true'] .starry-stage :is(.starry-lights,.starry-speaker,.starry-sign > span,.starry-sign p) { display:none; }
 [data-spotlight='true'] .starry-sign {
   inset:clamp(32px,6vh,65px) auto auto var(--solo-inset); width:auto; transform:none; text-align:left;
 }
@@ -392,5 +435,74 @@ onBeforeUnmount(() => {
   .starry-solo-beam { width:55%; }
   .starry-solo-portrait { width:49%; }
   [data-spotlight='true'] .starry-band { inset-inline:16px; gap:5px; }
+}
+
+/* The lettering sits above the sight line, between the truss and the band. */
+.starry-stage { container-type:size; }
+.starry-sign h2 {
+  position:relative; display:inline-block; padding-right:.64em;
+  transform:skewX(-12deg) rotate(-3deg);
+  letter-spacing:-.075em;
+  text-shadow: .035em .045em #b83d69, .07em .09em #441531;
+}
+.starry-sign h2 svg { width:.76em; position:absolute; top:-.09em; right:-.08em; }
+.starry-live:not([data-spotlight]) .starry-sign h2 { margin-top:10px; }
+.starry-sign h2::after {
+  content:''; position:absolute; inset:97% 3% auto -1%;
+  height:.13em; background:#ffdf7a;
+  clip-path:polygon(0 74%,21% 30%,100% 0,42% 60%,65% 56%,10% 100%,18% 73%);
+}
+.starry-live:not([data-spotlight]) .starry-sign { top:24px; }
+.starry-live:not([data-spotlight]) .starry-sign h2 { font-size:min(16vw,15cqh,6.25rem); }
+.starry-sign p { margin-top:1.6em; font-weight:600; color:#fff1dd; }
+.starry-live:not([data-spotlight]) .starry-band { top:calc(15cqh + 83px); }
+.starry-stage::before {
+  content:''; position:absolute; inset:0 0 18%;
+  background: repeating-linear-gradient(90deg,#0b0711a3,transparent 3.2%,#0b071122 4%,transparent 6%,#0b0711a3 8%),
+    radial-gradient(ellipse at bottom,#482743 0%,transparent 79%);
+}
+.starry-truss { background-color:#110f17; }
+.starry-light .starry-lamp {
+  border-bottom:4px solid color-mix(in srgb, var(--member-color), white);
+  box-shadow:0 4px 15px var(--member-color);
+}
+[data-lighting='warm'] .starry-light .starry-lamp { --member-color:#ffde8f; }
+[data-lighting='colors'] .starry-beam { opacity:1; }
+.starry-beam { inset-inline:-22%; }
+.starry-member-art::before { opacity:1; }
+.starry-member-name { background:#140e18bf; padding-block:9px; border-top:2px solid var(--member-color); }
+.starry-live:not([data-spotlight]) .starry-band { bottom:10px; }
+.starry-light::after {
+  content:''; position:absolute; inset:auto 1% 18% 1%; height:10px;
+  background:radial-gradient(circle, #fffcea 0 1px,var(--member-color) 1px 2px, transparent 3px) 50% 0 / 17px 10px;
+  filter:drop-shadow(0 0 5px var(--member-color)); opacity:.8;
+}
+[data-lighting='warm'] .starry-light::after { --member-color:#ffde8f; }
+.starry-speaker { background:#140d17; box-shadow:inset 0 0 0 4px #352939; }
+.starry-speaker i { background:repeating-radial-gradient(circle,#211920 0 5%,#4e3d4b 6%,#1a151d 8%); }
+.starry-solo-copy { top:32%; }
+.solo-tag { display:inline-block; background:var(--spot-color); color:#180e1c; font:bold clamp(.67rem,1.2vw,.88rem)/1.6 var(--mono); padding:2px 8px; transform:rotate(-3deg); margin-bottom:14px; }
+.solo-line { font-size:clamp(.82rem,1.6vw,1.25rem); line-height:1.65; color:#f8eade; margin-top:1.15em; max-width:16em; text-wrap:balance; }
+.solo-print {
+  position:absolute; top:15%; right:4%; color:transparent;
+  -webkit-text-stroke:1px var(--spot-color);
+  font:italic 900 min(22cqh,17vw)/1 Arial,sans-serif; opacity:.23;
+  letter-spacing:-.07em; transform:rotate(-7deg);
+}
+@media (max-width:600px) {
+  .starry-solo-copy { top:33%; }
+  .solo-print { top:20%; right:8%; font-size:14vw; }
+  .starry-live:not([data-spotlight]) .starry-sign { top:8cqh; }
+  .starry-sign p { font-size:9px; }
+  .starry-member img { max-height:58vw; }
+  .starry-status { font-size:11px; }
+}
+@media (max-height:700px) {
+  .starry-live:not([data-spotlight]) .starry-sign { top:13px; }
+  .starry-sign > span { display:none; }
+  .starry-live:not([data-spotlight]) .starry-band { top:calc(15cqh + 58px); }
+  .starry-solo-copy { top:33%; }
+  .solo-tag { margin-bottom:6px; }
+  .solo-line { font-size:.8rem; margin-top:.5em; }
 }
 </style>

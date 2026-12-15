@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import members from '../data/characters.json' with { type: 'json' };
 import { useSceneMotion } from '../composables/useSceneMotion.js';
 import { useCharacterTransition } from '../composables/useCharacterTransition.js';
@@ -46,6 +46,13 @@ function choose(index, { focus = false } = {}) {
   selectMember(normalized, Math.sign(index - requestedIndex.value));
   if (focus) nextTick(() => tab?.focus({ preventScroll: true }));
 }
+const cue = inject('openingCue', null);
+function followCue() {
+  const index = members.findIndex(person => person.id === cue?.value?.id);
+  if (index >= 0) choose(index);
+}
+onMounted(followCue);
+if (cue) watch(cue, followCue);
 function onTabKey(event) {
   if (event.altKey || event.ctrlKey || event.metaKey) return;
   const targets = { ArrowLeft: requestedIndex.value - 1, ArrowRight: requestedIndex.value + 1, Home: 0, End: members.length - 1 };
