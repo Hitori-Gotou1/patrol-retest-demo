@@ -122,18 +122,22 @@ function dialogBackdrop(event) {
 }
 
 const strip = ref(null);
+const contactOpen = ref(false);
+const stripOpen = computed(() => !!props.album || contactOpen.value);
 const tabs = useLocalMotion();
 function selectLeaf(index) {
   const current = previewImages.value.indexOf(selectedImage.value);
   showImage(index, Math.sign(index - current));
 }
-watch(selectedImage, async item => {
-  if (!props.album) return;
-  if (!item) { tabs.clear(); return; }
+watch([selectedImage, stripOpen], async ([item, open]) => {
+  if (!item) contactOpen.value = false;
+  if (!item || !open) { tabs.clear(); return; }
   await nextTick();
   const bar = strip.value;
   const active = bar?.querySelector('[aria-current]');
   if (!active || item !== selectedImage.value) return;
+  // One tab stop for the entire wall. Arrow keys already use the dialog's stepImage.
+  if (!props.album && bar.contains(document.activeElement)) active.focus({ preventScroll: true });
   const previous = bar.querySelector('.album-current');
   const before = previous?.getBoundingClientRect();
   previous?.classList.remove('album-current');
@@ -170,6 +174,12 @@ defineExpose({ openImage, dialogOpen, linkNotice, clearLink, retryLink, closeIma
               <span>{{ album?.title || '心动收藏' }}</span>
               <span id="lightbox-count" aria-live="polite">{{ imageCounter }}</span>
             </div>
+            <button v-if="!album && previewImages.length > 1" class="contact-toggle" type="button"
+              :aria-expanded="contactOpen" @click="contactOpen = !contactOpen">
+              <svg aria-hidden="true" viewBox="0 0 24 20" width="22" fill="none" stroke="currentColor" stroke-width="1.5">
+                <path d="M1 2h22v16H1zM1 6h22M1 14h22M8 6v8m8-8v8M3 4h2m3 0h2m3 0h2m3 0h2M3 16h2m3 0h2m3 0h2m3 0h2"/>
+              </svg>{{ contactOpen ? '收起底片' : '选底片' }}
+            </button>
             <button id="lightbox-close" type="button" class="icon-button" aria-label="关闭图片" autofocus @click="closeImage">×</button>
           </div>
           <div class="lightbox-view">
@@ -189,8 +199,10 @@ defineExpose({ openImage, dialogOpen, linkNotice, clearLink, retryLink, closeIma
                 <span v-if="hint" class="lightbox-swipe-hint" aria-hidden="true">{{ hint }}</span>
               </div>
             </div>
-            <nav v-if="album && previewImages.length > 1" ref="strip" class="album-strip" aria-label="本册作品">
+            <nav v-if="stripOpen && previewImages.length > 1" ref="strip" class="album-strip"
+              :class="{ 'contact-strip': !album }" :aria-label="album ? '本册作品' : '本组底片'">
               <button v-for="(item, index) in previewImages" :key="item.id" type="button"
+                :tabindex="!album && item.id !== selectedImage.id ? -1 : undefined"
                 :aria-current="item.id === selectedImage.id ? 'true' : undefined"
                 :aria-label="`第 ${index + 1} 幅，${item.title}`" @click="selectLeaf(index)">
                 <img :src="asset(item.thumbnail || item.preview || item.src)" alt="" loading="lazy">
@@ -273,7 +285,35 @@ defineExpose({ openImage, dialogOpen, linkNotice, clearLink, retryLink, closeIma
 .album-strip [aria-current] { background:#ffefd8; color:#482737; border-color:#d1949a; }
 @media(min-width:980px) {
   .album-lightbox .lightbox-view:has(.album-strip) { display:grid; grid-template-columns:112px minmax(0,1fr); }
-  .album-strip { flex-direction:column; grid-area:1/1; height:0; min-height:100%; }
+  .album-lightbox .album-strip { flex-direction:column; grid-area:1/1; height:0; min-height:100%; }
   .album-lightbox .lightbox-navigation { grid-column:1/-1; }
+}
+
+.contact-toggle {
+  margin-left:auto; margin-right:8px; min-height:44px; padding:0 8px;
+  display:inline-flex; align-items:center; gap:7px; font:inherit;
+  color:#ffccdb; background:transparent; border:0;
+}
+.contact-toggle[aria-expanded=true] { color:#ffe0a0; }
+.contact-strip {
+  width:min(100%, 54rem); margin:auto; padding:9px 4px;
+  --perforations: repeating-linear-gradient(90deg,#7a6572 0 6px,transparent 6px 13px);
+  background:var(--perforations) left top 2px / 100% 3px no-repeat,
+    var(--perforations) left bottom 2px / 100% 3px no-repeat, #130f16;
+  scrollbar-width:thin; scrollbar-color:#ab8496 #17121b;
+}
+.contact-strip button {
+  position:relative; display:grid; height:60px; flex:0 0 70px; padding:3px;
+  border:1px solid #604d60; color:#fff1d4; background:#28212b;
+  font:600 .66rem var(--mono); text-align:center;
+}
+.contact-strip img { width:62px; height:38px; }
+.contact-strip [aria-current] { border-color:#ffb9d0; background:#ffb9d0; color:#351426; }
+.contact-strip button:focus-visible { outline:2px solid #ffdf88; outline-offset:1px; }
+.lightbox-view:has(.contact-strip) { min-width:0; }
+@media (max-width:640px) {
+  .contact-toggle { margin-right:2px; padding:0 4px; gap:4px; font-size:.78rem; }
+  .gallery-lightbox:not(.album-lightbox) .lightbox-image-wrap { --view-inset:6px; }
+  .gallery-lightbox:not(.album-lightbox) .lightbox-context { gap:6px; }
 }
 </style>

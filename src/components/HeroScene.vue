@@ -6,6 +6,8 @@ import { useInteractionAudio } from '../composables/useInteractionAudio.js';
 import { site, assetUrl } from '../data/site.js';
 import OpeningLettering from './OpeningLettering.vue';
 
+const emit = defineEmits(['cue']);
+function cue() { if (member.value) emit('cue', member.value.id); }
 const root = ref(null);
 const { active, visible, reduced } = useSceneMotion(root, { entrance: false });
 const audio = useInteractionAudio('opening');
@@ -33,6 +35,7 @@ watch(active, running => {
 function strum() {
   intro.value = false;
   struck.value++;
+  cue();
   ringing.value = active.value;
   audio.stop();
   audio.play('chord');
@@ -53,7 +56,7 @@ function strum() {
       </h1>
       <p class="hero-description">平时，想躲进纸箱。上台，想被你听见。<br>从一个人的练习，到四个人的舞台，<br>这里收藏后藤一里的每一点勇气。</p>
       <div class="hero-actions">
-        <RouterLink class="button button-pink" :to="{path:'/',hash:'#about'}">
+        <RouterLink class="button button-pink" @click="cue" :to="{path:'/',hash:'#about'}">
           走近结束乐队<span aria-hidden="true">↓</span>
         </RouterLink>
         <RouterLink class="text-link" :to="{path:'/',hash:'#theater'}">
@@ -82,13 +85,13 @@ function strum() {
       </button>
       <span class="visually-hidden" role="status">{{ member ? `拨片换成了${member.name}的应援色` : '' }}</span>
     </div>
-    <div class="hero-bottom"><RouterLink :to="{path:'/',hash:'#about'}" class="scroll-cue">
+    <div class="hero-bottom"><RouterLink :to="{path:'/',hash:'#about'}" class="scroll-cue" @click="cue">
       <span class="band-preview" aria-hidden="true">
         <i v-for="person in members" :key="person.id" :class="{ lit: member === person }" :style="{ background: person.theme.primary, color: person.theme.primary }">
           <img :src="assetUrl(person.thumbnail)" :style="{ objectPosition:person.portraitLayout.thumbnailPosition, transform:'scale('+person.portraitLayout.thumbnailScale+')', transformOrigin:person.portraitLayout.thumbnailOrigin }" alt="" width="36" height="36" decoding="async" fetchpriority="low">
         </i>
       </span>
-      下一幕 · 结束乐队 <span aria-hidden="true">↓</span>
+      下一幕 · {{ member?.name || '结束乐队' }} <span aria-hidden="true">↓</span>
     </RouterLink></div>
   </section>
 </template>

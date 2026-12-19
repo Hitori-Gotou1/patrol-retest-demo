@@ -355,11 +355,12 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <ol ref="list" class="music-tracklist" aria-label="原创演示曲目">
-        <li v-for="(item, index) in tracks" :key="item.id">
+        <li v-for="(item, index) in tracks" :key="item.id" :style="{ '--sleeve': item.color }">
           <span v-if="index === selectedIndex" class="music-tab" aria-hidden="true"></span>
           <button type="button" :class="{ 'is-current': index === selectedIndex }" :aria-current="index === selectedIndex ? 'true' : undefined" @click="selectTrack(index)">
+            <img class="music-spine" :src="assetUrl(item.cover)" alt="" width="34" height="46" loading="lazy">
             <span class="music-track-index">{{ String(index + 1).padStart(2, '0') }}</span>
-            <span class="music-track-name">{{ item.title }}<small>{{ item.subtitle }}</small></span>
+            <span class="music-track-name">{{ labels[index].title }}<span class="visually-hidden"> · Demo</span><small>{{ item.subtitle }}</small></span>
             <span class="music-track-length">{{ formatTime(item.duration) }}</span>
           </button>
         </li>

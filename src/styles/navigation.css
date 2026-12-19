@@ -52,10 +52,10 @@ body[data-active-scene='home'] .site-header.site-navigation-header {
   border-bottom-color: #8f667c66;
 }
 body[data-active-scene='about'] .site-header.site-navigation-header {
-  --nav-focus: #733341;
-  color: #421c2b;
-  background: #f3c8d7f5;
-  border-bottom-color: #9b526a6e;
+  --nav-focus: var(--active-character-ink, #421c2b);
+  color: var(--nav-focus);
+  background: color-mix(in srgb, var(--active-character-primary, #f48fb1) 37%, #fff8ec);
+  border-bottom-color: color-mix(in srgb, currentColor 30%, transparent);
 }
 body[data-active-scene='gallery'] .site-header.site-navigation-header {
   --nav-focus: #693246;
