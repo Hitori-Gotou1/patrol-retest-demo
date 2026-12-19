@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, shallowRef, onBeforeUnmount } from 'vue';
+import { ref, computed, inject, watch, shallowRef, onBeforeUnmount } from 'vue';
 import { useChord } from '../composables/useChord.js';
 import { interactionFeatures } from '../data/interactions.js';
 import members from '../data/characters.json' with { type: 'json' };
@@ -19,7 +19,24 @@ const scenes = {
  box:{label:'躲进纸箱充电',title:'纸箱里，暂时安全。',text:'先躲一小会儿。等心跳慢下来，再试着向外迈一步。',note:'社交电量：安静充电中'},
  guitar:{label:'终于拿起吉他',title:'这一次，让吉他先开口。',text:'说不出口的话，终于找到了出口。手指记得那些一个人练习的夜晚。',note:'社交电量：舞台限定满格'}
 };
-const current = computed(() => scenes[selected.value]);
+const knocks = inject('theaterKnocks');
+const reply = ref(false);
+watch(knocks, count => {
+  if (count) {
+    selected.value = 'box';
+    reply.value = true;
+  }
+}, { immediate: true });
+function chooseScene(id) {
+  reply.value = false;
+  selected.value = id;
+}
+const panelKey = computed(() => reply.value ? knocks.value : selected.value);
+const current = computed(() => reply.value ? {
+  title: '……是来找我的吗？',
+  text: '纸箱里也轻轻地叩了两下。再等我一小会儿，我就把吉他拿出来。',
+  note: '社交电量：收到你的信号'
+} : scenes[selected.value]);
 const growthChapters = [
   { title: '一个人，也认真练习。', text: '在房间里反复磨练技巧，在网络上以「吉他英雄」的身份分享演奏。', cast: ['hitori'] },
   { title: '有人邀请，就试着迈一步。', text: '虹夏的出现，让一个人的吉他声有了与鼓、贝斯和歌声相遇的机会。', cast: ['hitori', 'nijika'] },
@@ -32,7 +49,8 @@ function toggleGrowth() {
   if (growthOpen.value) growthIllustrated.value = true;
 }
 
-const { playing, message, play } = useChord();
+const fingering = [0, 2, 2, 0, 0, 0];
+const { playing, stroke, message, play } = useChord();
 const liveOpen = ref(false);
 const liveLoading = ref(false);
 const liveMessage = ref('');
@@ -66,22 +84,33 @@ onBeforeUnmount(() => { disposed = true; liveModeActive.value = false; });
 
         <div class="scene-controls" role="group" aria-label="选择脑内小剧场情境">
           <button v-for="(scene, id) in scenes" :key="id" type="button" :data-scene="id"
-            :aria-pressed="selected === id" aria-controls="bocchi-theater" @click="selected = id">
+            :aria-pressed="selected === id" aria-controls="bocchi-theater" @click="chooseScene(id)">
             <span class="theater-panel-preview"><TheaterPanelArt :scene="id" /></span><span>{{ scene.label }}</span>
           </button>
         </div>
         <div class="bocchi-theater" id="bocchi-theater" :data-scene="selected">
-          <div :key="selected" class="theater-visual" aria-hidden="true"><TheaterPanelArt :scene="selected" /></div>
+          <div :key="panelKey" class="theater-visual" aria-hidden="true"><TheaterPanelArt :scene="selected" :reply="reply" /></div>
           <div class="thought-panel">
             <div class="thought-bubble" role="status" aria-live="polite" aria-atomic="true">
-              <div :key="selected" class="comic-copy"><h3 id="thought-title">{{ current.title }}</h3><p id="thought-text">{{ current.text }}</p><span id="scene-note">{{ current.note }}</span></div>
+              <div :key="panelKey" class="comic-copy"><h3 id="thought-title">{{ current.title }}</h3><p id="thought-text">{{ current.text }}</p><span id="scene-note">{{ current.note }}</span></div>
             </div>
           </div>
         </div>
         <div class="strum-row">
-          <button id="strum-button" class="strum-button" :data-playing="playing || undefined" @click="play" type="button"><span class="string-icon" aria-hidden="true">≋</span><span id="strum-label">听一声和弦</span><span aria-hidden="true">♪</span></button>
-          <span class="sound-hint">轻轻拨一下，只响一小段</span>
-          <p class="strum-status" id="strum-status" role="status" aria-live="polite">{{ message }}</p>
+          <button id="strum-button" class="strum-button" :data-playing="playing || undefined"
+            aria-describedby="strum-status" @click="play" type="button">
+            <span :key="stroke" class="fretboard" aria-hidden="true">
+              <i v-for="(fret, i) in fingering" :key="i" :style="{ animationDelay: i * 18 + 'ms' }">
+                <b v-if="fret === 2"></b>
+              </i>
+            </span>
+            <span id="strum-label">拨一下</span>
+          </button>
+          <div class="chord-score">
+            <strong>Em</strong> {{ fingering.join(' ') }}
+            <small>六弦 → 一弦</small>
+          </div>
+          <p class="strum-status" id="strum-status" role="status">{{ message }}</p>
         </div>
       </div>
       <div class="growth-note">
@@ -226,7 +255,38 @@ onBeforeUnmount(() => { disposed = true; liveModeActive.value = false; });
 .theater-scene [data-scene="name"] .thought-bubble::before { left: auto; right: -8px; top: 28px; transform: rotate(225deg); }
 .theater-scene [data-scene="guitar"] .thought-bubble::before { top: auto; bottom: -8px; left: 18%; transform: rotate(-45deg); }
 .theater-scene .strum-row { margin-top: 12px; }
-.theater-scene .strum-status { margin: 0; min-height: 0; }
+.theater-scene .strum-row { color: #51324f; gap: clamp(9px, 2vw, 24px); }
+.theater-scene .strum-button { padding: 6px 12px 6px 6px; font-weight: 750; }
+.fretboard {
+  display: flex; flex-direction: column; justify-content: space-evenly;
+  width: clamp(60px, 14vw, 138px); height: 50px;
+  background: repeating-linear-gradient(90deg, #4a3349 0 calc(33.33% - 2px), #876579 0 33.33%);
+  border-left: 3px solid #bc9366;
+}
+.fretboard i { position: relative; background: #f5d3a1; height: 1px; }
+.fretboard i:nth-child(-n+3) { height: 2px; }
+.fretboard b {
+  position: absolute; top: 50%; left: 50%; translate: -50% -50%;
+  width: 6px; height: 6px; border-radius: 50%; background: #ffa7c7; outline: 1px solid #4a3349;
+}
+.chord-score { font: 700 clamp(.78rem, 2vw, 1rem) var(--mono); white-space: nowrap; }
+.chord-score strong { font-size: 1.2em; }
+.chord-score small { display: block; margin-top: .2rem; font: .75rem var(--font); }
+.theater-scene .strum-status { margin: 0; min-height: 0; color: #5a3a59; font-size: .84rem; }
+@media (prefers-reduced-motion: no-preference) {
+  html[data-motion="normal"] [data-playing] .fretboard i { animation: em-pluck .44s ease-out; }
+  @keyframes em-pluck {
+    0%, 100% { transform: none; }
+    12% { transform: translateY(3px); }
+    28% { transform: translateY(-2px); }
+    46% { transform: translateY(1.5px); }
+    68% { transform: translateY(-1px); }
+  }
+}
+@media (max-width: 760px) {
+  .theater-scene .strum-row { flex-wrap: wrap; row-gap: .4rem; }
+  .theater-scene .strum-status { flex-basis: 100%; }
+}
 
 @media (max-width: 760px) {
   .theater-scene .scene-controls button { font-size: clamp(.68rem, 3vw, .88rem); padding: 3px 3px 6px; }

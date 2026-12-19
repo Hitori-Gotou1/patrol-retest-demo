@@ -1,24 +1,44 @@
-import { ref, watch, onMounted, onUnmounted } from 'vue';
+import { computed, ref, watch, onMounted, onUnmounted } from 'vue';
 import { useInteractionAudio } from './useInteractionAudio.js';
+import { useSoundPreferences } from './useSoundPreferences.js';
 
-// 旧纸箱剧场保留原接口，统一服从全站互动音效开关；不再创建第二个音效上下文。
 export function useChord() {
-  const playing = ref(false), message = ref('');
-  const { enabled, play: playSound, stop } = useInteractionAudio('theater-chord');
-  let timer, generation = 0;
-  function pause() { generation++; clearTimeout(timer); stop(); playing.value = false; }
+  const { preferences, effective } = useSoundPreferences();
+  const gain = effective('effects');
+  const { play: playSound, stop } = useInteractionAudio('theater-chord');
+  const silentReason = computed(() => {
+    if (preferences.muted) return '总静音已开启';
+    if (!preferences.effectsEnabled) return '音效已关闭';
+    if (!gain.value) return '音效音量为零';
+    return '';
+  });
+  const playing = ref(false), stroke = ref(0), feedback = ref('');
+  const message = computed(() => feedback.value || (silentReason.value
+    ? silentReason.value + '，可以静音练习。' : '音效已开启，轻拨听一声和弦。'));
+  let timer;
+  function pause() {
+    clearTimeout(timer);
+    stop();
+    playing.value = false;
+    feedback.value = '';
+  }
   async function play() {
-    pause(); const token = generation;
-    if (!enabled.value) { message.value = '静音练习中。开启导航中的音效，再听一声和弦。'; return; }
+    pause();
+    if (document.hidden) return;
+    const token = ++stroke.value;
+    playing.value = true;
+    timer = setTimeout(pause, 1800);
+    if (silentReason.value) {
+      feedback.value = silentReason.value + '，已静音扫弦。';
+      return;
+    }
     const success = await playSound('chord');
-    if (token !== generation) return;
-    playing.value = success;
-    message.value = success ? '和弦响起，今天也向前一点。' : '暂时无法播放，请再试一次。';
-    if (success) timer = setTimeout(() => { playing.value = false; }, 1200);
+    if (token !== stroke.value || !playing.value) return;
+    feedback.value = success ? 'Em 和弦响起。' : '和弦暂时无法播放，请再试一次。';
   }
   function hidden() { if (document.hidden) pause(); }
-  watch(enabled, value => { if (!value) pause(); });
+  watch(silentReason, pause);
   onMounted(() => document.addEventListener('visibilitychange', hidden));
   onUnmounted(() => { pause(); document.removeEventListener('visibilitychange', hidden); });
-  return { playing, message, play };
+  return { playing, stroke, message, play };
 }

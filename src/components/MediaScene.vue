@@ -2,6 +2,8 @@
 import { computed, defineAsyncComponent, ref, onMounted, onUnmounted, watch } from 'vue';
 import { useRoute } from 'vue-router';
 const MusicPlayer = defineAsyncComponent(() => import('./MusicPlayer.vue'));
+import { useLocalFilm } from '../composables/useLocalFilm.js';
+import MoodPreview from './MoodPreview.vue';
 import CinemaAtmosphere from './motion/CinemaAtmosphere.vue';
 import { useSceneMotion } from '../composables/useSceneMotion.js';
 import { cinemaMoods, cinemaMoodKey, readCinemaMood, saveCinemaMood } from '../room/cinemaMood.js';
@@ -9,7 +11,7 @@ import { songForCard } from '../services/listeningNavigation.js';
 import MusicGuide from './MusicGuide.vue';
 import { site, assetUrl } from '../data/site.js';
 const root = ref(null), moodPrefs = ref(readCinemaMood()), moodNotice = ref('');
-const { active, reduced } = useSceneMotion(root);
+const { active, visible, reduced } = useSceneMotion(root);
 const atmosphereActive = computed(() => active.value && moodPrefs.value.dynamic);
 const currentMood = computed(() => cinemaMoods.find(m => m.id === moodPrefs.value.mood));
 function setMood(id) { moodPrefs.value.mood = id; persistMood(); }
@@ -17,31 +19,24 @@ function persistMood() { moodNotice.value = saveCinemaMood(moodPrefs.value) ? ''
 function syncMood(event) { if (event.key === cinemaMoodKey || event.key === null) moodPrefs.value = readCinemaMood(); }
 function energy(value) { root.value?.style.setProperty('--audio-glow', atmosphereActive.value ? Math.min(.12, value * .12).toFixed(3) : '0'); }
 watch(atmosphereActive, value => { if (!value) energy(0); });
-const musicOpened=ref(false);
-const mode = ref('guide'), music = ref(null), video = ref(null), fileInput = ref(null);
-const videoSource = ref(site.video.src ? assetUrl(site.video.src) : '');
-const videoTitle = ref(site.video.title), videoDescription = ref(site.video.description), videoStatus = ref('');
-let objectUrl = '';
-function selectFile(event) {
-  const file = event.target.files?.[0];
-  if (!file) return;
-  if (!file.type.startsWith('video/') && !/\.(mp4|webm|ogv|mov|m4v)$/i.test(file.name)) { videoStatus.value = '请选择 MP4 或 WebM 等视频文件。'; event.target.value = ''; return; }
-  video.value?.pause();
-  if (objectUrl) URL.revokeObjectURL(objectUrl);
-  objectUrl = URL.createObjectURL(file); videoSource.value = objectUrl;
-  videoTitle.value = file.name.replace(/\.[^.]+$/, ''); videoDescription.value = '你选中的片段 · 仅在当前浏览器预览';
-  videoStatus.value = '正在读取视频…'; event.target.value = '';
-}
-function pauseVideo() { video.value?.pause(); }
-function hidden() { if (document.hidden) pauseVideo(); }
-watch(mode, (value) => { if(value==='music')musicOpened.value=true; if (value !== 'video') pauseVideo(); if (value !== 'music') music.value?.pause(); });
+const musicOpened = ref(false), moodBar = ref(null);
+const mode = ref('guide'), music = ref(null);
+const { video, fileInput, chooseButton, film, videoStatus, selectFile, endFilm, pauseVideo } = useLocalFilm();
+const videoSource = computed(() => film.value?.url || (site.video.src && assetUrl(site.video.src)));
+watch(visible, inView => { if (!inView) pauseVideo(); });
+watch(mode, value => {
+  if (moodBar.value) moodBar.value.open = false;
+  if (value === 'music') musicOpened.value = true;
+  else music.value?.pause();
+  if (value !== 'video') pauseVideo();
+});
 const route = useRoute();
 watch(() => route.fullPath, () => {
   if (songForCard(route)) mode.value='guide';
   else if (route.query.listen==='demo' && route.hash==='#video') mode.value='music';
 }, { immediate:true });
-onMounted(() => { window.addEventListener('storage', syncMood); document.addEventListener('visibilitychange', hidden); window.addEventListener('pagehide', pauseVideo); });
-onUnmounted(() => { window.removeEventListener('storage', syncMood); pauseVideo(); if (objectUrl) URL.revokeObjectURL(objectUrl); document.removeEventListener('visibilitychange', hidden); window.removeEventListener('pagehide', pauseVideo); });
+onMounted(() => window.addEventListener('storage', syncMood));
+onUnmounted(() => window.removeEventListener('storage', syncMood));
 </script>
 <template>
   <section id="video" ref="root" :data-mood="moodPrefs.mood" :data-dynamic="atmosphereActive" class="video-section scene" data-scene-name="音乐放映室" aria-labelledby="video-title">
@@ -55,11 +50,13 @@ onUnmounted(() => { window.removeEventListener('storage', syncMood); pauseVideo(
           <button type="button" :aria-pressed="mode === 'music'" @click="mode = 'music'">练习唱片</button>
           <button type="button" :aria-pressed="mode === 'video'" @click="mode = 'video'">私人放映</button>
         </div>
-        <details class="cinema-mood-bar">
-          <summary><span>氛围</span> <strong>{{ currentMood.name }}</strong></summary>
+        <details ref="moodBar" class="cinema-mood-bar">
+          <summary><MoodPreview :mood="currentMood.id" /><span>氛围</span> <strong>{{ currentMood.name }}</strong></summary>
           <div class="cinema-mood-panel">
             <div class="cinema-mood-choices" role="group" aria-label="今晚氛围">
-              <button v-for="item in cinemaMoods" :key="item.id" type="button" :aria-pressed="moodPrefs.mood === item.id" :data-mood-choice="item.id" @click="setMood(item.id)"><span aria-hidden="true">{{ item.icon }}</span>{{ item.name }}</button>
+              <button v-for="item in cinemaMoods" :key="item.id" type="button" :aria-pressed="moodPrefs.mood === item.id" :data-mood-choice="item.id" @click="setMood(item.id)">
+                <MoodPreview :mood="item.id" />{{ item.name }}
+              </button>
             </div>
             <p class="cinema-mood-label">{{ currentMood.note }}</p>
             <button type="button" class="cinema-dynamic-toggle" :disabled="reduced" :aria-pressed="moodPrefs.dynamic && !reduced" @click="moodPrefs.dynamic = !moodPrefs.dynamic; persistMood()">{{ reduced ? '已减少动态' : '背景动态 ' + (moodPrefs.dynamic ? '开' : '关') }}</button>
@@ -70,12 +67,12 @@ onUnmounted(() => { window.removeEventListener('storage', syncMood); pauseVideo(
       <div class="media-panel" :data-panel="mode">
       <div v-show="mode === 'guide'" class="media-pane" :class="{'is-current':mode==='guide'}"><MusicGuide /></div>
       <div v-show="mode === 'music'" class="media-pane" :class="{'is-current':mode==='music'}"><MusicPlayer v-if="musicOpened" ref="music" :visual-active="active && mode==='music'" @energy="energy" @pause="energy(0)" @play="pauseVideo" /></div>
-      <div v-show="mode === 'video'" class="video-layout media-pane" :class="{'is-current':mode==='video'}">
-        <div id="video-stage" class="video-stage">
+      <div v-show="mode === 'video'" class="video-layout media-pane" :class="{ 'is-current': mode === 'video', 'has-film': film }">
+        <div id="video-stage" class="video-stage" :style="film && { '--film-ratio': film.width / film.height }">
           <div v-if="!videoSource" id="video-empty" class="video-empty">
             <div class="projection-invite">
               <span>私人放映</span>
-              <button id="choose-video" type="button" @click="fileInput?.click()">
+              <button id="choose-video" ref="chooseButton" type="button" @click="fileInput?.click()">
                 <svg width="20" height="18" viewBox="0 0 22 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5">
                   <path d="M1 15V2h7l2 3h10v3M1 16l3-8h17l-3 8Z"/>
                 </svg>
@@ -84,14 +81,23 @@ onUnmounted(() => { window.removeEventListener('storage', syncMood); pauseVideo(
               <small>仅在本机预览，不会上传</small>
             </div>
           </div>
-          <video v-else id="video-player" ref="video" :src="videoSource" :poster="site.video.poster ? assetUrl(site.video.poster) : undefined" controls playsinline preload="metadata" aria-label="收藏的视频" @play="music?.pause()" @loadedmetadata="videoStatus = '视频已就绪，点击播放即可观看。'" @error="videoStatus = '视频无法播放，请换用浏览器支持的 MP4 / WebM 文件。'"></video>
+          <video v-else id="video-player" ref="video" :src="videoSource"
+            :poster="!film && site.video.poster ? assetUrl(site.video.poster) : undefined"
+            controls playsinline preload="metadata" :aria-label="film?.title || site.video.title"
+            @play="music?.pause()" @error="videoStatus = '视频无法播放，请换用浏览器支持的 MP4 / WebM 文件。'"></video>
         </div>
         <input id="video-file" ref="fileInput" type="file" accept="video/*" hidden @change="selectFile">
         <div class="video-info" v-show="videoSource || videoStatus">
           <template v-if="videoSource">
-            <h3 id="video-name">{{ videoTitle }}</h3>
-            <p id="video-description">{{ videoDescription }}</p>
-            <button class="button button-outline" type="button" @click="fileInput?.click()">更换本地视频</button>
+            <h3 id="video-name">{{ film?.title || site.video.title }}</h3>
+            <p id="video-description" v-if="film">
+              {{ film.width }} × {{ film.height }}　·　{{ film.duration }}<br>仅在本机放映，不会上传
+            </p>
+            <p v-else id="video-description">{{ site.video.description }}</p>
+            <div class="film-actions">
+              <button class="button button-outline" type="button" @click="fileInput?.click()">更换本地视频</button>
+              <button v-if="film" class="button button-outline" type="button" @click="endFilm">结束放映</button>
+            </div>
           </template>
           <p id="video-status" class="video-status" role="status">{{ videoStatus }}</p>
         </div>
@@ -139,16 +145,29 @@ onUnmounted(() => { window.removeEventListener('storage', syncMood); pauseVideo(
 .video-section .media-tabs button[aria-pressed='true'] { color: #361e31; background: var(--room-berry-light); border-color: var(--room-berry-light); font-weight: 750; }
 .video-section :is(summary, button):focus-visible { outline: 2px solid var(--room-berry-light); outline-offset: 2px; }
 .cinema-mood-bar { min-width: 0; }
-.cinema-mood-bar summary { display: flex; align-items: center; gap: .5rem; width: fit-content; min-height: 44px; padding-inline: .3rem; color: var(--room-console-muted); font-size: .875rem; cursor: pointer; list-style: none; }
+@media (min-width: 761px) {
+  .cinema-mood-bar { width: min(27rem, 100%); margin-left: auto; }
+}
+.cinema-mood-bar summary { display: flex; align-items: center; gap: .5rem; width: fit-content; min-height: 44px; padding-inline: .3rem; color: var(--room-console-muted); font-size: .875rem; cursor: pointer; list-style: none; margin-left: auto; }
 .cinema-mood-bar summary::-webkit-details-marker { display: none; }
 .cinema-mood-bar summary strong { color: var(--room-console-ink); }
 .cinema-mood-bar summary::after { content: ''; width: .42rem; height: .42rem; border: solid currentColor; border-width: 0 1px 1px 0; transform: rotate(45deg); margin: -.2rem .2rem 0 .1rem; flex-shrink: 0; }
 .cinema-mood-bar[open] summary::after { transform: rotate(225deg); margin-top: .2rem; }
-.cinema-mood-panel { padding: .55rem; background: var(--room-console); border: 1px solid var(--room-console-edge); color: var(--room-console-muted); }
-.cinema-mood-choices { display: flex; flex-wrap: wrap; gap: .3rem; }
+.cinema-mood-panel { padding: .55rem .55rem .2rem; background: var(--room-console); border: 1px solid var(--room-console-edge); color: var(--room-console-muted); }
+.cinema-mood-bar summary .mood-preview { width: 54px; }
+.cinema-mood-panel { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .25rem .65rem; }
+.cinema-mood-choices, .cinema-mood-notice { grid-column: 1/-1; }
+.cinema-mood-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; }
+.cinema-mood-choices .mood-preview { display: block; width: 100%; margin-bottom: .4rem; }
 .cinema-mood-choices button, .cinema-dynamic-toggle { min-height: 44px; padding: .35rem .55rem; background: transparent; color: var(--room-console-muted); border: 1px solid var(--room-console-top); font-size: .8125rem; }
-.cinema-mood-choices button span { margin-inline-end: .25rem; }
-.cinema-mood-choices button[aria-pressed='true'] { color: var(--room-console-ink); border-color: var(--room-berry-light); font-weight: 700; }
+.cinema-mood-choices button { padding: .25rem .25rem .45rem; line-height: 1.35; min-width: 0; text-wrap: balance; }
+@media (max-width: 760px) {
+  .cinema-mood-bar summary { margin-left: 0; }
+  .cinema-mood-panel { padding-inline: .35rem; }
+  .cinema-mood-choices { gap: .25rem; }
+  .cinema-mood-choices button { font-size: clamp(.7rem, 3.3vw, .82rem); padding-inline: .15rem; }
+}
+.cinema-mood-choices button[aria-pressed='true'] { color: #361e31; background: var(--room-berry-light); border-color: var(--room-berry-light); font-weight: 700; }
 .cinema-mood-label, .cinema-mood-notice { margin: .35rem 0; font-size: .8125rem; }
 .cinema-dynamic-toggle { border-color: transparent; text-decoration: underline; text-underline-offset: .22em; padding-inline: 0; }
 .cinema-dynamic-toggle:disabled { opacity: .8; text-decoration: none; cursor: default; }
@@ -173,6 +192,26 @@ onUnmounted(() => { window.removeEventListener('storage', syncMood); pauseVideo(
   border: 2px solid var(--screen-edge);
   background: #090a10;
   box-shadow: 0 0 24px var(--screen-glow);
+}
+.video-section .has-film .video-stage {
+  /* Keep the frame outside the measured image, even on the narrowest screen. */
+  --film-height: max(290px, 100svh - 485px);
+  width: min(100%, calc(var(--film-height) * var(--film-ratio)));
+  aspect-ratio: var(--film-ratio);
+  align-self: center;
+  border: 0;
+  outline: 2px solid var(--screen-edge);
+}
+#video-player { min-width: 0; min-height: 0; object-fit: contain; }
+.film-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.video-info .film-actions button { font-size: .84rem; padding-inline: .75rem; }
+@media (min-width: 900px) {
+  .video-section .video-layout.has-film {
+    grid-template-columns: minmax(0, 1fr) minmax(240px, 30%);
+    gap: clamp(16px, 3vw, 42px);
+  }
+  .video-section .has-film .video-stage { --film-height: max(290px, 100svh - 370px); }
+  .video-section .has-film .video-info { border-left: 1px solid var(--room-console-edge); padding-left: 1.4rem; }
 }
 .video-section .video-empty {
   display: flex;
@@ -210,7 +249,8 @@ onUnmounted(() => { window.removeEventListener('storage', syncMood); pauseVideo(
 .video-section .video-info .button { min-height: 44px; color: #fff0e4; }
 .video-section .video-info .video-status:empty { display: none; }
 @media (max-width: 760px) {
-  .video-section.scene { padding-top: 116px; }
+  /* Leave scroll room below the short poster so the final anchor can reach the top. */
+  .video-section.scene { padding-top: 116px; min-height: calc(100svh + 1rem); }
   .video-section .media-heading h2 { font-size:clamp(1rem,6.5vw,1.8rem); }
   .video-section .media-heading { margin-bottom: .6rem; }
   .media-toolbar > * { width: 100%; }
@@ -220,4 +260,5 @@ onUnmounted(() => { window.removeEventListener('storage', syncMood); pauseVideo(
 .video-section .media-panel { overflow-anchor:none; }
 .video-section .media-pane.is-current { animation-duration:.16s; }
 html[data-motion="reduce"] .video-section .media-pane.is-current { animation:none; }
+html[data-motion="reduce"] .video-section :deep(.cinema-mood) { transition: none; }
 </style>

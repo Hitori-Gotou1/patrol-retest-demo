@@ -140,7 +140,7 @@ onBeforeUnmount(() => clearTimeout(reactionTimer));
                 </button>
               </CharacterEasterEgg>
             </div>
-            <div class="cast-art-caption cast-peripheral">
+            <div v-show="!easterEgg?.inBox" class="cast-art-caption cast-peripheral">
               <span>{{ failures[selectedIndex] ? '插画暂不可用' : member.artNote }}</span>
               <small>{{ failures[selectedIndex] ? '可重试加载' : member.placeholder ? '原创图形占位' : '轻点人物，听听她的心声' }}</small>
             </div>

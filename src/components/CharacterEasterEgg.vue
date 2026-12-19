@@ -9,6 +9,7 @@ const props = defineProps({ member: { type: Object, required: true }, blocked: B
 const emit = defineEmits(['message']);
 const root = ref(null), portrait = ref(null), box = ref(null), effects = ref(null);
 const state = ref('idle');
+const inBox = computed(() => ['hiding', 'boxed', 'returning'].includes(state.value));
 const boxHint = computed(() => ({
   hiding: '等、等一下！让我先躲一小会儿……',
   boxed: '纸箱里暂时安全。轻点纸箱，叫我出来吧。',
@@ -58,7 +59,7 @@ async function hideInBox() {
     .set(box.value, { rotation: 0 });
 }
 function trigger() {
-  if (props.blocked || document.hidden || disposed || ['hiding', 'boxed', 'returning'].includes(state.value)) return;
+  if (props.blocked || document.hidden || disposed || inBox.value) return;
   const kind = props.member.id === 'hitori' ? counter.hit() : 'reacting';
   if (!kind) return;
   clearAnimation();
@@ -100,17 +101,17 @@ onMounted(() => {
   observer.observe(root.value);
 });
 onBeforeUnmount(() => { disposed = true; reset(); observer?.disconnect(); media?.removeEventListener('change', reset); document.removeEventListener('visibilitychange', hidden); });
-defineExpose({ trigger, reset });
+defineExpose({ trigger, reset, inBox });
 </script>
 
 <template>
-  <div ref="root" class="character-easter-egg" :data-state="state" :data-kind="member.id">
+  <div ref="root" class="character-easter-egg" :class="{ 'in-box': inBox }" :data-state="state" :data-kind="member.id">
     <div ref="portrait" class="cast-easter-portrait" :inert="state === 'boxed' || undefined"><slot /></div>
     <div ref="effects" class="egg-marks" aria-hidden="true">
       <i class="egg-ring"></i><span>{{ member.id === 'kita' ? '✦' : member.id === 'nijika' ? '♩' : member.id === 'ryo' ? '≈' : '〃' }}</span><span>{{ member.id === 'kita' ? '✧' : member.id === 'nijika' ? '♪' : member.id === 'ryo' ? '≋' : '！' }}</span>
     </div>
     <p class="egg-box-hint" :class="{ 'visually-hidden': !boxHint }" role="status">{{ boxHint }}</p>
-    <button v-show="['hiding', 'boxed', 'returning'].includes(state)" id="character-box" ref="box" class="egg-box" type="button" aria-label="轻点纸箱，让后藤一里重新出现" :disabled="state === 'returning'" @click.stop="release" @pointerdown.stop @pointerup.stop><img :src="asset(settings.boxAsset)" alt="写着ひとり的纸箱" width="320" height="220"><span>轻点，叫我出来 ↗</span></button>
+    <button v-show="inBox" id="character-box" ref="box" class="egg-box" type="button" aria-label="轻点纸箱，让后藤一里重新出现" :disabled="state === 'returning'" @click.stop="release" @pointerdown.stop @pointerup.stop><img :src="asset(settings.boxAsset)" alt="写着ひとり的纸箱" width="320" height="220"><span>轻点，叫我出来 ↗</span></button>
   </div>
 </template>
 
@@ -123,13 +124,33 @@ defineExpose({ trigger, reset });
 [data-kind=ryo] .egg-ring{border-radius:0;height:40px;top:40%;border-inline:0;border-width:1px}
 [data-kind=nijika] .egg-marks span{width:44px;height:44px;display:grid;place-items:center;font-size:24px;border:2px solid currentColor;border-radius:50%}
 [data-state=panic] .egg-ring{border-style:dashed}
-.egg-box-hint{position:absolute;top:3%;left:0;z-index:4;max-width:190px;margin:0;padding:13px 16px;background:var(--cast-paper);color:var(--cast-ink);border:1px solid currentColor;box-shadow:4px 4px 0 var(--cast-deep);font-size:12px;line-height:1.65;transform:rotate(-3deg);pointer-events:none}
-.egg-box-hint:after{content:'';position:absolute;bottom:-9px;right:20px;width:14px;height:14px;background:var(--cast-paper);border-right:1px solid;border-bottom:1px solid;transform:skewY(30deg)}
-.egg-box-hint:empty{margin:0;padding:0;border:0}
-.egg-box-hint:empty::after{display:none}
-.egg-box{position:absolute;z-index:5;width:clamp(150px,66%,260px);left:50%;bottom:4%;margin-left:clamp(-130px,-33%,-75px);border:0;background:none;color:var(--cast-ink);padding:0;cursor:pointer;transform-origin:50% 85%;touch-action:manipulation}
-.egg-box img{width:100%;height:auto;display:block;filter:drop-shadow(0 8px 0 #422c2917)}
-.egg-box span{font-size:10px;display:inline-block;border-bottom:1px dashed;margin-top:7px}
-@media(max-width:760px){.egg-box-hint{max-width:112px;font-size:11px;top:0;left:-8px;padding:9px 10px}.egg-marks span{font-size:32px}.egg-box{bottom:3%}}
-@media(prefers-reduced-motion:reduce){.egg-box-hint{transform:none}}
+.character-easter-egg.in-box {
+  display: grid; grid-template-rows: auto minmax(0, 1fr); justify-items: center;
+  gap: 14px; align-content: center; max-height: 400px; margin-block: auto;
+}
+.egg-box-hint:not(:empty) {
+  position: relative; z-index: 4; max-width: min(95%, 22em); margin: 0;
+  padding: 10px 16px; background: var(--cast-paper); color: var(--cast-ink);
+  border: 1px solid currentColor; box-shadow: 3px 3px 0 var(--cast-deep);
+  font-size: .875rem; line-height: 1.5; text-align: center; text-wrap: balance; pointer-events: none;
+}
+.egg-box-hint:not(:empty)::after {
+  content: ''; position: absolute; bottom: -6px; left: 50%; width: 10px; height: 10px;
+  background: var(--cast-paper); border-right: 1px solid; border-bottom: 1px solid;
+  transform: translateX(-50%) rotate(45deg);
+}
+.egg-box {
+  position: relative; z-index: 5; width: min(100%, 380px); min-height: 0;
+  border: 0; padding: 0; background: none; transform-origin: 50% 85%;
+  display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; gap: 10px;
+}
+.egg-box img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 5px 0 #422c2917); }
+.egg-box span { padding: 7px 14px; font-size: .875rem; background: #382538; color: #fff4ec; font-weight: 650; }
+@media (max-width: 50rem) {
+  .character-easter-egg.in-box { bottom: -18px; gap: 10px; }
+  .egg-box-hint:not(:empty) { font-size: .72rem; padding: 5px 7px; }
+  .egg-marks span { font-size: 32px; }
+  .egg-box { gap: 6px; }
+  .egg-box span { padding: 5px 9px; font-size: .75rem; }
+}
 </style>

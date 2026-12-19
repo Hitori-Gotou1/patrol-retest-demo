@@ -95,22 +95,39 @@ const { favorites, status, toggleFavorite, saveFavorites, favoriteLabel } = useG
 const wallPageSize = 9;
 const wallLimit = ref(wallPageSize);
 const filters = [{ id: 'all', label: '全部' }, { id: 'collection', label: '站主收藏' }, { id: 'illustration', label: '同人插画' }, { id: 'poster', label: '设计海报' }];
-const filterOptions = computed(() => ({
-  category: activeFilter.value,
-  query: query.value,
-  character: character.value,
-  creator: creator.value,
-  favoritesOnly: favoritesOnly.value
-}));
-const images = computed(() => filterGallery(allImages.value, filterOptions.value, favorites.value));
-const hasFilters = computed(() => activeFilter.value !== 'all' || query.value.trim() || character.value !== 'all' || creator.value!=='all' || favoritesOnly.value);
-const filterChips = computed(() => [
-  activeFilter.value !== 'all' && filters.find(f=>f.id===activeFilter.value)?.label,
-  query.value.trim() && `“${query.value.trim()}”`,
-  character.value !== 'all' && (galleryCharacters.find(c=>c.id===character.value)?.label || '未标注角色'),
-  creator.value !== 'all' && (creator.value==='pending'?'原作者待确认':creator.value),
-  favoritesOnly.value && '我的收藏'
-].filter(Boolean));
+// This order also sets the priority for a single-condition rescue.
+const fields = [
+  { key: 'query', name: '关键词', model: query, empty: '', label: value => `“${value}”` },
+  { key: 'character', name: '角色', model: character, empty: 'all',
+    label: value => galleryCharacters.find(c => c.id === value)?.label || '未标注角色' },
+  { key: 'creator', name: '画师', model: creator, empty: 'all',
+    label: value => value === 'pending' ? '原作者待确认' : value },
+  { key: 'category', name: '分类', model: activeFilter, empty: 'all',
+    label: value => filters.find(f => f.id === value)?.label },
+  { key: 'favoritesOnly', name: '我的收藏', model: favoritesOnly, empty: false, label: () => '我的收藏' }
+];
+const filterOptions = computed(() => Object.fromEntries(fields.map(({ key, model }) =>
+  [key, key === 'query' ? model.value.trim() : model.value])));
+const filterChips = computed(() => fields.filter(f => filterOptions.value[f.key] !== f.empty));
+const hasFilters = computed(() => filterChips.value.length > 0);
+const matches = options => filterGallery(allImages.value, options, favorites.value);
+const images = computed(() => matches(filterOptions.value));
+const complete = computed(() => cloudComplete.value && !cloudLoading.value && !cloudError.value);
+const noResults = computed(() => complete.value && !images.value.length);
+const suggestion = computed(() => {
+  if (!noResults.value) return null;
+  for (const field of filterChips.value) {
+    const items = matches({ ...filterOptions.value, [field.key]: field.empty });
+    if (items.length) return { field, count: items.length, samples: items.slice(0, 3) };
+  }
+  return null;
+});
+const resultCount = ref(null);
+async function removeFilters(...conditions) {
+  for (const field of conditions) field.model.value = field.empty;
+  await nextTick();
+  resultCount.value?.focus();
+}
 const knownFavoriteCount = computed(() => allImages.value.filter(item => favorites.value.has(item.id)).length);
 const visibleImages = computed(() => images.value.slice(0, wallLimit.value));
 const positionOf = id => images.value.findIndex(item => item.id === id);
@@ -264,7 +281,7 @@ let mounted = false;
 
 watch([activeFilter, query, character, creator, favoritesOnly], () => {
   wallLimit.value = wallPageSize;
-  status.value = cloudComplete.value ? `找到 ${images.value.length} 张` : '筛选会检索全部云端收藏，读取完成前结果可能继续增加。';
+  status.value = complete.value ? `找到 ${images.value.length} 张` : '筛选会检索全部云端收藏，读取完成前结果可能继续增加。';
   clearTimeout(filterTimer);
   if (cloudConfigured && hasFilters.value && !cloudComplete.value) filterTimer = setTimeout(() => cloudPager.ensureComplete(), 180);
 });
@@ -285,9 +302,6 @@ function setFilter(id) {
 }
 function openExhibitArt(item) {
   section.value?.querySelector(`.gallery-exhibit [data-preview-id="${item.id}"]`)?.click();
-}
-function resetFilters() {
-  activeFilter.value = 'all'; query.value = ''; character.value = 'all'; creator.value='all'; favoritesOnly.value = false;
 }
 async function loadMore() {
   const firstNewIndex = visibleImages.value.length;
@@ -384,11 +398,26 @@ onBeforeUnmount(() => {
       <SmoothFold id="gallery-advanced" :open="filtersOpen"><div class="gallery-advanced-fields">        <label class="gallery-character-field" for="gallery-character"><span>角色</span><select id="gallery-character" v-model="character" aria-describedby="gallery-character-hint"><option value="all">全部角色</option><option v-for="member in galleryCharacters" :key="member.id" :value="member.id">{{ member.label }}</option><option value="unmarked">未标注角色</option></select></label>
         <label class="gallery-character-field" for="gallery-creator"><span>画师 / 来源</span><select id="gallery-creator" v-model="creator"><option value="all">全部画师与来源</option><option v-for="name in creators" :key="name" :value="name">{{name}}</option><option value="pending">原作者待确认</option></select></label>
 <p id="gallery-character-hint" class="gallery-character-hint">优先使用站主标注的角色；旧图片沿用标题和画面描述识别。</p></div></SmoothFold>
-      <div v-if="filterChips.length" class="gallery-filter-chips" aria-label="已启用的筛选"><span v-for="chip in filterChips" :key="chip">{{chip}}</span><button type="button" @click="resetFilters">清除全部 ×</button></div>
+      <div v-if="hasFilters" class="gallery-filter-chips" aria-label="已启用的筛选">
+        <button v-for="field in filterChips" :key="field.key" type="button" class="filter-chip"
+          :aria-label="`移除${field.name} ${field.label(filterOptions[field.key])}`" @click="removeFilters(field)">
+          <span>{{ field.label(filterOptions[field.key]) }}</span><b aria-hidden="true">×</b>
+        </button>
+        <button v-if="filterChips.length > 1" type="button" class="gallery-reset-filters" @click="removeFilters(...fields)">清除全部 ×</button>
+      </div>
+      <div v-if="suggestion" class="gallery-empty gallery-suggestion">
+        <div class="sample-prints" aria-hidden="true">
+          <img v-for="item in suggestion.samples" :key="item.id" :data-photo-id="item.id"
+            :src="asset(item.thumbnail || item.src)" alt="">
+        </div>
+        <span>没有符合全部条件的图片</span>
+        <button type="button" @click="removeFilters(suggestion.field)">
+          移除{{ suggestion.field.name }}，查看 {{ suggestion.count }} 张
+        </button>
+      </div>
+      <p v-else-if="noResults" class="gallery-empty">{{ hasFilters ? '没有符合当前条件的图片，试试调整搜索或筛选。' : '这一页还在等待新的心动。' }}</p>
       <div class="gallery-discovery-tools">
-        <span class="gallery-result-count" aria-live="polite">{{ cloudComplete ? `找到 ${images.length} / ${allImages.length} 张` : `已读取 ${allImages.length} 张，当前符合 ${images.length} 张` }}</span><span v-if="hasFilters && !cloudComplete" class="gallery-search-coverage" role="status">{{ cloudError ? '全部收藏尚未检索完，请重试读取。' : '正在检索全部云端收藏，结果会继续补充…' }}</span>
-        <button v-if="hasFilters" type="button" class="gallery-reset-filters" @click="resetFilters">清除筛选</button>
-
+        <span class="gallery-result-count" ref="resultCount" tabindex="-1" aria-live="polite">{{ complete ? `找到 ${images.length} / ${allImages.length} 张` : `已读取 ${allImages.length} 张，当前符合 ${images.length} 张` }}</span><span v-if="hasFilters && !complete" class="gallery-search-coverage" role="status">{{ cloudError ? '全部收藏尚未检索完，请重试读取。' : '正在检索全部云端收藏，结果会继续补充…' }}</span>
       </div>
       <div class="gallery-view-bar">
         <div class="gallery-view-switch" role="group" aria-label="相册展示方式">
@@ -479,7 +508,6 @@ onBeforeUnmount(() => {
         <button v-if="visibleImages.length < images.length || cloudHasMore" type="button" class="gallery-load-more" :disabled="cloudLoading" @click="loadMore">{{ cloudLoading ? '正在读取…' : visibleImages.length < images.length ? `再翻 ${Math.min(wallPageSize, images.length - visibleImages.length)} 张` : '读取更多云端收藏' }} <span aria-hidden="true">↓</span></button><span v-else>已经翻到最后一张</span>
       </div>
       <div v-if="mode === 'flow' && cloudHasMore" class="gallery-pagination"><button type="button" class="gallery-load-more" :disabled="cloudLoading" @click="cloudPager.loadMore()">{{ cloudLoading ? '正在读取…' : '继续读取云端收藏' }}</button></div>
-      <p v-if="!images.length && !cloudLoading && cloudComplete" class="gallery-empty">{{ hasFilters ? '没有符合当前条件的图片，试试调整搜索或筛选。' : '这一页还在等待新的心动。' }}</p>
       <RouterLink to="/manage-gallery" class="gallery-manage-link">站主管理收藏 ↗</RouterLink>
       <p class="gallery-note"><span aria-hidden="true">↗</span> 点击图片放大 · 左右滑动预览 · 收藏留在这台设备 <span id="gallery-status" role="status" aria-live="polite">{{ status }}</span></p>
       <div v-if="mode === 'wall'" class="gallery-stamp" aria-hidden="true">KEEP<br>THE FEELING.</div>
@@ -491,6 +519,42 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.gallery-filter-chips button.filter-chip {
+  display: inline-flex; align-items: center; gap: .55em; max-width: 100%;
+  padding: .4em .7em; background: #f4e4e1; border: 1px solid #b58a99;
+  font-size: .8rem; text-decoration: none; color: #5b364d;
+}
+.filter-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filter-chip b { font-size: 1rem; }
+.gallery-filter-chips button.filter-chip:hover { background: #ffcedc; }
+.gallery-result-count:focus-visible { outline: 2px solid var(--room-berry); outline-offset: 3px; }
+.gallery-section .gallery-suggestion {
+  display: flex; align-items: center; gap: 1rem;
+  margin: .5rem 0; padding: .65rem 1rem;
+  color: #57344a; background: #f5e6df; border-block: 1px solid #cdacac; font-size: .9rem;
+}
+.sample-prints { display: flex; padding: 3px 0; }
+.sample-prints img {
+  width: clamp(37px, 9vw, 60px); aspect-ratio: 4/5; object-fit: cover;
+  border: 3px solid white; border-bottom-width: 7px; background: white;
+  box-shadow: 0 1px 4px #56304b42; transform: rotate(-6deg);
+}
+.sample-prints img + img { margin-left: -9px; transform: rotate(5deg); }
+.sample-prints img:nth-child(3) { transform: rotate(-2deg); }
+.gallery-suggestion button {
+  margin-left: auto; min-height: 44px; padding: .55em .9em;
+  color: white; background: #723455; border: none; font-weight: 700;
+}
+.gallery-suggestion button:hover { background: #54233d; }
+@media (max-width: 760px) {
+  .gallery-section .gallery-suggestion {
+    display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px;
+    padding: .55rem; font-size: .8rem;
+  }
+  .sample-prints { grid-row: 1/3; }
+  .gallery-suggestion button { width: 100%; padding-inline: .25rem; }
+}
+
 .gallery-grid {
   --narrow-art-height: clamp(11.5rem, 56vw, 28rem);
   grid-template-columns: repeat(2, minmax(0, 1fr));
