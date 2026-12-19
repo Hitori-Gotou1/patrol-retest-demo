@@ -1,5 +1,5 @@
 <script setup>
-defineProps({ scene: { type: String, required: true } });
+defineProps({ reply: Boolean, scene: { type: String, required: true } });
 </script>
 
 <template>
@@ -16,6 +16,11 @@ defineProps({ scene: { type: String, required: true } });
         <path d="M210 227h245l-25 31H234Z" fill="#efcda1"/>
         <path d="M332 230h37l-18 59h-31Z" fill="#f7deb1" stroke="#ad806a" stroke-width="2"/>
         <path d="M244 308h44m-39 9h66m81-8h22" fill="none" stroke="#b68668" stroke-width="2"/>
+        <g v-if="reply" fill="#874566" stroke="none" font-weight="900" class="knock-echo" transform="translate(0 24)">
+          <path d="M469 194l19-22m-10 38 25-8m69-45 9-17m18 19 18-12" fill="none" stroke="#874566" stroke-width="5"/>
+          <text transform="translate(515 204) rotate(-12)" font-size="62">叩</text>
+          <text transform="translate(600 125) rotate(10)" font-size="47">叩</text>
+        </g>
       </g>
       <g v-else-if="scene === 'name'">
         <path d="M3 0l572 148L2 43Zm-3 91 537 84L1 121Zm0 199 548-60L1 329Zm7 90 572-110-480 114Z" fill="#ad677a" stroke="none" opacity=".4"/>

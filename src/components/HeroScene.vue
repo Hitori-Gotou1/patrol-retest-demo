@@ -6,7 +6,7 @@ import { useInteractionAudio } from '../composables/useInteractionAudio.js';
 import { site, assetUrl } from '../data/site.js';
 import OpeningLettering from './OpeningLettering.vue';
 
-const emit = defineEmits(['cue']);
+const emit = defineEmits(['cue', 'knock']);
 function cue() { if (member.value) emit('cue', member.value.id); }
 const root = ref(null);
 const { active, visible, reduced } = useSceneMotion(root, { entrance: false });
@@ -59,7 +59,7 @@ function strum() {
         <RouterLink class="button button-pink" @click="cue" :to="{path:'/',hash:'#about'}">
           走近结束乐队<span aria-hidden="true">↓</span>
         </RouterLink>
-        <RouterLink class="text-link" :to="{path:'/',hash:'#theater'}">
+        <RouterLink class="text-link" @click.left.exact="emit('knock')" :to="{path:'/',hash:'#theater'}">
           <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
             <path d="M3 8l9-4 9 4v11l-9 3-9-3zM3 8l9 3 9-3m-9 3v11M7 6l9 3v4"/>
           </svg>敲敲她的纸箱
