@@ -4,6 +4,7 @@ import {motionPreference as createMotionQuery} from '../room/preferences.js';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useSoundPreferences } from '../composables/useSoundPreferences.js'
 import { useLocalMotion } from '../composables/useLocalMotion.js'
+import DemoSleeve from './DemoSleeve.vue'
 import tracks from '../data/music.json'
 import '../styles/music-player.css'
 const claimMedia=useMediaFocus('music',pause);
@@ -14,6 +15,7 @@ const audioElement = ref(null)
 const spectrumCanvas = ref(null)
 const selectedIndex = ref(0)
 const isPlaying = ref(false)
+const finished = ref(false)
 const isLoading = ref(false)
 const duration = ref(0)
 const currentTime = ref(0)
@@ -32,7 +34,18 @@ const list = ref(null)
 const title = ref(null)
 const audioFailed = ref(false)
 const playback = computed(() => isLoading.value ? '加载中' : isPlaying.value ? '播放中'
-  : audioFailed.value ? '读取失败' : currentTime.value ? '已暂停' : '未播放')
+  : audioFailed.value ? '读取失败' : finished.value ? '已播完' : currentTime.value ? '已暂停' : '未播放')
+// Each local demo has four bars of four beats, as composed in generate-demo-audio.py.
+const barStarts = [0, 3, 6, 9]
+const currentBar = computed(() => finished.value ? -1 : barStarts.findLastIndex(at => currentTime.value >= at))
+const practiceHint = computed(() => {
+  if (message.value) return message.value
+  if (isLoading.value) return '正在准备这段练习…'
+  if (finished.value) return '已播完 · 再听一次，或选一小节'
+  if (isPlaying.value) return '正在播放本站原创 Demo。'
+  if (currentTime.value) return `停在 ${formatTime(currentTime.value)} · 按播放继续`
+  return '按下播放，才让声音响起。'
+})
 const labels = tracks.map(({ title, subtitle }, i) => {
   const [style, name] = subtitle.split(' / ')
   const number = value => String(value).padStart(2, '0')
@@ -161,8 +174,9 @@ function pause() {
 defineExpose({ pause })
 
 function togglePlayback() {
-  if (isPlaying.value || (isLoading.value && wantsPlayback)) pause()
-  else startPlayback()
+  if (isPlaying.value || (isLoading.value && wantsPlayback)) return pause()
+  if (finished.value) seek(0)
+  startPlayback()
 }
 
 async function selectTrack(index) {
@@ -175,6 +189,7 @@ async function selectTrack(index) {
   pause()
   const token = requestId
   selectedIndex.value = nextIndex
+  finished.value = false
   currentTime.value = 0
   duration.value = 0
   message.value = ''
@@ -222,6 +237,7 @@ function onWaiting() {
 function onPlaying() {
   if (!wantsPlayback || audioElement.value?.paused) return
   audioFailed.value = false
+  finished.value = false
   continuing = false
   isPlaying.value = true
   emit('play')
@@ -241,7 +257,7 @@ function onEnded() {
   if (!audioElement.value?.ended) return
   pause()
   currentTime.value = duration.value
-  message.value = '这一段练习结束了。要再听一次吗？'
+  finished.value = true
 }
 
 function onError() {
@@ -252,14 +268,16 @@ function onError() {
   message.value = '音频暂时无法读取，请切换曲目或稍后再试。'
 }
 
-function seek(event) {
+function seek(seconds) {
   const audio = audioElement.value
-  if (!audio || !duration.value || audio.readyState === 0) return
-  const target = Math.min(duration.value, Math.max(0, Number(event.target.value)))
+  if (!audio || !duration.value || audio.readyState === 0 || audioFailed.value) return
+  const target = Math.min(duration.value, Math.max(0, Number(seconds)))
   if (!Number.isFinite(target)) return
   try {
     audio.currentTime = target
     currentTime.value = target
+    finished.value = target === duration.value
+    message.value = ''
   } catch {
     message.value = '音频还在准备中，请稍后拖动进度。'
   }
@@ -325,7 +343,7 @@ onBeforeUnmount(() => {
     </div>
     <div class="music-deck">
       <div class="music-art" aria-hidden="true">
-        <img class="music-sleeve" :src="assetUrl(track.cover)" alt="" width="240" height="240" loading="lazy" decoding="async">
+        <DemoSleeve class="music-sleeve" :track="track" />
         <div class="music-vinyl" :class="{ 'is-spinning': isPlaying && !isLoading && !reducedMotion && visualActive }"><span class="music-vinyl-label">HITORI ROOM<strong>DEMO</strong><small>{{ String(selectedIndex + 1).padStart(2, '0') }} / 03</small></span></div>
       </div>
       <div class="music-console">
@@ -340,7 +358,7 @@ onBeforeUnmount(() => {
           </div>
           <div class="music-transport">
             <button type="button" class="music-skip" aria-label="上一首" @click="selectTrack(selectedIndex - 1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14M19 5 8 12l11 7Z"/></svg></button>
-            <button type="button" class="music-play" :aria-label="isPlaying || (isLoading && wantsPlayback) ? '暂停音乐' : '播放音乐'" :aria-busy="isLoading" @click="togglePlayback"><svg v-if="isPlaying || isLoading" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7Z"/></svg></button>
+            <button type="button" class="music-play" :aria-label="isPlaying || (isLoading && wantsPlayback) ? '暂停音乐' : finished ? '再听一次' : '播放音乐'" :aria-busy="isLoading" @click="togglePlayback"><svg v-if="isPlaying || isLoading" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><svg v-else-if="finished" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v6h6M4 11a8 8 0 1 1 1 5"/></svg><svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7Z"/></svg></button>
             <button type="button" class="music-skip" aria-label="下一首" @click="selectTrack(selectedIndex + 1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v14M5 5l11 7-11 7Z"/></svg></button>
           </div>
         </div>
@@ -348,7 +366,7 @@ onBeforeUnmount(() => {
         <div class="music-controls">
           <div class="music-timeline">
           <label class="visually-hidden" for="music-progress">播放进度</label>
-          <input id="music-progress" class="music-range" type="range" min="0" :max="displayedDuration" step="0.1" :value="currentTime" :disabled="!duration" :aria-valuetext="`${formatTime(currentTime)}，共 ${formatTime(displayedDuration)}`" :style="{ '--range-progress': `${progress}%` }" @input="seek">
+          <input id="music-progress" class="music-range" type="range" min="0" :max="displayedDuration" step="0.1" :value="currentTime" :disabled="!duration || audioFailed" :aria-valuetext="`${formatTime(currentTime)}，共 ${formatTime(displayedDuration)}`" :style="{ '--range-progress': `${progress}%` }" @input="seek($event.target.value)">
           <div class="music-time"><span>{{ formatTime(currentTime) }}</span><span>{{ formatTime(displayedDuration) }}</span></div>
           </div>
           <label class="music-volume" for="music-volume"><span>音量</span><input id="music-volume" class="music-range" type="range" min="0" max="1" step="0.01" :value="volume" :aria-valuetext="`${Math.round(volume * 100)}%`" :style="{ '--range-progress': `${volume * 100}%` }" @input="changeVolume"></label>
@@ -358,7 +376,7 @@ onBeforeUnmount(() => {
         <li v-for="(item, index) in tracks" :key="item.id" :style="{ '--sleeve': item.color }">
           <span v-if="index === selectedIndex" class="music-tab" aria-hidden="true"></span>
           <button type="button" :class="{ 'is-current': index === selectedIndex }" :aria-current="index === selectedIndex ? 'true' : undefined" @click="selectTrack(index)">
-            <img class="music-spine" :src="assetUrl(item.cover)" alt="" width="34" height="46" loading="lazy">
+            <DemoSleeve class="music-spine" :track="item" width="32" height="46" />
             <span class="music-track-index">{{ String(index + 1).padStart(2, '0') }}</span>
             <span class="music-track-name">{{ labels[index].title }}<span class="visually-hidden"> · Demo</span><small>{{ item.subtitle }}</small></span>
             <span class="music-track-length">{{ formatTime(item.duration) }}</span>
@@ -366,7 +384,54 @@ onBeforeUnmount(() => {
         </li>
       </ol>
     </div>
-    <p class="music-status" role="status" aria-live="polite">{{ message || (isPlaying ? '正在播放本站原创 Demo。' : '按下播放，才让声音响起。') }}</p>
+    <div class="practice-bars">
+      <div class="practice-markers" role="group" aria-label="定位练习小节">
+        <span>小节</span>
+        <button v-for="(at, index) in barStarts" :key="at" type="button" :disabled="!duration || audioFailed"
+          :aria-label="`定位到第 ${index + 1} 小节，${at} 秒`" :aria-current="index === currentBar ? 'true' : undefined"
+          @click="seek(at)"><b>{{ index + 1 }}</b>{{ formatTime(at) }}</button>
+      </div>
+      <p class="music-status" role="status" aria-live="polite">{{ practiceHint }}</p>
+    </div>
     <audio ref="audioElement" :src="assetUrl(track.src)" preload="metadata" @loadedmetadata="onMetadata" @durationchange="onMetadata" @timeupdate="onTimeUpdate" @play="onPlay" @playing="onPlaying" @pause="onPause" @waiting="onWaiting" @ended="onEnded" @error="onError"></audio>
   </section>
 </template>
+
+<style scoped>
+.practice-bars {
+  margin-top:12px; border-top:1px dashed var(--room-console-edge); padding-top:10px;
+  display:flex; flex-wrap:wrap; align-items:center; gap:6px 20px;
+}
+.practice-markers {
+  flex:1 1 320px; max-width:510px; display:grid; align-items:center;
+  grid-template-columns:auto repeat(4,minmax(0,1fr)); gap:5px; color:var(--room-console-ink); font-size:.8rem;
+}
+.practice-markers span { margin-right:4px; }
+.practice-markers button {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:0 8px;
+  background:#201925; color:#e5dbe3; min-height:44px; border:1px solid var(--room-console-top);
+  padding:2px; font:.75rem/1.35 var(--mono);
+}
+.practice-markers b { color:var(--track-color); font-size:.9rem; }
+.practice-markers button[aria-current] { border-color:var(--track-color); background:color-mix(in srgb,var(--track-color) 15%,#17141f); }
+.practice-markers button:disabled { opacity:.55; }
+.practice-bars .music-status { margin:0; }
+@media(max-width:460px) {
+  .practice-markers button { flex-direction:column; }
+}
+@media(max-width:630px) {
+  .practice-bars { margin-top:6px; padding-top:6px; gap:3px; }
+  .music-heading { margin-bottom:5px; }
+  .music-spectrum { height:18px; }
+}
+@media(max-width:630px) and (min-height:781px) {
+  .music-deck { gap:6px; }
+  .music-controls { margin-top:3px; }
+  .music-art { max-width:clamp(145px,min(45vw, 100svh - 655px),210px); }
+}
+@media(max-width:630px) and (max-height:670px) {
+  .music-player { padding-block:6px; }
+  .music-spectrum { height:12px; }
+  .music-tracklist button { min-height:54px; padding-block:5px; }
+}
+</style>

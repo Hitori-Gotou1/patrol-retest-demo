@@ -3,6 +3,7 @@ import {motionPreference as createMotionQuery} from '../room/preferences.js';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 import GalleryLightbox from './GalleryLightbox.vue';
+import GalleryFlowIndex from './gallery/GalleryFlowIndex.vue';
 import { useGalleryFavorites } from '../composables/useGalleryFavorites.js';
 import {withAttribution} from '../data/galleryAttributions.js';
 import { galleryImages } from '../data/gallery.js';
@@ -273,6 +274,11 @@ function hasMat(item) {
   const measured = frameMeasurements.value[item.id];
   return measured?.source === (item.thumbnail || item.src) && measured.transparent;
 }
+// Reserve identical widths in both halves of the loop before lazy images arrive.
+function flowRatio(item) {
+  const { width, height } = item.vectorViewBox || item;
+  return width && height ? width / height : frameMeasurements.value[item.id]?.ratio || 16 / 9;
+}
 const flowDuration = (length, index) => `${([47, 57, 39][index] * length / 3).toFixed(1)}s`;
 let observer;
 let motionQuery;
@@ -469,34 +475,38 @@ onBeforeUnmount(() => {
       </TransitionGroup></div>
       <div v-else key="flow" class="gallery-flow-view" :data-playing="flowing">
         <div v-if="showTracks" class="gallery-flow-wall" aria-hidden="true">
-          <div v-for="(row, rowIndex) in rows" :key="`${activeFilter}-${rowIndex}`" class="gallery-flow-row" :class="{ 'is-reversed': rowIndex % 2 }" :style="{ '--flow-duration': flowDuration(row.length, rowIndex) }">
+          <div v-for="(row, rowIndex) in rows" :key="`${activeFilter}-${rowIndex}`" class="gallery-flow-row" :class="{ 'is-reversed': rowIndex % 2 }" :style="{ '--flow-duration': flowDuration(row.length, rowIndex), '--slots': row.length }">
             <div class="gallery-flow-track">
               <div v-for="copy in 2" :key="copy" class="gallery-flow-group">
-                <button v-for="(item, index) in row" :key="`${copy}-${item.id}-${index}`" type="button" tabindex="-1" class="gallery-flow-photo" :data-photo-id="item.id" :data-category="item.category" @click="openImage(item, $event)">
-                  <img :src="asset(item.thumbnail || item.src)" :class="{ 'is-small-image': isSmallImage(item) }" :style="imageStyle(item)" alt="" loading="lazy" decoding="async" :width="item.width || 440" :height="item.height || 260"><span>{{ item.title }}</span>
+                <button v-for="(item, index) in row" :key="`${copy}-${item.id}-${index}`" type="button" tabindex="-1" class="gallery-flow-photo"
+                  :style="{ '--print-ratio': flowRatio(item) }" :data-photo-id="item.id" :data-category="item.category" @click="openImage(item, $event)">
+                  <img :src="asset(item.thumbnail || item.src)" :class="{ 'is-small-image': isSmallImage(item) }" :style="imageStyle(item)" alt="" loading="lazy" decoding="async" :width="item.width || item.vectorViewBox?.width" :height="item.height || item.vectorViewBox?.height">
+                  <span>{{ item.title }}</span>
                 </button>
               </div>
             </div>
           </div>
         </div>
-        <div v-if="flowDisplay.items.length" :class="showExhibits ? 'gallery-exhibits' : 'gallery-flow-access'"
-          :data-single="showExhibits && flowDisplay.items.length === 1" role="group" aria-label="选择作品预览">
-          <span v-if="!showExhibits">选择预览</span>
-          <div v-for="item in flowDisplay.items" :key="item.id" :class="{ 'gallery-exhibit': showExhibits }">
-            <div v-if="showExhibits" class="gallery-exhibit-mount" @click="openExhibitArt(item)">
+        <GalleryFlowIndex v-if="!showExhibits && flowDisplay.items.length" :items="flowDisplay.items" @open="openImage">
+          <template #thumbnail="{ item }">
+            <img :src="asset(item.thumbnail || item.src)" alt="" loading="lazy" decoding="async">
+          </template>
+        </GalleryFlowIndex>
+        <div v-else-if="showExhibits && flowDisplay.items.length" class="gallery-exhibits"
+          :data-single="flowDisplay.items.length === 1" role="group" aria-label="选择作品预览">
+          <div v-for="item in flowDisplay.items" :key="item.id" class="gallery-exhibit">
+            <div class="gallery-exhibit-mount" @click="openExhibitArt(item)">
               <img :src="exhibitSource(item)" alt="" decoding="async"
                 :width="item.width || item.vectorViewBox?.width" :height="item.height || item.vectorViewBox?.height"
                 :class="{ 'is-small-image': isSmallImage(item) }" :style="imageStyle(item)">
             </div>
-            <div :class="{ 'gallery-exhibit-caption': showExhibits }">
-              <template v-if="showExhibits">
-                <span class="gallery-exhibit-category">{{ exhibitCategory(item) }}</span>
-                <h3>{{ item.title }}</h3>
-                <p v-if="item.alt && item.alt !== item.title">{{ item.alt }}</p>
-              </template>
-              <button type="button" :class="{ 'gallery-exhibit-open': showExhibits }" :data-preview-id="item.id"
-                :aria-label="showExhibits ? `打开作品：${item.title}` : undefined" @click="openImage(item, $event)">
-                {{ showExhibits ? '打开作品' : item.title }} <span aria-hidden="true">↗</span>
+            <div class="gallery-exhibit-caption">
+              <span class="gallery-exhibit-category">{{ exhibitCategory(item) }}</span>
+              <h3>{{ item.title }}</h3>
+              <p v-if="item.alt && item.alt !== item.title">{{ item.alt }}</p>
+              <button type="button" class="gallery-exhibit-open" :data-preview-id="item.id"
+                :aria-label="`打开作品：${item.title}`" @click="openImage(item, $event)">
+                打开作品 <span aria-hidden="true">↗</span>
               </button>
             </div>
           </div>
