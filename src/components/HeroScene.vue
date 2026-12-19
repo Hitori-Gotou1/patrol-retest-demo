@@ -14,7 +14,12 @@ const audio = useInteractionAudio('opening');
 const backgroundVideo = ref(null);
 const failedVideo = ref(false);
 const struck = ref(0);
-const member = computed(() => struck.value ? members[(struck.value - 1) % members.length] : null);
+const choice = ref(-1);
+const member = computed(() => members[choice.value]);
+function followMember(index) {
+  choice.value = index;
+  cue();
+}
 const intro = ref(false);
 const ringing = ref(false);
 
@@ -35,7 +40,7 @@ watch(active, running => {
 function strum() {
   intro.value = false;
   struck.value++;
-  cue();
+  followMember((choice.value + 1) % members.length);
   ringing.value = active.value;
   audio.stop();
   audio.play('chord');
@@ -56,7 +61,7 @@ function strum() {
       </h1>
       <p class="hero-description">平时，想躲进纸箱。上台，想被你听见。<br>从一个人的练习，到四个人的舞台，<br>这里收藏后藤一里的每一点勇气。</p>
       <div class="hero-actions">
-        <RouterLink class="button button-pink" @click="cue" :to="{path:'/',hash:'#about'}">
+        <RouterLink class="button button-pink" @click.left.exact="cue" :to="{path:'/',hash:'#about'}">
           走近结束乐队<span aria-hidden="true">↓</span>
         </RouterLink>
         <RouterLink class="text-link" @click.left.exact="emit('knock')" :to="{path:'/',hash:'#theater'}">
@@ -85,14 +90,21 @@ function strum() {
       </button>
       <span class="visually-hidden" role="status">{{ member ? `拨片换成了${member.name}的应援色` : '' }}</span>
     </div>
-    <div class="hero-bottom"><RouterLink :to="{path:'/',hash:'#about'}" class="scroll-cue" @click="cue">
-      <span class="band-preview" aria-hidden="true">
-        <i v-for="person in members" :key="person.id" :class="{ lit: member === person }" :style="{ background: person.theme.primary, color: person.theme.primary }">
-          <img :src="assetUrl(person.thumbnail)" :style="{ objectPosition:person.portraitLayout.thumbnailPosition, transform:'scale('+person.portraitLayout.thumbnailScale+')', transformOrigin:person.portraitLayout.thumbnailOrigin }" alt="" width="36" height="36" decoding="async" fetchpriority="low">
-        </i>
-      </span>
-      下一幕 · {{ member?.name || '结束乐队' }} <span aria-hidden="true">↓</span>
-    </RouterLink></div>
+    <div class="hero-bottom">
+      <div class="band-preview" role="group" aria-label="直接走近一位成员">
+        <RouterLink v-for="(person, index) in members" :key="person.id" :to="{ path:'/', hash:'#about' }"
+          class="band-pass" :class="{ lit: member === person }" :style="{ '--color':person.theme.primary }"
+          :aria-label="`走近${person.name}`" @click.left.exact="followMember(index)">
+          <i>
+            <img :src="assetUrl(person.thumbnail)" :style="{ objectPosition:person.portraitLayout.thumbnailPosition, transform:'scale('+person.portraitLayout.thumbnailScale+')', transformOrigin:person.portraitLayout.thumbnailOrigin }" alt="" width="44" height="44" decoding="async" fetchpriority="low">
+          </i>
+          <span>{{ person.givenName }}</span>
+        </RouterLink>
+      </div>
+      <RouterLink :to="{path:'/',hash:'#about'}" class="scroll-cue" @click.left.exact="cue">
+        <span>下一幕 <b>{{ member?.name || '结束乐队' }}</b></span><span aria-hidden="true">↓</span>
+      </RouterLink>
+    </div>
   </section>
 </template>
 
@@ -208,15 +220,49 @@ function strum() {
 .hero[data-ambient="running"] .ring g { animation: vibrate .68s ease-in-out both; }
 .hero[data-ambient="running"] .footlights.encore,
 .hero.intro .footlights { animation: lights .92s ease-out; }
-.hero-bottom { inset: auto var(--poster-edge) 46px; }
-.hero-bottom .scroll-cue { gap: 12px; color: #f6dfea; text-decoration: none; font-size: .84rem; }
-.band-preview { display: flex; padding-left: 7px; }
-.band-preview i { width: 37px; height: 37px; overflow: hidden; border-radius: 50%; margin-left: -7px; border: 2px solid #241927; }
-.band-preview .lit { position: relative; box-shadow: 0 0 0 2px currentColor, 0 0 14px currentColor; }
-.band-preview img { display:block; width:100%; height:100%; object-fit:cover; }
-@media(max-width:410px) {
-  .hero-bottom .scroll-cue { gap: 7px; font-size: .76rem; }
-  .band-preview i { width: 31px; height: 31px; }
+.hero-bottom {
+  inset:auto var(--poster-edge) 46px;
+  max-width:1180px; margin-inline:auto; gap:20px;
+  align-items:center; justify-content:flex-start;
+}
+.hero-bottom .scroll-cue { gap:10px; color:#f6dfea; text-decoration:none; }
+.scroll-cue > span:first-child { font-size:.73rem; line-height:1.5; }
+.scroll-cue b { display:block; font-size:.89rem; color:#fff6ec; }
+.band-preview { display:flex; gap:7px; }
+.band-pass {
+  position:relative; display:flex; align-items:center; gap:7px; padding-right:9px;
+  color:#fff9f0; font-size:.85rem; font-weight:700; text-decoration:none;
+  background:#261c2aeb; border:1px solid color-mix(in srgb,var(--color) 64%,#322233);
+}
+.band-pass i {
+  height:46px; width:46px; display:block; overflow:hidden; background:var(--color);
+  clip-path:polygon(0 0,100% 0,90% 100%,0 100%);
+}
+.band-pass img { display:block; width:100%; height:100%; object-fit:cover; }
+.band-pass.lit { background:var(--color); border-color:#fff6d7; color:#231827; }
+.band-pass.lit::before {
+  content:""; position:absolute; top:-10px; left:calc(50% - 6px);
+  border:6px solid transparent; border-top-color:var(--color);
+}
+.hero-bottom a:focus-visible { outline:2px solid #fff4bf; outline-offset:3px; }
+@media(hover:hover) {
+  .band-pass:hover { border-color:#fff6d7; box-shadow:0 3px var(--color); }
+  .hero-bottom .scroll-cue:hover b { text-decoration:underline; text-underline-offset:4px; }
+}
+@media(max-width:900px) {
+  .hero-bottom { right:78px; gap:clamp(6px,2.8vw,17px); }
+  .band-preview { gap:clamp(3px,1.3vw,7px); }
+  .band-pass { flex-direction:column; gap:0; padding-right:0; font-size:.71rem; line-height:1.6; }
+  .band-pass i { width:clamp(42px,11vw,51px); height:35px; clip-path:none; }
+  .scroll-cue > span:first-child { font-size:.7rem; }
+  .scroll-cue b { font-size:.76rem; white-space:nowrap; }
+  .hero-bottom .scroll-cue { gap:4px; }
+}
+@media(max-width:388px) {
+  .scroll-cue b { position:absolute; clip-path:inset(50%); }
+  .hero-bottom .scroll-cue { min-width:39px; justify-content:center; flex-direction:column; gap:0; line-height:1.15; }
+  .hero-bottom { right:70px; gap:4px; }
+  .band-preview { gap:3px; }
 }
 @media(min-width:761px) and (max-height:760px) {
   .hero.scene { padding-block: 95px 110px; }
@@ -254,14 +300,20 @@ function strum() {
   .hero.scene .hero-actions { gap: 12px; }
   .text-link svg { display: none; }
   .hero.scene .button { padding-inline: 10px; gap: 8px; }
-  .hero-bottom .scroll-cue { gap:5px; font-size:.69rem; }
-  .band-preview i { width:27px; height:27px; }
+
 }
 @media (max-width:760px) and (max-height:720px) {
   .hero.scene { padding-top: 320px; min-height: max(678px, 100svh); }
   .hero-backdrop, .instrument { height: 350px; }
   .hero.scene h1 { width: min(86vw, 304px); margin-top: 13px; }
   .hero.scene .hero-description { margin: 7px 0 12px; }
+}
+@media (max-width:480px) and (max-height:705px) {
+  .hero.scene { min-height:100svh; padding-block:clamp(274px,44svh,310px) 83px; }
+  .hero-backdrop, .instrument { height:clamp(264px,46svh,325px); }
+  .hero.scene h1 { width:min(82vw,39svh); margin-top:10px; }
+  .hero.scene .hero-description { margin:6px 0 9px; line-height:1.5; }
+  .hero-bottom { bottom:13px; }
 }
 @media (max-width:760px) and (min-aspect-ratio: 6/5) {
   .hero.scene { padding-top: 125px; min-height: 490px; }

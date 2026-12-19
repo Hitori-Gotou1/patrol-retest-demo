@@ -132,8 +132,18 @@ onBeforeUnmount(() => { disposed = true; liveModeActive.value = false; });
         </SmoothFold>
       </div>
       <div v-if="interactionFeatures.liveMode" class="starry-ticket" data-arrive="2">
-        <div class="starry-ticket-copy"><span>ONE NIGHT / FOUR COLORS</span><h3>房间之外，舞台之上。</h3><p>灯光就位。今晚的 STARRY，也为你留了位置。</p></div>
-        <button id="enter-starry" ref="liveEntry" type="button" :disabled="liveLoading" :aria-busy="liveLoading" @click="enterLive"><small>LIVE HOUSE / 下北沢</small><strong>{{ liveLoading ? '准备舞台…' : 'ENTER STARRY' }} <span aria-hidden="true">↗</span></strong><span class="starry-ticket-tear" aria-hidden="true"></span></button>
+        <img class="starry-street" :src="artworkUrl('assets/interactions/starry-door.svg')" width="660" height="290"
+          alt="晚灯下的 STARRY 门口，演出海报旁的门透出暖光" loading="lazy">
+        <div class="starry-ticket-copy">
+          <span>下北泽　/　LIVE HOUSE</span>
+          <h3>房间之外，舞台之上。</h3>
+          <p>给喜欢的成员打光，敲出今晚的节拍。</p>
+        </div>
+        <button id="enter-starry" ref="liveEntry" type="button" :disabled="liveLoading" :aria-busy="liveLoading" @click="enterLive">
+          <span class="starry-ticket-tear" aria-hidden="true"></span>
+          <span><small>STARRY　/　ADMIT ONE</small><strong>{{ liveLoading ? '准备舞台…' : '进入现场' }} <span aria-hidden="true">↗</span></strong></span>
+          <i aria-hidden="true"></i>
+        </button>
         <p v-if="liveMessage" class="starry-entry-status" role="status">{{ liveMessage }}</p>
       </div>
       <RouterLink to="/room/stories" class="room-entry-link">把故事接下去 · 分支小剧场 ↗</RouterLink>
@@ -179,20 +189,48 @@ onBeforeUnmount(() => { disposed = true; liveModeActive.value = false; });
   .growth-illustrations > li { grid-template-columns: minmax(0, 1fr); }
   .growth-frame { aspect-ratio: 3 / 2; }
 }
-.starry-ticket { margin-top:32px; display:grid; grid-template-columns:1fr auto; align-items:center; gap:24px; padding:25px 30px; background:#251d2c; color:#fff8ec; position:relative; border:1px solid #66516a; }
-.starry-ticket-copy > span { font:8px var(--mono); letter-spacing:2.5px; color:#f6c945; }
-.starry-ticket-copy h3 { font-size:24px; margin:10px 0 6px; letter-spacing:1px; font-weight:600; }
-.starry-ticket-copy p { font-size:11px; line-height:1.7; margin:0; color:#c7b6c9; }
-#enter-starry { position:relative; display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:7px; background:#f6c945; color:#292012; border:0; padding:17px 24px; min-height:85px; min-width:225px; transform:rotate(-2deg); transition:transform .2s; }
-#enter-starry:hover { transform:rotate(0deg) translateY(-2px); }
-#enter-starry:active { transform:scale(.98); }
-#enter-starry small { font:8px var(--mono); letter-spacing:1px; }
-#enter-starry strong { font:800 19px Arial,sans-serif; letter-spacing:-.3px; }
-#enter-starry strong > span { margin-left:12px; }
-.starry-ticket-tear { position:absolute; top:0; bottom:0; left:-4px; width:8px; background:radial-gradient(circle at 50% 50%,#251d2c 0 3px,transparent 3.5px) 0 0/8px 13px; }
-.starry-entry-status { grid-column:1/-1; font-size:11px; margin:0; color:#f6c945; }
-@media (max-width:600px) { .starry-ticket { padding:23px; grid-template-columns:1fr; gap:21px; } .starry-ticket-copy h3 { font-size:22px; } #enter-starry { width:100%; min-width:0; align-items:center; } #enter-starry strong { font-size:20px; } }
-@media (prefers-reduced-motion:reduce) { #enter-starry,#enter-starry:hover,#enter-starry:active { transform:none; transition:none; } }
+.starry-ticket {
+  margin-top:32px; position:relative; display:grid; grid-template-columns:40% minmax(0,1fr) auto;
+  align-items:center; gap:clamp(12px,2vw,32px); padding-right:clamp(12px,2vw,32px);
+  background:#251d2c; color:#fff8ec; border:1px solid #59415a;
+}
+.starry-street { width:100%; height:100%; object-fit:cover; min-height:158px; }
+.starry-ticket-copy > span { font:600 .75rem var(--mono); letter-spacing:.1em; color:#ffc789; }
+.starry-ticket-copy h3 { font:700 clamp(1.15rem,2vw,1.8rem)/1.4 var(--room-serif); margin:.35em 0; }
+.starry-ticket-copy p { font-size:.9rem; line-height:1.65; margin:0; color:#ecd6e3; text-wrap:balance; }
+#enter-starry {
+  position:relative; display:flex; align-items:center; justify-content:space-between; gap:16px;
+  background:#ffcf67; color:#301c30; text-align:left; border:0; padding:16px 14px 16px 20px;
+}
+#enter-starry small { display:block; font:600 .68rem var(--mono); letter-spacing:.06em; }
+#enter-starry strong { display:block; margin-top:6px; font-size:1.22rem; }
+#enter-starry strong span { margin-left:.45em; }
+#enter-starry i { height:54px; width:33px; border-left:1px dashed; padding-left:10px;
+  background:repeating-linear-gradient(0deg,currentColor 0 2px,transparent 2px 4px,currentColor 4px 5px,transparent 5px 7px,currentColor 7px 11px,transparent 11px 13px) content-box; }
+#enter-starry:hover, #enter-starry:focus-visible { background:#ffdf89; }
+#enter-starry:focus-visible { outline:3px solid #fff8ed; outline-offset:3px; }
+.starry-ticket-tear { position:absolute; top:0; bottom:0; left:-5px; width:10px; background:radial-gradient(circle at 50% 50%,#251d2c 0 3px,transparent 3.5px) 0 0/10px 13px; }
+.starry-entry-status { grid-column:1/-1; padding:0 14px 12px; font-size:.875rem; margin:0; color:#ffcf67; }
+@media (min-width:761px) and (max-width:1000px) {
+  .starry-ticket { grid-template-columns:44% 1fr; padding-block:0; gap:12px 22px; }
+  .starry-street { grid-row:span 2; }
+  .starry-ticket-copy { padding-top:14px; }
+  #enter-starry { margin-bottom:14px; padding-block:6px; }
+}
+@media (max-width:760px) {
+  .starry-ticket { grid-template-columns:1fr; padding:0 0 16px; gap:12px; }
+  .starry-street { min-height:0; height:auto; max-height:214px; }
+  .starry-ticket-copy { padding-inline:18px; }
+  .starry-ticket-copy h3 { font-size:1.25rem; margin:3px 0; }
+  .starry-ticket-copy p { font-size:.84rem; }
+  #enter-starry { margin:0 18px; padding:9px 14px 9px 18px; }
+  #enter-starry strong { margin-top:1px; font-size:1.12rem; }
+  #enter-starry i { height:44px; width:45px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  html[data-motion="normal"] #enter-starry { transition:transform .16s ease-out; }
+  html[data-motion="normal"] #enter-starry:hover { transform:rotate(-1deg); }
+}
 </style>
 
 <style scoped>

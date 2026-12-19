@@ -63,6 +63,23 @@ def test_layouts(browser):
                 assert track.evaluate('e=>parseFloat(getComputedStyle(e).animationDuration)') >= 169
             else:
                 assert track.evaluate('e=>getComputedStyle(e).animationPlayState') == 'paused'
+        # Both copies display the complete artwork. Captions sit below, outside the picture.
+        assert page.locator('.gallery-flow-photo').evaluate_all("""cards => cards.every(card=>{
+            const img=card.querySelector('img')
+            return getComputedStyle(img).objectFit==='contain'
+              && img.getBoundingClientRect().bottom <= card.querySelector('span').getBoundingClientRect().top + .5
+        })""")
+        # A page turn must reveal the next entries without changing their identity.
+        directory = page.locator('.gallery-flow-access')
+        first_unseen = directory.locator('button').nth(12 if width == 1440 else 6)
+        page.locator('.flow-index-next').click()
+        expect(first_unseen).to_be_in_viewport(ratio=.95)
+        first_unseen.press('Enter')
+        expect(page.locator('#lightbox-title')).to_have_text(first_unseen.get_attribute('aria-label'))
+        page.keyboard.press('Escape')
+        expect(first_unseen).to_be_focused()
+        page.locator('.flow-index-prev').click()
+        expect(directory.locator('button').first).to_be_in_viewport(ratio=.95)
         if width == 1440:
             page.locator('.gallery-flow-wall').hover()
             item = page.locator('.gallery-flow-row').first.locator('.gallery-flow-photo').nth(1)
