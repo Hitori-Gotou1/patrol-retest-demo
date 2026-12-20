@@ -129,6 +129,35 @@ async function removeFilters(...conditions) {
   await nextTick();
   resultCount.value?.focus();
 }
+// Keep an undo slip only for the action that emptied this filtered view.
+// A new search, view, import or another tab's edit retires it.
+const removedId = ref('');
+const undoSlip = ref(null);
+const removedPrint = computed(() => removedId.value && !images.value.length
+  ? allImages.value.find(item => item.id === removedId.value) : null);
+watch([mode, filterOptions, favorites], () => { removedId.value = ''; }, { flush:'sync' });
+function changeFavorite(item, event) {
+  const last = favoritesOnly.value && images.value.length === 1 && images.value[0].id === item.id;
+  toggleFavorite(item, event);
+  if (last && !favorites.value.has(item.id)) removedId.value = item.id;
+}
+watch([undoSlip, dialogOpen], ([slip, open], [, wasOpen]) => {
+  if (!slip || open) return;
+  if (!wasOpen) slip.querySelector('.undo-favorite').focus({ preventScroll:true });
+  const bounds = slip.getBoundingClientRect();
+  const safe = (document.querySelector('.site-navigation-header')?.getBoundingClientRect().bottom || 0) + 24;
+  if (bounds.top >= safe && bounds.bottom <= innerHeight - 12) return;
+  const sectionTop = section.value.getBoundingClientRect().top;
+  window.scrollBy({ top:bounds.bottom - sectionTop <= innerHeight - 12 ? sectionTop : bounds.top - safe, behavior:'instant' });
+}, { flush:'post' });
+async function restoreFavorite() {
+  const item = removedPrint.value;
+  if (!item || favorites.value.has(item.id)) return;
+  toggleFavorite(item);
+  await nextTick();
+  if (mode.value === 'wall') focusCard(item.id);
+  else section.value?.querySelector('.gallery-flow-view [data-preview-id]')?.focus();
+}
 const knownFavoriteCount = computed(() => allImages.value.filter(item => favorites.value.has(item.id)).length);
 const visibleImages = computed(() => images.value.slice(0, wallLimit.value));
 const positionOf = id => images.value.findIndex(item => item.id === id);
@@ -411,7 +440,18 @@ onBeforeUnmount(() => {
         </button>
         <button v-if="filterChips.length > 1" type="button" class="gallery-reset-filters" @click="removeFilters(...fields)">清除全部 ×</button>
       </div>
-      <div v-if="suggestion" class="gallery-empty gallery-suggestion">
+      <div v-if="removedPrint" ref="undoSlip" class="undo-slip">
+        <div class="undo-photo"><img :src="asset(removedPrint.thumbnail || removedPrint.src)" alt=""></div>
+        <div class="undo-caption" role="status">
+          刚从「我的收藏」移出
+          <strong>{{ removedPrint.title }}</strong>
+        </div>
+        <div class="undo-options">
+          <button type="button" class="undo-favorite" @click="restoreFavorite"><span aria-hidden="true">↶</span> 撤销移除</button>
+          <button type="button" class="leave-favorites" @click="removeFilters(fields.find(field => field.key === 'favoritesOnly'))">看其他作品 →</button>
+        </div>
+      </div>
+      <div v-else-if="suggestion" class="gallery-empty gallery-suggestion">
         <div class="sample-prints" aria-hidden="true">
           <img v-for="item in suggestion.samples" :key="item.id" :data-photo-id="item.id"
             :src="asset(item.thumbnail || item.src)" alt="">
@@ -445,7 +485,7 @@ onBeforeUnmount(() => {
         </details>      <div v-if="cloudConfigured" class="gallery-cloud-controls"><span>{{ cloudComplete ? '云端收藏已全部读取' : `云端已读取 ${remoteImages.length} 张 · 可继续翻阅` }}</span><button type="button" :disabled="cloudLoading" @click="refreshCloud">刷新云端收藏</button><span v-if="cloudUpdatedAt">本次数据缓存在页面间保留 5 分钟</span></div>
 <RouterLink to="/manage-gallery" class="gallery-upload-link">站主上传与管理 ↗</RouterLink></div></SmoothFold>
       <p v-if="viewer?.linkNotice" class="gallery-link-notice" role="status">{{ viewer.linkNotice }} <button type="button" @click="viewer.clearLink">清除图片定位</button></p>
-      <FluidPanel :instant="!!bookmark"><Transition name="gallery-mode"><div v-if="mode === 'wall'" key="wall" class="gallery-wall-panel" data-arrive="1"><TransitionGroup tag="div" :css="!bookmark" name="photo-card" id="gallery-grid" class="gallery-grid">
+      <FluidPanel :instant="!!bookmark || !inView"><Transition name="gallery-mode"><div v-if="mode === 'wall'" key="wall" class="gallery-wall-panel" data-arrive="1"><TransitionGroup tag="div" :css="!bookmark" name="photo-card" id="gallery-grid" class="gallery-grid">
         <template v-for="{ item, index, ratio, shape, full, marker, marked } in wallCards" :key="item.id">
           <div v-if="marker" class="wall-bookmark">
             <strong>刚刚看到　{{ positionOf(bookmark.id)+1 }} / {{ images.length }}</strong>
@@ -468,7 +508,7 @@ onBeforeUnmount(() => {
                 <p v-if="full && shape !== 'landscape' && item.alt && item.alt !== item.title" class="print-detail">{{ item.alt }}</p>
                 <small>{{ item.creator || item.credit || item.subtitle }}</small>
               </div>
-              <button type="button" class="favorite" :aria-label="favoriteLabel(item)" :aria-pressed="favorites.has(item.id)" @click="toggleFavorite(item, $event)">{{ favorites.has(item.id) ? '♥' : '♡' }}</button>
+              <button type="button" class="favorite" :aria-label="favoriteLabel(item)" :aria-pressed="favorites.has(item.id)" @click="changeFavorite(item, $event)">{{ favorites.has(item.id) ? '♥' : '♡' }}</button>
             </div>
           </article>
         </template>
@@ -524,7 +564,7 @@ onBeforeUnmount(() => {
     </div>
     <GalleryLightbox ref="viewer" :section="section" :all-images="allImages" :images="images"
       :loading="cloudLoading" :find-image="locateCloudImage" :favorites="favorites"
-      :favorite-label="favoriteLabel" @resume="resumeWall" @favorite="toggleFavorite" />
+      :favorite-label="favoriteLabel" @resume="resumeWall" @favorite="changeFavorite" />
   </section>
 </template>
 
@@ -538,6 +578,41 @@ onBeforeUnmount(() => {
 .filter-chip b { font-size: 1rem; }
 .gallery-filter-chips button.filter-chip:hover { background: #ffcedc; }
 .gallery-result-count:focus-visible { outline: 2px solid var(--room-berry); outline-offset: 3px; }
+.undo-slip {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:1.5rem;
+  margin:.75rem 0; padding:1rem 1.5rem;
+  color:#57344a; background:repeating-linear-gradient(transparent 0 26px,#cfaaaf42 26px 27px), #fbe9df;
+  border-block:1px solid #ca9fa8;
+}
+.undo-photo {
+  position:relative; width:clamp(5rem, 23vw, 8rem);
+  padding:5px 5px 12px; background:#fffcf6; box-shadow:0 2px 5px #65304635; transform:rotate(-4deg);
+}
+.undo-photo::before {
+  content:''; position:absolute; width:48%; height:.9rem; left:26%; top:-.4rem;
+  background:#ebce72bf; transform:rotate(7deg);
+}
+.undo-photo img { display:block; width:100%; aspect-ratio:1; object-fit:contain; background:#f5ece6; }
+.undo-caption { font-size:.85rem; line-height:1.6; color:#804261; overflow-wrap:anywhere; }
+.undo-caption strong {
+  display:block; margin-top:.3em; color:#482f42;
+  font:700 clamp(1rem,3vw,1.65rem)/1.4 var(--room-serif,serif);
+}
+.undo-options { display:flex; align-items:center; gap:.5rem; padding-left:1.4rem; border-left:1px dashed #bc8a94; }
+.undo-options button { min-height:44px; padding:.4rem .8rem; border:0; font-size:.85rem; }
+.undo-favorite { background:#793555; color:#fff; font-weight:700; }
+.undo-favorite:hover { background:#54233d; }
+.undo-favorite span { font:700 1.1rem var(--font); }
+.leave-favorites { background:none; color:#653046; }
+.leave-favorites:hover { text-decoration:underline; }
+@media (max-width:760px) {
+  .undo-slip { grid-template-columns:auto minmax(0,1fr); padding:1rem .9rem .65rem; gap:.85rem 1rem; }
+  .undo-options {
+    grid-column:1/-1; justify-content:space-between; padding:.55rem 0 0;
+    border:0; border-top:1px dashed #bc8a94;
+  }
+  .undo-options button { flex:1; padding-inline:0; }
+}
 .gallery-section .gallery-suggestion {
   display: flex; align-items: center; gap: 1rem;
   margin: .5rem 0; padding: .65rem 1rem;

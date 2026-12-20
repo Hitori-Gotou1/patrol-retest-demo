@@ -4,6 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { gsap } from 'gsap';
 import members from '../data/characters.json' with { type: 'json' };
 import { useInteractionAudio } from '../composables/useInteractionAudio.js';
+import StarryBackline from './StarryBackline.vue';
 import InteractionSoundControl from './InteractionSoundControl.vue';
 
 const props = defineProps({ returnFocus: { default: null } });
@@ -88,6 +89,7 @@ function setLighting(mode) {
   gsap.set(all('.starry-beat-ring'), { opacity: 0 });
   announcement.value = mode === 'spotlight'
     ? `${selectedMember.value.name} · ${selectedMember.value.shortRole}，敲一下，点亮脚下的光。`
+    : mode === 'warm' ? '暖场灯亮了。试敲几拍，给大家数个开头。'
     : '四个人的声音，在这里相遇。点击成员，或轻敲一下节拍。';
   lighting.value = mode;
 }
@@ -171,6 +173,7 @@ onBeforeUnmount(() => {
       <div class="starry-house">
         <div class="starry-stage" :aria-busy="phase === 'intro'">
           <div class="starry-truss" aria-hidden="true"></div>
+          <StarryBackline v-if="!spotlight" />
           <div class="starry-lights" aria-hidden="true">
             <div v-for="member in members" :key="member.id" class="starry-light" :style="{ '--member-color': member.theme.primary }">
               <span class="starry-lamp"></span><span class="starry-beam" :data-beam="member.id"></span>
@@ -248,10 +251,10 @@ onBeforeUnmount(() => {
 .starry-lights { inset-block:16px var(--light-floor); pointer-events:none; }
 .starry-light { position:relative; }
 .starry-lamp { position:absolute; z-index:1; top:-7px; left:50%; width:18px; height:13px; transform:translateX(-50%); border-radius:2px 2px 50% 50%; background:#261f2a; border-bottom:3px solid #b4a77f; }
-.starry-beam { position:absolute; inset:2px 0 0; transform-origin:50% 0; opacity:.6; clip-path:polygon(calc(50% - 7px) 0,calc(50% + 7px) 0,100% 100%,0 100%); transition:opacity .45s; }
+.starry-beam { position:absolute; inset:2px 0 0; transform-origin:50% 0; opacity:.6; clip-path:polygon(calc(50% - 7px) 0,calc(50% + 7px) 0,100% 100%,0 100%); transition:opacity var(--light-fade); }
 /* 两层灯光交叉淡化，避免直接切换无法插值的渐变背景。 */
-.starry-beam::before,.starry-beam::after { content:''; position:absolute; inset:0; transition:opacity .45s; }
-.starry-beam::before { opacity:1; background:linear-gradient(#efc27545,#efc2750c 90%,transparent); }
+.starry-beam::before,.starry-beam::after { content:''; position:absolute; inset:0; transition:opacity var(--light-fade); }
+.starry-beam::before { opacity:1; background:linear-gradient(#ffdb85bd,#ffa14b38 85%,transparent); }
 .starry-beam::after { opacity:0; background:linear-gradient(color-mix(in srgb,var(--member-color) 47%,transparent),color-mix(in srgb,var(--member-color) 14%,transparent) 81%,transparent); }
 [data-lighting='colors'] .starry-beam { opacity:.72; }
 [data-lighting='colors'] .starry-beam::before,[data-phase='intro'] .starry-beam::before { opacity:0; }
@@ -438,7 +441,45 @@ onBeforeUnmount(() => {
 }
 
 /* The lettering sits above the sight line, between the truss and the band. */
-.starry-stage { container-type:size; }
+.starry-stage {
+  container-type:size;
+  --rim:#b297bd;
+  --light-fade:.32s ease-out;
+}
+[data-phase="intro"] .starry-stage, [data-reduced="true"] .starry-stage { --light-fade:0s; }
+[data-lighting="warm"] .starry-stage { --rim:#ffc484; }
+.starry-live:not([data-spotlight]) .starry-stage::before {
+  z-index:-2;
+  background:
+    repeating-linear-gradient(90deg,#090614ac,transparent 3.2%,#0b071122 4%,transparent 6%,#0b0711a3 8%),
+    radial-gradient(ellipse at bottom,#743758,transparent 72%),
+    linear-gradient(#110e19,#372749 65%,#2d1d36);
+}
+/* One amber wash on the curtains and boards. Leave the nameplates in the
+   members' colors, and keep the solo view clear of backline and house lights. */
+.starry-live:not([data-spotlight]) .starry-stage::after {
+  content:''; pointer-events:none; position:absolute; inset:0; z-index:-1;
+  background:
+    repeating-linear-gradient(90deg,#100710a6,transparent 3.2%,#200b1122 4%,transparent 6%,#100710a6 8%) 0 0/100% 82% no-repeat,
+    radial-gradient(ellipse at 50% 61%,#bc5c28,transparent 69%),
+    linear-gradient(#1d100f,#68301e 70%,#341723);
+  opacity:0; transition:opacity var(--light-fade);
+}
+.starry-live[data-lighting="warm"]:not([data-spotlight]) .starry-stage::after { opacity:1; }
+.starry-live:not([data-spotlight]) .starry-floor {
+  height:22%;
+  background:
+    repeating-linear-gradient(0deg,transparent 0 17px,#100d189c 17px 19px,#e4ceb426 19px 20px),
+    linear-gradient(transparent,#110d19 75%);
+}
+.starry-live:not([data-spotlight]) .starry-floor span { opacity:.46; transition:opacity var(--light-fade); }
+.starry-live[data-lighting="warm"] .starry-floor span { opacity:0; }
+.starry-light::before {
+  content:''; position:absolute; inset:auto -25% -4% -25%; height:12%;
+  background:radial-gradient(ellipse,color-mix(in srgb,var(--member-color) 73%,transparent),transparent 68%);
+}
+[data-lighting="warm"] .starry-light::before { --member-color:#ffc266; }
+.starry-light .starry-lamp { transition:border-color var(--light-fade), box-shadow var(--light-fade); }
 .starry-sign h2 {
   position:relative; display:inline-block; padding-right:.64em;
   transform:skewX(-12deg) rotate(-3deg);

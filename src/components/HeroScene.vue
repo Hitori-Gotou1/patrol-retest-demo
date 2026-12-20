@@ -59,7 +59,7 @@ function strum() {
         <span class="visually-hidden">把心跳，弹给世界听。</span>
         <OpeningLettering :class="{ writing: intro }" />
       </h1>
-      <p class="hero-description">平时，想躲进纸箱。上台，想被你听见。<br>从一个人的练习，到四个人的舞台，<br>这里收藏后藤一里的每一点勇气。</p>
+      <p class="hero-description">平时，想躲进纸箱。上台，想被你听见。<span class="verse"><br>从一个人的练习，到四个人的舞台，<br>这里收藏后藤一里的每一点勇气。</span></p>
       <div class="hero-actions">
         <RouterLink class="button button-pink" @click.left.exact="cue" :to="{path:'/',hash:'#about'}">
           走近结束乐队<span aria-hidden="true">↓</span>
@@ -321,10 +321,51 @@ function strum() {
   .hero-backdrop::after { background: linear-gradient(90deg, #141019f5, #17101ebd 37%, transparent 69%); }
   .hero.scene h1 { width: 44vw; margin-top: 0; }
 }
-@media (max-height:500px) and (min-aspect-ratio: 6/5) {
-  .pick { width: 47px; height: 47px; }
-  .pick span { left: 100%; top: 50%; translate: 4px -50%; margin: 0; }
-  .hero.scene .hero-description { margin: 6px 0 10px; font-size: .81rem; line-height: 1.6; }
+/* A short landscape screen has only 218–460px below the navigation.
+   Keep the actions and member row in flow so enlarged text can still wrap. */
+@media (min-width:540px) and (max-height:560px) and (min-aspect-ratio: 6/5) {
+  .hero.scene {
+    --masthead:77px;
+    --poster-edge:clamp(24px, 5vw, 68px);
+    flex-direction:column;
+    align-items:flex-start;
+    justify-content:center;
+    min-height:100svh;
+    gap:clamp(6px, 2.4svh, 14px);
+    padding-block:calc(var(--masthead) + 9px) 10px;
+  }
+  .hero.scene::after { inset:calc(var(--masthead) + 5px) 10px 5px; }
+  .hero-backdrop, .instrument {
+    inset:var(--masthead) 0 0 auto;
+    width:min(100%, (100svh - var(--masthead)) * 2.83);
+    height:auto;
+  }
+  .hero-backdrop :is(img, video) { object-position:72% 3%; }
+  .hero-backdrop::after { background:linear-gradient(90deg,#141019,#17101edb 26%,#17101e66 46%,transparent 64%); }
+  .pick { left:72%; top:calc(3% + max(53cqh, 29.8cqw)); width:46px; height:46px; }
+  .pick span { left:100%; top:50%; translate:4px -50%; margin:0; padding-inline:6px; font-size:.68rem; }
+  .hero-content { padding-block:0; }
+  .hero .venue { font-size:.68rem; gap:8px; }
+  .hero.scene h1 { width:min(44vw, (100svh - var(--masthead) - 166px) * 1.86); margin:0 0 0 -1.6vw; }
+  .hero.scene .hero-description { margin:3px 0 7px; font-size:.82rem; line-height:1.42; }
+  .hero-description .verse { display:none; }
+  .hero.scene .hero-actions { gap:14px; }
+  .hero.scene .button { min-height:44px; padding-inline:12px; gap:9px; font-size:.85rem; }
+  .hero .button span { padding-left:9px; font-size:1rem; }
+  .hero.scene .text-link { gap:4px; }
+  .hero-bottom { position:static; width:100%; gap:15px; }
+  .band-preview { gap:5px; }
+  .band-pass { flex-direction:column; min-height:46px; padding:0; gap:0; font-size:.71rem; line-height:1.4; }
+  .band-pass i { width:clamp(42px,6vw,56px); height:clamp(28px,8svh,38px); clip-path:none; }
+  .hero-bottom .scroll-cue { gap:4px; min-height:44px; }
+  .scroll-cue b { font-size:.8rem; }
+}
+@media (min-width:540px) and (max-width:760px) and (max-height:560px) and (min-aspect-ratio: 6/5) {
+  .hero.scene { --masthead:102px; }
+}
+@media (min-width:540px) and (max-height:359px) and (min-aspect-ratio: 6/5) {
+  .hero .venue, .hero.scene .hero-description { display:none; }
+  .hero.scene h1 { width:min(41vw, (100svh - var(--masthead) - 124px) * 1.88); margin-bottom:4px; }
 }
 @media (forced-colors: active) {
   .hero.scene h1 svg { display: none; }

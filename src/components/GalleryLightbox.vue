@@ -124,6 +124,15 @@ function dialogBackdrop(event) {
 const strip = ref(null);
 const contactOpen = ref(false);
 const stripOpen = computed(() => !!props.album || contactOpen.value);
+// Jump within the existing preview. Keep the film's order and frame numbers intact.
+const savedFrames = computed(() => contactOpen.value
+  ? previewImages.value.flatMap((item, index) => props.favorites.has(item.id) ? [index] : [])
+  : []);
+const nextSaved = computed(() => {
+  const current = previewImages.value.indexOf(selectedImage.value);
+  const next = savedFrames.value.find(index => index > current) ?? savedFrames.value[0];
+  return next === current ? undefined : next;
+});
 const tabs = useLocalMotion();
 function selectLeaf(index) {
   const current = previewImages.value.indexOf(selectedImage.value);
@@ -174,6 +183,12 @@ defineExpose({ openImage, dialogOpen, linkNotice, clearLink, retryLink, closeIma
               <span>{{ album?.title || '心动收藏' }}</span>
               <span id="lightbox-count" aria-live="polite">{{ imageCounter }}</span>
             </div>
+            <button v-if="savedFrames.length && previewImages.length > 1" type="button" class="jump-saved"
+              :aria-label="`本组已收藏 ${savedFrames.length} 张，${nextSaved == null ? '仅此一张' : '下一张收藏，第 ' + (nextSaved+1) + ' 幅'}`"
+              :aria-disabled="nextSaved == null" @click="nextSaved != null && selectLeaf(nextSaved)">
+              <b aria-hidden="true">♥ {{ savedFrames.length }}</b>
+              {{ nextSaved == null ? '仅此张' : '下张收藏' }}
+            </button>
             <button v-if="!album && previewImages.length > 1" class="contact-toggle" type="button"
               :aria-expanded="contactOpen" @click="contactOpen = !contactOpen">
               <svg aria-hidden="true" viewBox="0 0 24 20" width="22" fill="none" stroke="currentColor" stroke-width="1.5">
@@ -204,9 +219,13 @@ defineExpose({ openImage, dialogOpen, linkNotice, clearLink, retryLink, closeIma
               <button v-for="(item, index) in previewImages" :key="item.id" type="button"
                 :tabindex="!album && item.id !== selectedImage.id ? -1 : undefined"
                 :aria-current="item.id === selectedImage.id ? 'true' : undefined"
-                :aria-label="`第 ${index + 1} 幅，${item.title}`" @click="selectLeaf(index)">
+                :aria-label="`第 ${index + 1} 幅，${item.title}${!album && favorites.has(item.id) ? '，已收藏' : ''}`" @click="selectLeaf(index)">
                 <img :src="asset(item.thumbnail || item.preview || item.src)" alt="" loading="lazy">
                 {{ String(index + 1).padStart(2, '0') }}
+                <svg v-if="!album && favorites.has(item.id)" class="saved-mark" aria-hidden="true" viewBox="0 0 24 24">
+                  <path d="M11 21C4 15 1 12 1 7 1 1 9 1 12 7 17-2 26 4 22 11Q20 15 11 21Z"/>
+                  <path d="M6 7Q5 8 6 10" fill="none" stroke-linecap="round"/>
+                </svg>
               </button>
             </nav>
             <div class="lightbox-navigation" role="group" aria-label="翻阅图片与适配">
@@ -295,6 +314,19 @@ defineExpose({ openImage, dialogOpen, linkNotice, clearLink, retryLink, closeIma
   color:#ffccdb; background:transparent; border:0;
 }
 .contact-toggle[aria-expanded=true] { color:#ffe0a0; }
+.jump-saved {
+  display:flex; align-items:center; justify-content:center; gap:.55em;
+  min-height:44px; margin-left:auto; padding:0 .65em; background:#432837;
+  border:1px solid #8b566d; font:inherit; color:#ffe1ea; white-space:nowrap;
+}
+.jump-saved b { color:#ffa8c2; padding-right:.55em; border-right:1px dashed #b88a9e; }
+.jump-saved[aria-disabled=true] { cursor:default; background:none; border-color:transparent; }
+.jump-saved[aria-disabled=false]:hover { background:#633950; }
+.jump-saved + .contact-toggle { margin-left:8px; }
+.saved-mark {
+  position:absolute; bottom:1px; right:3px; width:19px; transform:rotate(10deg);
+  fill:#d32860; stroke:#fff1e3; stroke-width:1.8px;
+}
 .contact-strip {
   width:min(100%, 54rem); margin:auto; padding:9px 4px;
   --perforations: repeating-linear-gradient(90deg,#7a6572 0 6px,transparent 6px 13px);
@@ -313,7 +345,15 @@ defineExpose({ openImage, dialogOpen, linkNotice, clearLink, retryLink, closeIma
 .lightbox-view:has(.contact-strip) { min-width:0; }
 @media (max-width:640px) {
   .contact-toggle { margin-right:2px; padding:0 4px; gap:4px; font-size:.78rem; }
+  .jump-saved { padding-inline:.4em; font-size:.75rem; gap:.35em; }
+  .jump-saved b { padding-right:.35em; }
+  .jump-saved + .contact-toggle { margin-left:2px; }
   .gallery-lightbox:not(.album-lightbox) .lightbox-image-wrap { --view-inset:6px; }
   .gallery-lightbox:not(.album-lightbox) .lightbox-context { gap:6px; }
+}
+@media (max-width:24rem) {
+  .lightbox-toolbar:has(.jump-saved) .lightbox-context span:first-child,
+  .jump-saved + .contact-toggle svg { display:none; }
+  .lightbox-toolbar:has(.jump-saved) #lightbox-count { border:0; padding:0; }
 }
 </style>
