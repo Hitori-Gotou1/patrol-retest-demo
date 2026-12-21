@@ -1,6 +1,7 @@
 <script setup>
 import { ref } from 'vue';
 import { useRoute } from 'vue-router';
+import ListeningPrint from './ListeningPrint.vue';
 import { listeningSelections, officialAlbum, officialListening } from '../data/editorial.js';
 import { rememberSongCard, songCardId, songNoteLocation } from '../services/listeningNavigation.js';
 
@@ -37,22 +38,23 @@ function openNote(event, song, navigate) {
     </div>
     <div class="listening-grid">
       <article v-for="song in listeningSelections" tabindex="-1" :aria-labelledby="songCardId(song)+'-title'" :class="{'is-cued':cue===song.id}" :id="songCardId(song)" :key="song.id" :style="{ '--song-color': song.color }">
-        <div class="listening-number" :aria-label="`导听第 ${song.number} 首`">
-          {{ song.number }}
-          <svg aria-hidden="true" viewBox="0 0 48 36" stroke="currentColor" fill="none" stroke-width="1.6">
-            <path v-if="song.number==='01'" d="M0 24h8l4-10 5 19L24 2l5 26 4-14 4 10h11"/>
-            <g v-else-if="song.number==='02'"><circle cx="24" cy="17" r="12"/><ellipse cx="24" cy="17" rx="24" ry="5" transform="rotate(-25 24 17)"/><path d="M5 3v7M1.5 6.5h7"/></g>
-            <path v-else-if="song.number==='03'" d="M6 26V10m6 21V5m6 20V11m12 16V9m6 24V3m6 18V15" stroke-width="3"/>
-            <g v-else><path d="m4 25 13-15 12 17 14-20"/><circle v-for="[x,y] in [[4,25],[17,10],[29,27],[43,7]]" :key="x" :cx="x" :cy="y" r="2.8" fill="currentColor"/></g>
-          </svg>
-        </div>
-        <div>
-          <p class="listening-caption">{{ song.caption }}</p>
+        <ListeningPrint :song-id="song.id" />
+        <div class="song-heading">
+          <p class="listening-caption"><b>{{ song.number }}</b>{{ song.caption }}</p>
           <h4 :id="songCardId(song)+'-title'" lang="ja">{{ song.title }}</h4>
-          <p class="listening-focus">这一遍，听听{{ song.focus }}</p>
-          <p class="listening-description">{{ song.text }}</p>
+          <p class="listening-focus">这一遍，听听<span>{{ song.focus }}</span></p>
+        </div>
+        <p class="listening-description">{{ song.text }}</p>
+        <div class="song-links">
+          <a :href="officialListening" target="_blank" rel="noopener noreferrer"
+            :aria-label="`听官方专辑《結束バンド》，含《${song.title}》（新窗口）`">
+            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M2 14v-4a8 8 0 0 1 16 0v4M2 11h4v6H4q-2 0-2-2ZM18 11h-4v6h2q2 0 2-2Z"/>
+            </svg>
+            听官方专辑 ↗
+          </a>
           <RouterLink :to="songNoteLocation(song)" custom v-slot="{ href, navigate }">
-            <a :href="href" @click="openNote($event, song, navigate)">读完整听歌札记</a>
+            <a class="song-note" :href="href" :aria-label="`读完整听歌札记 · 《${song.title}》`" @click="openNote($event, song, navigate)">读完整听歌札记</a>
           </RouterLink>
         </div>
       </article>
@@ -80,25 +82,42 @@ function openNote(event, song, navigate) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: clamp(22px, 4vw, 60px);
 }
-.listening-grid article { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; min-width: 0; padding: 13px 0 8px; border-bottom: 1px solid #89675b71; }
-.listening-number { width: 43px; height: 30px; font: 750 1.12rem/30px var(--mono); text-align: center; background: var(--song-color); color: #302333; }
-.listening-caption { font-size: .8125rem; color: var(--room-ink-muted); margin: 0 0 2px; }
-.listening-grid h4 { font-size: clamp(1rem, 1.45vw, 1.26rem); line-height: 1.4; margin: 0 0 5px; overflow-wrap: anywhere; }
-.listening-focus { font-size: .85rem; font-weight: 720; margin: 0 0 4px; }
-.listening-description { font-size: calc(.9375rem * var(--reader-scale, 1)); line-height: 1.55; color: var(--room-ink); margin: 0; }
-.listening-grid a, .listening-footer a { display: inline-flex; align-items: center; min-height: 44px; font-size: .875rem; text-decoration: underline; text-underline-offset: 4px; color: var(--room-ink-muted); }
+.listening-grid article {
+  display: grid;
+  grid-template-columns: clamp(78px, 7vw, 98px) minmax(0, 1fr);
+  column-gap: clamp(12px, 1.25vw, 20px);
+  align-content: start;
+  align-items: center;
+  min-width: 0;
+  padding: 16px 0 8px;
+  border-bottom: 1px solid #89675b71;
+}
+.listening-caption { display: flex; align-items: center; gap: .5em; font-size: .8125rem; color: var(--room-ink-muted); margin: 0; }
+.listening-caption b { background: var(--song-color); color: #302333; padding: 0 .4em; font: 700 .8125rem/1.55 var(--mono); }
+.listening-grid h4 { font-size: clamp(1.025rem, 1.45vw, 1.26rem); line-height: 1.35; margin: 4px 0; overflow-wrap: anywhere; }
+.listening-focus { font-size: .85rem; line-height: 1.55; margin: 0; }
+.listening-focus span { font-weight: 720; background: linear-gradient(transparent 62%, var(--song-color) 62%); }
+.listening-description { font-size: calc(.9375rem * var(--reader-scale, 1)); line-height: 1.65; margin: 9px 0 0; text-wrap: pretty; }
+.listening-description, .song-links { grid-column: 2; }
+.song-links { display: flex; flex-wrap: wrap; column-gap: clamp(15px, 2.2vw, 32px); }
+.song-links a, .listening-footer a { display: inline-flex; align-items: center; min-height: 44px; font-size: .875rem; text-decoration: underline; text-underline-offset: 4px; color: var(--room-ink-muted); }
+.song-links a:first-child { gap: .4em; font-weight: 700; color: var(--room-berry); text-decoration: none; }
+.listening-guide a:hover { color: var(--room-berry); text-decoration: underline; }
 .listening-guide a:focus-visible { outline-color: var(--room-berry); }
 .listening-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 14px; margin-top: 4px; }
 @media (max-width: 700px) {
   .listening-heading { display: grid; justify-items: start; gap: 0; padding-bottom: 0; }
   .listening-grid { grid-template-columns: minmax(0, 1fr); }
-  .listening-grid article { gap: 9px; }
-  .listening-number { width: 34px; }
+  .listening-grid article { grid-template-columns: clamp(60px, 19vw, 83px) minmax(0, 1fr); gap: 0 10px; }
+}
+@media (max-width: 1000px) {
+  .listening-description, .song-links { grid-column: 1 / -1; }
+}
+@media (max-width: 355px) {
+  .listening-caption, .listening-focus, .song-links a { font-size: .8rem; }
 }
 
 .track-index { display:none; }
-.listening-number { height:auto; align-self:start; padding:2px 0 5px; }
-.listening-number svg { display:block; width:84%; margin:0 auto; }
 .listening-grid article:focus { outline:2px solid var(--room-berry); outline-offset:2px; }
 .listening-grid .is-cued:focus-within { background:color-mix(in srgb,var(--song-color) 16%,transparent); }
 @media(max-width:700px) {

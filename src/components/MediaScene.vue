@@ -9,6 +9,7 @@ import { useSceneMotion } from '../composables/useSceneMotion.js';
 import { cinemaMoods, cinemaMoodKey, readCinemaMood, saveCinemaMood } from '../room/cinemaMood.js';
 import { songForCard } from '../services/listeningNavigation.js';
 import MusicGuide from './MusicGuide.vue';
+import CinemaClosing from './CinemaClosing.vue';
 import { site, assetUrl } from '../data/site.js';
 const root = ref(null), moodPrefs = ref(readCinemaMood()), moodNotice = ref('');
 const { active, visible, reduced } = useSceneMotion(root);
@@ -30,6 +31,17 @@ watch(mode, value => {
   else music.value?.pause();
   if (value !== 'video') pauseVideo();
 });
+function returnToDeck() {
+  const tab = root.value?.querySelector('.media-tabs [aria-pressed="true"]');
+  if (!tab) return;
+  // Normal screens can include the heading. Keep the tabs visible in short landscape windows.
+  const headerBottom = document.querySelector('.site-navigation-header')?.getBoundingClientRect().bottom || 0;
+  const offset = window.innerHeight >= 640
+    ? root.value.getBoundingClientRect().top
+    : tab.getBoundingClientRect().top - headerBottom - 54;
+  tab.focus({ preventScroll: true });
+  window.scrollTo({ top: window.scrollY + offset, behavior: reduced.value ? 'instant' : 'smooth' });
+}
 const route = useRoute();
 watch(() => route.fullPath, () => {
   if (songForCard(route)) mode.value='guide';
@@ -103,9 +115,12 @@ onUnmounted(() => window.removeEventListener('storage', syncMood));
         </div>
       </div>
       </div>
-      <RouterLink to="/room/practice" class="room-entry-link">给今天留一段练习 · 练琴计时 ↗</RouterLink>
-      <div class="cinema-closing"><span aria-hidden="true">✦</span><p>即使步伐很小，也有正在前进的声音。</p><RouterLink :to="{path:'/',hash:'#home'}">回到开场 ↑</RouterLink></div>
-      <footer class="site-footer"><RouterLink class="brand" :to="{path:'/',hash:'#home'}"><span class="brand-mark" aria-hidden="true"><i></i><i></i></span>一里小屋</RouterLink><RouterLink to="/about" class="about-site-link">关于这个小小的空间 ↗</RouterLink></footer>
+      <CinemaClosing @return-to-deck="returnToDeck" />
+      <footer class="site-footer">
+        <RouterLink class="brand" :to="{path:'/',hash:'#home'}"><span class="brand-mark" aria-hidden="true"><i></i><i></i></span>一里小屋</RouterLink>
+        <RouterLink to="/room/practice" class="room-entry-link">练琴计时 ↗</RouterLink>
+        <RouterLink to="/about" class="about-site-link">关于这个小小的空间 ↗</RouterLink>
+      </footer>
     </div>
   </section>
 </template>
@@ -261,4 +276,15 @@ onUnmounted(() => window.removeEventListener('storage', syncMood));
 .video-section .media-pane.is-current { animation-duration:.16s; }
 html[data-motion="reduce"] .video-section .media-pane.is-current { animation:none; }
 html[data-motion="reduce"] .video-section :deep(.cinema-mood) { transition: none; }
+.video-section.scene { padding-bottom: max(18px, env(safe-area-inset-bottom)); }
+.video-section .site-footer { margin-top: 10px; padding-block: 0; border-top: 0; flex-wrap: wrap; gap: 4px 22px; }
+.site-footer a { display: inline-flex; align-items: center; min-height: 44px; }
+.site-footer .room-entry-link { margin: 0 0 0 auto; }
+@media (min-width: 601px) and (max-width: 1379px) {
+  .video-section .site-footer { padding-right: 84px; }
+}
+@media (max-width: 600px) {
+  .site-footer .brand { display: none; }
+  .site-footer .room-entry-link { margin: 0; }
+}
 </style>

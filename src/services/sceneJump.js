@@ -5,12 +5,14 @@ let current, stopTracking;
 
 // A newly fetched print can change the wall's row count after the jump.
 // Follow the wall's layout only until the visitor takes control.
-function trackWall(video) {
+export function trackWall() {
   const wall = document.getElementById('gallery');
   if (!wall || typeof ResizeObserver === 'undefined') return;
   const controller = new AbortController();
   const observer = new ResizeObserver(() => {
-    if (controller.signal.aborted || !video.isConnected) return;
+    // A slow first visit may still have lazy placeholders when navigation times out.
+    const video = document.getElementById('video');
+    if (controller.signal.aborted || !video) return;
     const offset = video.getBoundingClientRect().top;
     if (Math.abs(offset) >= 1) window.scrollBy({ top: offset, behavior: 'instant' });
   });
@@ -20,12 +22,14 @@ function trackWall(video) {
     clearTimeout(timer);
     stopTracking = undefined;
   }
-  const timer = setTimeout(stop, wall.hasAttribute('data-gallery-loading') ? cloudTimeoutMs + 1000 : 1500);
+  const loading = wall.matches('[data-gallery-loading], .scene-pending');
+  const timer = setTimeout(stop, loading ? cloudTimeoutMs + 1000 : 1500);
   stopTracking = stop;
   for (const type of ['pointerdown', 'touchstart', 'wheel', 'keydown', 'pagehide']) {
     window.addEventListener(type, stop, { passive: true, capture: true, signal: controller.signal });
   }
-  observer.observe(wall, { box: 'border-box' });
+  const layout = wall.classList.contains('scene-pending') ? wall.parentElement : wall;
+  observer.observe(layout, { box: 'border-box' });
 }
 
 export function cancelSceneJump() {
@@ -42,7 +46,7 @@ export function jumpToScene(element) {
   if (Math.abs(element.getBoundingClientRect().top) <= innerHeight * 1.35) return false;
   const land = () => {
     window.scrollTo({ top: scrollY + element.getBoundingClientRect().top, behavior: 'instant' });
-    if (element.id === 'video') trackWall(element);
+    if (element.id === 'video') trackWall();
   };
   if (reducedMotion() || !document.startViewTransition || document.hidden) {
     land();

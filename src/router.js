@@ -1,4 +1,4 @@
-import { cancelSceneJump, jumpToScene } from './services/sceneJump.js';
+import { cancelSceneJump, jumpToScene, trackWall } from './services/sceneJump.js';
 import { settledDocumentPosition, settledListeningGuide, settledSceneAnchor } from './services/sceneAnchor.js';
 import { journalStartId, songCardId, songForCard, songForNote, songSectionId } from './services/listeningNavigation.js';
 import { journalEntry, restoreArticle } from './services/journalHistory.js';
@@ -104,7 +104,7 @@ const router = createRouter({
       }
       if (generation !== scrollGeneration || router.currentRoute.value.fullPath !== to.fullPath) return false;
       if (element) {
-        readingPosition(element, card ? element.querySelector('a') : element);
+        readingPosition(element, card ? element.querySelector('.song-note') : element);
         return false;
       }
     }
@@ -115,6 +115,10 @@ const router = createRouter({
     if (savedPosition) return savedPosition;
     if (to.path === '/' && to.hash) await settledSceneAnchor(to.hash);
     if (generation !== scrollGeneration) return false;
+    // Direct links bypass jumpToScene, but late gallery rows still shift the theatre below.
+    if (to.path === '/' && to.hash === '#video' && (!from.matched.length || from.path !== '/')) {
+      trackWall();
+    }
     if (from.matched.length && from.path === '/' && to.path === '/' && legacyScenes.has(to.hash)) {
       const target = document.getElementById(to.hash.slice(1));
       if (target && jumpToScene(target)) return false;
