@@ -1,29 +1,11 @@
 import * as T from 'three';
 import { reducedMotion } from '../room/preferences.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { rigStage } from './stageRig.js';
+import { batch, createKit } from './kit.js';
 import { buildInstruments } from './instruments.js';
 import { buildDesk } from './desk.js';
 import { items, stageY, tracks } from './layout.js';
-import { print, timber, wall, marquee, city, cloth, gig, wash } from './prints.js';
-
-// Most of the room is stationary. Bake local transforms once so that every
-// knob and fret doesn't cost a draw call, including on low-power phones.
-function batch(root) {
-  root.updateMatrixWorld(true);
-  const batches = new Map();
-  root.traverse(mesh => {
-    if (!mesh.isMesh) return;
-    const geometry = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
-    geometry.applyMatrix4(mesh.matrixWorld);
-    if (!batches.has(mesh.material)) batches.set(mesh.material, []);
-    batches.get(mesh.material).push(geometry);
-  });
-  root.clear();
-  batches.forEach((list, material) => {
-    const geometry = mergeGeometries(list);
-    root.add(new T.Mesh(geometry, material));
-  });
-}
+import { print, timber, wall, marquee, city, cloth, gig } from './prints.js';
 
 export const looks = [
   { name:'霓虹合奏', colors:['#ff5299','#ffc453','#5acfff','#ff665a'], fill:'#ffe0f7', side:'#ac7bff' },
@@ -32,46 +14,10 @@ export const looks = [
 ];
 
 export function buildRoom(scene) {
-  const fixed = new T.Group();
-  const palette = new Map();
-  const paint = ink => {
-    if (typeof ink !== 'string') return ink;
-    if (!palette.has(ink)) palette.set(ink, new T.MeshLambertMaterial({color:ink}));
-    return palette.get(ink);
-  };
-  const lit = color => new T.MeshBasicMaterial({ color });
-  function mesh(parent, geometry, color, x,y,z) {
-    const obj = new T.Mesh(geometry, paint(color));
-    parent.add(obj);
-    obj.position.set(x,y,z);
-    return obj;
-  }
-  function box(x,y,z,w,h,d,color,ry=0,parent=fixed) {
-    const obj = mesh(parent,new T.BoxGeometry(w,h,d),color,x,y,z);
-    obj.rotation.y = ry;
-    return obj;
-  }
-  function rod(x,y,z,r,h,color,parent=fixed) {
-    return mesh(parent,new T.CylinderGeometry(r,r,h,16),color,x,y,z);
-  }
-  function panel(x,y,z,w,h,mat,ry=0,rx=0,parent=fixed) {
-    const obj=mesh(parent,new T.PlaneGeometry(w,h),mat,x,y,z);
-    obj.rotation.set(rx,ry,0,'YXZ');
-    return obj;
-  }
-  function cable(coords, thickness=.014, color=ink) {
-    const line=new T.CatmullRomCurve3(coords.map(p=>new T.Vector3(...p)));
-    mesh(fixed,new T.TubeGeometry(line,coords.length*5,thickness,6,false),color,0,0,0);
-  }
+  const kit=createKit();
+  const { fixed, lit, mesh, box, rod, panel, cable, up, turn, glow, shadow } = kit;
   const ink='#191629', trim='#58475b', brass='#bd7b54', paper='#ffe1ad', dark='#2a2032';
   const bulb=lit('#fff0bf'), pink=lit('#ff6e9a'), mint=lit('#93fed9');
-  const up=-Math.PI/2, turn=Math.PI/2;
-  const aura = print(128,128,wash);
-  const glow = (color,opacity) => new T.MeshBasicMaterial({
-    color, map:aura, transparent:true, opacity, depthWrite:false, blending:T.AdditiveBlending
-  });
-  const contact=new T.MeshBasicMaterial({map:aura,transparent:true,color:0x03010b,opacity:.87,depthWrite:false});
-  const shadow=(x,y,z,w,d)=>panel(x,y+.008,z,w,d,contact,0,up);
   const poster=new T.MeshBasicMaterial({map:print(512,768,gig)});
   const wood=new T.MeshLambertMaterial({map:print(1536,1536,timber)});
   const brick=new T.MeshLambertMaterial({map:print(1024,512,wall)});
@@ -83,7 +29,7 @@ export function buildRoom(scene) {
   box(0,.075,-2.8,11.6,.15,3.4,dark);
   panel(0,.16,-2.8,11.6,3.4,wood,0,up);
   box(0,.12,-1.093,11.6,.04,.038,brass);
-  for(let i=-13;i<=13;i++) box(i*.42,.064,-1.074,.22,.014,.018,i%3?bulb:pink);
+  for(let i=6;i<=13;i++)for(const side of [-1,1])box(i*.42*side,.064,-1.074,.22,.014,.018,i%3?bulb:pink);
   panel(0,.169,-2.93,3.04,2.35,rug,0,up);
   // Pleated velvet and a neon screenprint at the back of the riser.
   for(let i=0;i<78;i++){
@@ -129,7 +75,8 @@ export function buildRoom(scene) {
     rod(x,3.268,-1.58,.165,.057,lamp);
     rod(x,3.235,-1.58,.121,.02,bulb);
     panel(x,3.25,-1.365,1.29,1.2,halo);
-    const cone=mesh(fixed,new T.CylinderGeometry(.13,1.18,3.18,20,1,true),shaft,x,1.68,-1.97);
+    const cone=mesh(fixed,new T.CylinderGeometry(.13,1.02,3.33,20,1,true),shaft,x*.83,1.68,-1.97);
+    cone.rotation.z=-x*.105;
     cone.rotation.x=.24;
     panel(x,1.62,-4.084,3.9,4.91,pool);
     panel(x,.187,-2.63,3.36,2.63,pool,0,up);
@@ -137,6 +84,7 @@ export function buildRoom(scene) {
     lamps[i].push(reflection);
     panel(x,.024,-.12,2.2,5.3,reflection);
   }
+  const react=rigStage(kit,lamps);
   const sideGlow=glow('#a579ff',.44);
   for (const side of [-1,1]) {
     const rot=-side*turn;
@@ -337,5 +285,5 @@ export function buildRoom(scene) {
     }
     return !!(lighting||lidMotion);
   }
-  return { update, animate };
+  return { update, animate, react };
 }

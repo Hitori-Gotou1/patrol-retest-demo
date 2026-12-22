@@ -41,7 +41,9 @@ def marker(page, name, touch=False):
 
 def position(page):
     value = page.locator('.studio-plan path').get_attribute('transform')
-    return tuple(map(float, re.findall(r'[-+0-9.e]+', value.replace('translate', '').replace('rotate', ''))))
+    pose = re.match(r'translate\(([^ ]+) ([^)]+)\) rotate\(([^)]+)\)', value)
+    assert pose, value
+    return tuple(map(float, pose.groups()))
 
 
 def walk_and_turn(page):

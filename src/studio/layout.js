@@ -37,21 +37,36 @@ export const obstacles = [
   ...Object.values(items).map(([x, z, w, d]) => [x, z, w, d]),
   [-4.44,-2.8,1.12,1.26], [4.44,-2.8,1.12,1.26],
   [2.91,-3.4,1.16,1.15], [3.6,3.85,2.85,1.1], [-3.6,3.98,2.6,.98],
-  [-3.46,0,1.02,1.49]
+  [-3.46,0,1.02,1.49], [-2.64,-1.57,.86,.59], [2.64,-1.57,.86,.59]
 ];
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 export const stageY = z => .16 * clamp((-1.06 - z) / .36, 0, 1);
 
-export function move(position, dx, dz) {
+export const stage = {
+  items, presets, labels, obstacles, stageY,
+  bounds: [-5.43, 5.43, -3.91, 4.12],
+  seat: {x:-4.89,z:1.07,yaw:-.86,pitch:-.05},
+  stand: [-4.12,1.09],
+  anchors: {desk:[4.83,1.05,.54], lights:[1.73,2.96,-4.13], amp:[-2.87,1,-2.87], box:[-3.12,.65,1.53]},
+  bottom: {lights:2.02},
+  landmarks: [
+    ['鼓组',0,-2.82], ['吉他',-3.9,-1.5], ['贝斯',3.25,-1.9],
+    ['调音台',3.25,.72], ['休息区',-3.02,.45], ['后门',0,2.73],
+  ],
+  modes: ['霓虹合奏','琥珀暖场','午夜蓝调']
+};
+
+export function move(position, dx, dz, layout = stage) {
+  const { obstacles, bounds:[minX,maxX,minZ,maxZ] } = layout;
   // Slide along equipment. Small substeps avoid clipping through a stand
   // even if the rendering thread stalls or two movement keys are held.
   const count = Math.max(1, Math.ceil(Math.hypot(dx, dz) / .11));
   const blocked = (x, z) => obstacles.some(([cx, cz, w, d]) =>
     Math.abs(cx - x) < w / 2 + .22 && Math.abs(cz - z) < d / 2 + .22);
   for (let i = 0; i < count; i++) {
-    const x = clamp(position.x + dx / count, -5.43, 5.43);
+    const x = clamp(position.x + dx / count, minX, maxX);
     if (!blocked(x, position.z)) position.x = x;
-    const z = clamp(position.z + dz / count, -3.91, 4.12);
+    const z = clamp(position.z + dz / count, minZ, maxZ);
     if (!blocked(position.x, z)) position.z = z;
   }
 }

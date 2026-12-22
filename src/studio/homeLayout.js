@@ -1,0 +1,45 @@
+// The same coordinates in metres drive models, targeting and the guide.
+// The window and the door are wall targets, not furniture on the floor.
+const items = {
+  window:[0,-2.72,2.82,.08,1.68],
+  recorder:[-.28,-2.22,1.87,.78,1.36],
+  guitar:[1.15,-1.83,.6,.55,1.28,-.3],
+  couch:[-2.15,-1.29,1.18,2.18,.97],
+  closet:[2.36,-.32,1.03,2.58,2.48],
+  notebook:[-.75,.64,1.12,.73,.43],
+  door:[.45,2.71,1.05,.14,2.12],
+};
+
+export const home = {
+  items,
+  labels: {window:'窗外',recorder:'录音桌',guitar:'电吉他',couch:'床边',closet:'壁橱',notebook:'练习本',door:'去排练室'},
+  presets: {
+    start:['全景',-.135,2.34,.033,-.175],
+    recorder:['录音桌',-.12,-.25,.088,-.235],
+    guitar:['黑金吉他',.91,.02,-.12,-.38],
+    closet:['壁橱',.04,-.33,-Math.PI/2,-.14],
+    couch:['床边',-.54,-.38,1.08,-.43],
+    notebook:['练习本',-.73,1.86,0,-.725],
+    door:['房门',.46,-.15,Math.PI,-.12],
+  },
+  anchors: {
+    window:[1.07,1.61,-2.7], recorder:[-.32,1.12,-2.31], closet:[1.81,1.16,-.54],
+    notebook:[-.71,.437,.63], couch:[-1.9,.61,-1], door:[.81,.97,2.59],
+  },
+  bottom:{ window:.93 },
+  obstacles: [
+    items.recorder, items.couch, items.guitar, items.closet, items.notebook,
+    [-.35,-1.48,.54,.56], [-2.61,1.65,.51,1.74], [2.12,2.43,1.4,.65],
+  ],
+  stageY:()=>0,
+  bounds:[-2.59,2.59,-2.43,2.42],
+  seat:{x:-1.91,z:-.71,yaw:-1.32,pitch:-.02},
+  stand:[-1.24,-.62],
+  nook:{x:2.32,z:-.96,yaw:Math.PI/2,pitch:-.015},
+  nookExit:[1.45,-.89],
+  landmarks:[
+    ['书桌',-.28,-2.11],['床',-2.16,-1.18],['壁橱',2.37,-.2],
+    ['练习本',-.75,.74],['房门',.86,2.25],['吉他',1.16,-1.13],
+  ],
+  modes:['海边黄昏','星夜宅录'],
+};
