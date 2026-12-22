@@ -168,6 +168,7 @@ onBeforeUnmount(() => {
       @keydown.capture="onDialogKey" @cancel.prevent="close" @close="close">
       <header class="starry-topbar">
         <span class="starry-venue"><i aria-hidden="true"></i> SHIMOKITAZAWA <b>LIVE HOUSE</b></span>
+        <RouterLink v-if="phase === 'ready'" to="/studio" class="studio-door">3D 排练室 ↗</RouterLink>
         <div class="starry-top-actions"><InteractionSoundControl compact /><button id="starry-exit" type="button" @click="close">离开舞台 <span aria-hidden="true">↗</span></button></div>
       </header>
       <div class="starry-house">
@@ -545,5 +546,11 @@ onBeforeUnmount(() => {
   .starry-solo-copy { top:33%; }
   .solo-tag { margin-bottom:6px; }
   .solo-line { font-size:.8rem; margin-top:.5em; }
+}
+.studio-door { display:flex; align-items:center; justify-content:center; min-height:44px; color:#ffda85; font-size:.86rem; white-space:nowrap; }
+.studio-door:hover { text-decoration:underline; }
+@media(max-width:600px) {
+  .starry-topbar:has(.studio-door) .starry-venue { display:none; }
+  .studio-door { font-size:.78rem; }
 }
 </style>

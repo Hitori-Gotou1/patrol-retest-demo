@@ -53,6 +53,11 @@ function strum() {
       <video v-if="site.backgroundVideo && !failedVideo && !reduced" ref="backgroundVideo" class="hero-background-video" :src="assetUrl(site.backgroundVideo)" :poster="assetUrl(site.cover)" muted loop playsinline aria-hidden="true" @error="failedVideo = true"></video>
       <div :key="struck" class="footlights" :class="{ encore: ringing }" @animationend="intro = ringing = false" aria-hidden="true"></div>
     </div>
+    <RouterLink class="studio-pass" to="/studio">
+      <svg width="25" height="25" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+        <path d="m14 2 11 6v12l-11 6-11-6V8zM3 8l11 6 11-6m-11 6v12M8 5l11 6v6"/>
+      </svg>3D 排练室 <b aria-hidden="true">↗</b>
+    </RouterLink>
     <div class="hero-content scene-inner">
       <p class="venue"><i aria-hidden="true"></i>下北泽 · STARRY <span lang="ja">ひとりじゃない。</span></p>
       <h1 id="hero-title">
@@ -370,5 +375,22 @@ function strum() {
 @media (forced-colors: active) {
   .hero.scene h1 svg { display: none; }
   .hero.scene h1 span { position: static; clip-path: none; white-space: normal; font-size: 2rem; }
+}
+.studio-pass {
+  position:absolute; z-index:2; top:109px; right:clamp(52px,5vw,96px);
+  display:inline-flex; align-items:center; gap:9px; padding:5px 12px;
+  min-height:44px; background:#24172ce8; color:#fff6e5;
+  font-weight:700; font-size:.91rem; border:1px solid #ffd895;
+  box-shadow:3px 3px #ff91b2; transform:rotate(2deg);
+}
+.studio-pass svg, .studio-pass b { color:#ffdb7b; }
+.studio-pass:hover { background:#553047; }
+@media(max-width:760px) {
+  .studio-pass { top:122px; right:auto; left:var(--poster-edge); font-size:.78rem; gap:5px; padding-inline:8px; transform:rotate(-3deg); }
+  .studio-pass svg { width:20px; }
+}
+@media(max-height:560px) and (min-aspect-ratio:6/5) {
+  .studio-pass { top:calc(var(--masthead, 102px) + 10px); left:auto; right:17px; font-size:.73rem; gap:4px; padding:4px 7px; transform:none; }
+  .studio-pass svg { width:18px; }
 }
 </style>

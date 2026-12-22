@@ -138,6 +138,7 @@ onBeforeUnmount(() => { disposed = true; liveModeActive.value = false; });
           <span>下北泽　/　LIVE HOUSE</span>
           <h3>房间之外，舞台之上。</h3>
           <p>给喜欢的成员打光，敲出今晚的节拍。</p>
+          <RouterLink to="/studio" class="rehearsal-link">去 3D 排练室走走 ↗</RouterLink>
         </div>
         <button id="enter-starry" ref="liveEntry" type="button" :disabled="liveLoading" :aria-busy="liveLoading" @click="enterLive">
           <span class="starry-ticket-tear" aria-hidden="true"></span>
@@ -231,6 +232,7 @@ onBeforeUnmount(() => { disposed = true; liveModeActive.value = false; });
   html[data-motion="normal"] #enter-starry { transition:transform .16s ease-out; }
   html[data-motion="normal"] #enter-starry:hover { transform:rotate(-1deg); }
 }
+.rehearsal-link { display:inline-flex; align-items:center; color:#ffd078; min-height:44px; font-size:.9rem; text-decoration:underline; text-underline-offset:4px; }
 </style>
 
 <style scoped>
