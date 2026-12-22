@@ -25,6 +25,7 @@ const router = createRouter({
   history: createWebHashHistory(import.meta.env.BASE_URL),
   routes: [
     { path: '/', component: () => import('./views/HomeView.vue') },
+    { path: '/studio', component: () => import('./studio/StudioView.vue') },
     { path: '/collections', component: () => import('./views/GalleryCollectionsView.vue') },
     { path: '/collections/:id', component: () => import('./views/GalleryCollectionsView.vue') },
     { path: '/settings/device', component: () => import('./views/DeviceSettingsView.vue') },
@@ -112,6 +113,11 @@ const router = createRouter({
     if (journal && restoreArticle(journal)) return false;
     const directory = activityDirectoryEntry(to);
     if (directory && restoreDirectoryCard(directory)) return false;
+    if (savedPosition && from.path === '/studio' && to.path === '/' && savedPosition.top > 0) {
+      await settledSceneAnchor('#theater');
+      if (generation !== scrollGeneration) return false;
+      return { ...savedPosition, behavior: 'instant' };
+    }
     if (savedPosition) return savedPosition;
     if (to.path === '/' && to.hash) await settledSceneAnchor(to.hash);
     if (generation !== scrollGeneration) return false;
