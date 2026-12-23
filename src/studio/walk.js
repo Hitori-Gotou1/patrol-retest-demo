@@ -4,8 +4,8 @@ import { move, clamp } from './layout.js';
 
 // Aiming at a cymbal stand or a guitar string should not require pixel accuracy.
 // These volumes also let us batch the real models without using mesh names.
-function targets({ items, bottom, stageY, anchors }) {
-  return Object.entries(items).map(([id, [x,z,w,d,h]]) => {
+function targets({ items, bottom, stageY, anchors, walls=[] }) {
+  return [...Object.entries(items),...walls.map(size=>[null,size])].map(([id, [x,z,w,d,h]]) => {
     const y = bottom[id] ?? stageY(z);
     const bounds = new T.Box3(new T.Vector3(x-w/2,y,z-d/2),new T.Vector3(x+w/2,y+h,z+d/2));
     const anchor = new T.Vector3(x,y+h*.65,z);
@@ -17,6 +17,7 @@ function targets({ items, bottom, stageY, anchors }) {
 function release(scene) {
   const materials = new Set();
   scene.traverse(obj => {
+    if(obj.isReflector)obj.getRenderTarget().dispose();
     obj.geometry?.dispose();
     if (obj.material) materials.add(obj.material);
   });
@@ -34,7 +35,7 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
   const motion=motionPreference();
   let reduced=motion.matches;
   function motionChanged(){ reduced=motion.matches; request(); }
-  const camera=new T.PerspectiveCamera(59,1,.035,32);
+  const camera=new T.PerspectiveCamera(59,1,.035,62);
   const controls=new AbortController();
   const listen=(target,type,fn)=>target.addEventListener(type,fn,{signal:controls.signal});
   const held=new Set();
@@ -81,7 +82,7 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
       const depth=hit.distanceToSquared(camera.position);
       if (depth<distance) { best=item.id;distance=depth; }
     }
-    return best;
+    return layout.aliases?.[best]??best;
   }
   function updateFocus(){
     const pointer=hover && aim(hover.x,hover.y);
@@ -91,7 +92,7 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
   }
   let previousView;
   function draw(){
-    camera.position.set(player.x,(player.seated?1.04:1.51)+layout.stageY(player.z),player.z);
+    camera.position.set(player.x,(player.seated?(layout.seatHeight??1.04):1.51)+layout.stageY(player.z),player.z);
     camera.rotation.set(player.pitch,player.yaw,0,'YXZ');
     renderer.render(scene,camera);
     // Project the markers only if the camera moved, not on every audio pulse.
@@ -105,6 +106,7 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     canvasTarget=aim(width/2,height/2);
     let best=canvasTarget?0:.46;
     for (const item of all){
+      if(!item.id||!markerNodes.has(item.id))continue;
       projected.copy(item.anchor).project(camera);
       const x=(projected.x+1)*width/2,y=(1-projected.y)*height/2;
       const node=markerNodes.get(item.id);
@@ -204,9 +206,9 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
       // camera frustum, or a reduced-motion view, costs no idle frames.
       const rain=!reduced && room.rain.visible();
       const lit=audio && Math.cos(player.yaw)>-Math.sin(camera.fov*Math.PI/360);
-      if (!beatTimer && (rain||lit)){
+      if (!beatTimer && (rain||lit||room.moving?.())){
         fence=context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE,0);
-        beatTimer=setTimeout(checkBeat,rain?34:48);
+        beatTimer=setTimeout(checkBeat,room.moving?.()?23:rain?34:48);
       }
     }
   }
@@ -332,6 +334,8 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
       room.animate(Infinity);
       draw();
     },
+    depart(){const ok=room.depart?.(reduced);if(ok)request();return ok;},
+    drink(index){room.drink?.(index);request();},
     weather(on){room.rain.set(on);request();},
     teleport(name) {
       setPose(name);

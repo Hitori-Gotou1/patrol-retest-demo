@@ -1,4 +1,5 @@
 import { tracks } from './layout.js';
+import { playOnce,recordSide,streetCue } from './streetSound.js';
 const parts = tracks.map(t => t.id);
 
 // Index the actual signal in 10 ms slices once. Reading the stage lights
@@ -159,6 +160,8 @@ export function createStudioSound() {
   }
 
   function stop() {
+    stopPreview();
+    endCue();
     ready = false;
     cancelStart?.(false);
     cancelStart = pending = undefined;
@@ -228,7 +231,8 @@ export function createStudioSound() {
   }
   function setVolume(value) {
     volume = Math.max(0, Math.min(.5, Number(value) || 0));
-    if (master) master.gain.setTargetAtTime(volume, context.currentTime, .012);
+    if (master) master.gain.setTargetAtTime(audition ? volume*.18 : volume, context.currentTime, .012);
+    if (audition) audition.gain.gain.setTargetAtTime(volume,audition.audio.currentTime,.01);
   }
   function dispose() {
     disposed = true;
@@ -236,5 +240,51 @@ export function createStudioSound() {
     buffers.clear();
     notes = custom = undefined;
   }
-  return { start, setTracks, setLevel, setVolume, setMelody, meters, getStem, stop, dispose };
+  // A private audition must not unlock, start or edit the four-track mix.
+  let audition, effect;
+  function stopPreview(){
+    if(!audition)return;
+    const {audio,gain}=audition;
+    audition=null;
+    gain.disconnect();
+    audio.close().catch(()=>{});
+    setVolume(volume);
+  }
+  async function preview(pattern,done){
+    stopPreview();
+    if(disposed||!volume)return false;
+    let session;
+    try{
+      const Audio=window.AudioContext||window.webkitAudioContext;
+      const audio=new Audio();
+      const gain=audio.createGain();
+      session=audition={audio,gain};
+      gain.connect(audio.destination);
+      gain.gain.value=volume;
+      setVolume(volume);
+      await audio.resume();
+      if(audition!==session)return;
+      if(audio.state!=='running'){stopPreview();return false;}
+      const player=playOnce(audio,gain,recordSide(pattern));
+      player.onended=()=>{
+        if(audition!==session)return;
+        stopPreview();
+        done();
+      };
+      return true;
+    }catch{
+      if(audition!==session)return;
+      stopPreview();return false;
+    }
+  }
+  function endCue(){
+    if(!effect)return;
+    effect.stop();effect.disconnect();effect=null;
+  }
+  function cue(name){
+    if(!ready||!volume||!master||context.state!=='running')return;
+    endCue();
+    effect=playOnce(context,master,streetCue(name));
+  }
+  return { start, stopPreview, preview, cue, endCue, setTracks, setLevel, setVolume, setMelody, meters, getStem, stop, dispose };
 }

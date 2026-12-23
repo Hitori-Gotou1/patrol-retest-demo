@@ -267,3 +267,22 @@ html[data-motion=reduce] .studio-vu{visibility:hidden}
   .studio-view .studio-travel svg{display:none}
   .studio-view .studio-travel{padding:0 5px}
 }
+
+.studio-view .trip-brief,.studio-stroll b{display:none}
+.studio-view .studio-stroll {color:#9cf3ec;border-color:#70dacf;font-weight:bold}
+.studio-view[data-scene=street] {--accent:#95f6eb;--glass:#16142de6}
+.studio-view[data-scene=street] .house-brand em {text-shadow:2px 2px #993975}
+@media(max-width:540px){
+  .studio-view[data-scene=stage] .studio-shortcuts {gap:5px}
+  .studio-view[data-scene=stage] .studio-travel {padding-inline:8px}
+  .studio-view[data-scene=stage] .studio-travel :is(svg,.trip-home),
+  .studio-view[data-scene=stage] .studio-rain span {display:none}
+  .studio-view .trip-brief {display:block}
+  .studio-view .studio-stroll {font-size:13px;padding:0 8px}
+  .studio-view[data-scene=stage] .studio-rain {padding:0}
+}
+@media(max-width:365px){
+  .studio-view .studio-stroll span {display:none}
+  .studio-view .studio-stroll b {display:block}
+  .studio-view[data-scene=stage] .studio-shortcuts {gap:3px}
+}

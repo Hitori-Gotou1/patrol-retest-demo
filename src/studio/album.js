@@ -1,6 +1,9 @@
 import { ref, shallowRef } from 'vue';
 import { stage } from './layout.js';
 import { home } from './homeLayout.js';
+import { street } from './streetLayout.js';
+
+export const photoScene = record => record.street ? 'street' : record.home ? 'home' : 'stage';
 
 const slots = [0,1,2,3,4,5];
 const table = 'photos';
@@ -11,7 +14,10 @@ function snapshot(record) {
   if (!record?.pose) return null;
   const { home:atHome, look, rain, open, zoom, pose, label, blob } = record;
   const { x, z, yaw, pitch, seated } = pose;
-  const layout = atHome ? home : stage;
+  // Photos predating the street have only a boolean home flag.
+  const outside = record.street === true;
+  if (outside && atHome) return null;
+  const layout = outside ? street : atHome ? home : stage;
   const [left, right, back, front] = layout.bounds;
   if (![atHome,rain,open].every(v => typeof v === 'boolean') ||
       !Number.isInteger(look) || !layout.modes[look] ||
@@ -26,7 +32,8 @@ function snapshot(record) {
     const seat = seated === 'nook' ? open && layout.nook : layout.seat;
     if (!seat || x !== seat.x || z !== seat.z) return null;
   }
-  return {home:atHome,look,rain,open,zoom,pose:{x,z,yaw,pitch,seated},label,blob};
+  const drink=outside&&[0,1,2].includes(record.drink)?record.drink:-1;
+  return {home:atHome,street:outside,drink,look,rain,open,zoom,pose:{x,z,yaw,pitch,seated},label,blob};
 }
 
 function openAlbum() {
