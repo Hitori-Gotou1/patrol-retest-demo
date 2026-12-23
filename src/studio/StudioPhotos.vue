@@ -35,7 +35,7 @@ async function takeDown(){
     <template v-if="current">
       <figure>
         <img class="snapshot" :src="current.url" :alt="current.label+'的无界面照片'">
-        <figcaption><b>{{ current.label }}</b><span>{{ current.home?'一里的家':'STARRY' }} · {{ current.zoom.toFixed(1) }}×</span></figcaption>
+        <figcaption><b>{{ current.label }}</b><span>{{ current.street?'夜街':current.home?'一里的家':'STARRY' }} · {{ current.zoom.toFixed(1) }}×</span></figcaption>
       </figure>
       <div class="print-tools">
         <template v-if="confirm">

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, shallowRef, reactive, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue';
+import { defineAsyncComponent, computed, shallowRef, reactive, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useSoundPreferences } from '../composables/useSoundPreferences.js';
 import { createRainSound } from './rainSound.js';
@@ -12,16 +12,22 @@ import TapeDeck from './TapeDeck.vue';
 import { motionPreference } from '../room/preferences.js';
 import { validRiff } from './tapes.js';
 import RiffPad from './RiffPad.vue';
-import { createAlbum } from './album.js';
+import { street } from './streetLayout.js';
+import RecordBin from './RecordBin.vue';
+import { createAlbum,photoScene } from './album.js';
 import StudioPhotos from './StudioPhotos.vue';
 import Viewfinder from './Viewfinder.vue';
 import './studio.css';
 import './photography.css';
 
+const StreetDrinks=defineAsyncComponent(()=>import('./StreetDrinks.vue'));
 const router=useRouter(), route=useRoute();
-const atHome=computed(()=>route.query.scene==='home');
-const place=computed(()=>atHome.value?home:stage);
-const title=computed(()=>atHome.value?'一里的家':'排练室');
+const scene=computed(()=>['home','street'].includes(route.query.scene)?route.query.scene:'stage');
+const atHome=computed(()=>scene.value==='home');
+const outside=computed(()=>scene.value==='street');
+const onStage=computed(()=>scene.value==='stage');
+const place=computed(()=>atHome.value?home:outside.value?street:stage);
+const title=computed(()=>atHome.value?'一里的家':outside.value?'下北泽':'排练室');
 const roomState=reactive(new Map());
 const custom=ref(false), notes=ref(loadNotes());
 const sketches=[
@@ -56,6 +62,7 @@ function weather(on){
   walk?.weather(on);
   refresh();
   syncRain();
+  if(outside.value){say(on?'夜雨落在街上':'雨停了');return;}
   say(on?(!atHome.value&&focus.value!=='street'?'下雨了 · 导览里选「街窗」':audioOn.value?'窗外下雨了':'窗外下雨了 · 开声听雨'):atHome.value?modes.value[lighting.value]:'雨停了');
 }
 
@@ -98,6 +105,9 @@ const included=id=>playing.value.includes(id);
 const full=computed(()=>playing.value.length===tracks.length);
 const command=computed(()=>{
   if (isTrack(focus.value)) return (included(focus.value)?'停下':'加入')+trackName(focus.value);
+  if (outside.value)return {
+    records:'翻唱片箱',soda:'选一罐汽水',couch:'坐在面摊前',train:'看电车驶过',return:'回排练室'
+  }[focus.value];
   if (atHome.value) return {
     board:'看照片墙',window:raining.value?'等雨停':lighting.value?'看夕阳':'看月夜',recorder:'写八拍小样',closet:openBox.value?'合上壁橱':'拉开壁橱',
     notebook:'翻练习本',door:'去排练室',couch:'坐在床边'
@@ -106,14 +116,14 @@ const command=computed(()=>{
     couch:'坐一会儿', box:openBox.value?'翻看排练带':'打开纸箱', door:'离开排练室'}[focus.value];
 });
 const panelTitle=computed(()=>({
-  map:title.value+'导览',tapes:'排练带',mix:'调音台',notes:'一里的练习本',riff:'宅录小样 · 八拍',photo:'取景留念',album:'门边的照片墙'
+  records:'B-SIDE 唱片行',drinks:'街角售货机',map:title.value+'导览',tapes:'排练带',mix:'调音台',notes:'一里的练习本',riff:'宅录小样 · 八拍',photo:'取景留念',album:'门边的照片墙'
 })[panel.value]);
 const trackName=id=>id==='mic'&&custom.value?'宅录小样':stage.labels[id];
 let walk, timer, disposed=false, revision=0, generation=0, previousTitle;
-function travel(){
+function travel(target=onStage.value?'home':'stage'){
   if(loading.value)return;
   if(sheet.value.open)sheet.value.close();
-  router.replace({path:'/studio',query:atHome.value?{}:{scene:'home'}});
+  router.replace({path:'/studio',query:target==='stage'?{}:{scene:target}});
 }
 const album=createAlbum(), photo=shallowRef(null), photoSlot=ref(-1);
 const composing=ref(false), zoom=ref(1), snapping=ref(false);
@@ -137,9 +147,9 @@ async function shoot(){
   snapping.value=true;
   const token=generation;
   const shot={
-    pose:{...walk.player}, home:atHome.value, zoom:zoom.value, rain:raining.value,
+    pose:{...walk.player}, home:atHome.value, street:outside.value, drink:drink.value, zoom:zoom.value, rain:raining.value,
     look:lighting.value, open:openBox.value,
-    label:raining.value?(atHome.value?'海边雨夜':'下北泽雨夜'):modes.value[lighting.value]
+    label:outside.value?(raining.value?'夜街小雨':'下北泽夜街'):raining.value?(atHome.value?'海边雨夜':'下北泽雨夜'):modes.value[lighting.value]
   };
   let blob;
   try { blob=await walk.photo(); }
@@ -153,14 +163,18 @@ async function shoot(){
   lens(0);
 }
 function visit(target){
-  if(target.home!==atHome.value){
+  if(photoScene(target)!==scene.value){
     destination=target;
-    travel();
+    travel(photoScene(target));
     return;
   }
   if(target.wall){
     jump('board');
     return;
+  }
+  if(outside.value){
+    drink.value=target.drink;
+    walk.drink(drink.value);
   }
   lighting.value=target.look;
   raining.value=target.rain;
@@ -174,8 +188,44 @@ function visit(target){
   resume();
   canvas.value.focus({preventScroll:true});
 }
+const records=[
+  {title:'街灯还亮着',color:'#f48ba4',notes:[3,3,0,4,5,4,2,3]},
+  {title:'海风来信',color:'#70dfda',notes:[1,2,4,0,3,5,4,2]},
+  {title:'最后一班车',color:'#ffb54f',notes:[5,0,4,3,2,3,2,1]},
+];
+const listening=ref(-1), drink=ref(-1);
+function stopRecord(){
+  listening.value=-1;
+  sound.stopPreview();
+}
+async function listen(index){
+  const stop=index===listening.value||index<0;
+  stopRecord();
+  if(stop||preferences.muted||!preferences.effects)return;
+  listening.value=index;
+  sound.setVolume(preferences.effects);
+  const result=await sound.preview(records[index].notes,()=>{
+    listening.value=-1;
+  });
+  if(result===false&&listening.value===index){
+    stopRecord();say('试听暂不可用，可带回旋律继续编辑');
+  }
+}
+function take(index){
+  edit(records[index].notes);
+  show('riff');
+}
+function pick(index){
+  drink.value=index;
+  walk.drink(index);
+  if(audioOn.value)sound.cue('soda');
+  if(!seated.value)seated.value=walk.sit();
+  moved.value=true;
+  sheet.value.close();resume();
+  say('汽水放在吧台了 · 移动就能起身');
+}
 const undo=ref([]), redo=ref([]);
-const draftTitle=computed(()=>sketches.find(song=>song.notes.every((n,i)=>notes.value[i]===n))?.title || '我的八拍');
+const draftTitle=computed(()=>[...sketches,...records].find(song=>song.notes.every((n,i)=>notes.value[i]===n))?.title || '我的八拍');
 function replaceNotes(seq){
   notes.value=seq.slice();
   walk?.setNotes(seq);
@@ -195,7 +245,7 @@ function step(back){
 }
 
 const previousMix=ref(null), tapeSlot=ref(-1);
-const stageLook=computed(()=>atHome.value?(roomState.get(false)?.look??0):lighting.value);
+const stageLook=computed(()=>!onStage.value?(roomState.get('stage')?.look??0):lighting.value);
 const currentTake=computed(()=>({
   title:custom.value?draftTitle.value:stage.modes[stageLook.value],
   playing:[...playing.value], levels:{...levels.value},
@@ -208,7 +258,7 @@ function applyMix(take){
   for(const {id} of tracks)adjust(id,take.levels[id]);
   playing.value=take.playing.slice();
   sound.setTracks(playing.value);
-  if(atHome.value)roomState.set(false,{...roomState.get(false),look:take.look});
+  if(!onStage.value)roomState.set('stage',{...roomState.get('stage'),look:take.look});
   else lighting.value=take.look;
   refresh();
 }
@@ -238,7 +288,7 @@ function demoPlay(){
 }
 function sendDemo(){
   useDemo();
-  if(atHome.value)travel();
+  if(!onStage.value)travel('stage');
   else {sheet.value.close();say(audioOn.value?'小样已加入合奏':'小样已加入 · 点「开声」试听');}
 }
 function restore(){
@@ -257,6 +307,7 @@ function exit(){
   else router.replace({path:'/',hash:'#home'});
 }
 function silence(){
+  stopRecord();
   revision++;
   sound.stop();
   rainSound.stop();
@@ -279,7 +330,7 @@ async function toggleSound(){
   audioOn.value=ok;
   if(!ok)rainSound.stop();
   walk?.request();
-  say(ok?(playing.value.length?'正在合奏 · 120 BPM':raining.value?'正在听雨 · 点乐器加入合奏':'声音已开，点乐器加入合奏'):'声音暂时不可用，可继续静音排练');
+  say(ok?(playing.value.length?'正在合奏 · 120 BPM':outside.value?'已开声 · 听听街口的电车':raining.value?'正在听雨 · 点乐器加入合奏':'声音已开，点乐器加入合奏'):'声音暂时不可用，可继续静音排练');
 }
 watch(()=>[preferences.effects,preferences.muted],()=>{
   if(!preferences.effects||preferences.muted)silence();
@@ -298,6 +349,7 @@ function channel(id){
   say(message+(!audioOn.value&&playing.value.length?' · 点「开声」试听':''));
 }
 function show(id,slot=-1){
+  if(panel.value==='records')stopRecord();
   if(id==='tapes')tapeSlot.value=slot;
   if(id==='album'||id==='photo')photoSlot.value=slot;
   position.value=walk && {...walk.player};
@@ -310,6 +362,7 @@ function show(id,slot=-1){
 function resume(){
   // A native close event may arrive after the next panel has opened.
   if(sheet.value?.open||!panel.value)return;
+  if(panel.value==='records')stopRecord();
   discardPhoto();
   panel.value='';
   if(!document.hidden&&!loading.value)walk?.pause(false);
@@ -328,6 +381,20 @@ function hideInCloset(){
 }
 function act(id,slot=-1){
   if(!id||loading.value)return;
+  if(id==='return'){travel('stage');return;}
+  if(id==='records'){show('records');return;}
+  if(id==='soda'){show('drinks');return;}
+  if(id==='train'){
+    if(focus.value!=='train'){
+      walk.teleport('train');
+      moved.value=true;seated.value=false;
+    }
+    if(walk.depart()){
+      say('末班电车经过下北泽');
+      if(audioOn.value)sound.cue('train');
+    }
+    return;
+  }
   if(isTrack(id)||id==='amp')channel(id);
   if(id==='street'){weather(!raining.value);return;}
   if(id==='lights'||id==='window'){
@@ -352,7 +419,7 @@ function act(id,slot=-1){
   if(id==='desk')show('mix');
   if(id==='couch') {
     seated.value=walk.sit();
-    say(seated.value?'坐下来听一会儿，移动即可起身':'已起身');
+    say(seated.value?(outside.value?'夜里的荞麦面 · 移动即可起身':'坐下来听一会儿，移动即可起身'):'已起身');
   }
   if(id==='door') { if (atHome.value) travel(); else exit(); }
 }
@@ -396,9 +463,10 @@ onMounted(()=>{
   window.addEventListener('pageshow',hide);
   window.addEventListener('hitori:audio-device-change',silence);
   document.addEventListener('visibilitychange',hide);
-  watch(atHome,enter,{immediate:true,flush:'pre'});
+  watch(scene,enter,{immediate:true,flush:'pre'});
 });
-async function enter(isHome,wasHome){
+async function enter(room,lastRoom){
+  if(lastRoom==='street')sound.endCue();
   const token=++generation;
   const pending=destination;
   destination=null;
@@ -406,19 +474,19 @@ async function enter(isHome,wasHome){
   loading.value=true;
   clearTimeout(timer);
   error.value=note.value='';
-  moved.value=false;
   document.title='3D '+title.value+' · 一里小屋';
   if(walk){
     walk.pause(true);
-    roomState.set(wasHome,{pose:{...walk.player},look:lighting.value,open:openBox.value});
+    roomState.set(lastRoom,{pose:{...walk.player},look:lighting.value,open:openBox.value});
   }
-  const recall=pending?.home===isHome&&!pending.wall?pending:null;
-  const saved=recall||roomState.get(isHome);
+  const recall=pending&&photoScene(pending)===room&&!pending.wall?pending:null;
+  const saved=recall||roomState.get(room);
+  moved.value=room==='street' && !!saved?.pose;
   if(recall)raining.value=recall.rain;
   lighting.value=saved?.look??0;
   openBox.value=saved?.open??false;
   seated.value=saved?.pose?.seated??false;
-  const loadingRoom=isHome?import('./home.js'):import('./room.js');
+  const loadingRoom=room==='home'?import('./home.js'):room==='street'?import('./street.js'):import('./room.js');
   let modules;
   try { modules=await Promise.all([import('./walk.js'),loadingRoom,nextTick()]); }
   catch{if(!disposed&&token===generation)failed('场景资源未载入，请检查网络后重试。');return;}
@@ -432,11 +500,12 @@ async function enter(isHome,wasHome){
       lost:()=>failed('3D 画面已中断，可重新进入。')
     });
     walk.enter(buildRoom,place.value,saved?.pose,look.value,openBox.value,playing.value,notes.value,raining.value);
+    if(outside.value)walk.drink(drink.value);
     walk.showPhotos(album.photos.value);
     if (document.hidden||sheet.value.open)walk.pause(true);
     loading.value=false;
-    if(pending?.home===isHome)visit(pending);
-    else if(!isHome&&custom.value&&included('mic'))say(audioOn.value?'小样已带到舞台':'小样已带到舞台 · 点「开声」试听');
+    if(pending&&photoScene(pending)===room)visit(pending);
+    else if(onStage.value&&custom.value&&included('mic'))say(audioOn.value?'小样已带到舞台':'小样已带到舞台 · 点「开声」试听');
     canvas.value.focus({preventScroll:true});
   } catch(err){
     console.warn('3D studio',err);
@@ -454,6 +523,7 @@ onBeforeUnmount(()=>{
   window.removeEventListener('hitori:audio-device-change',silence);
   document.removeEventListener('visibilitychange',hide);
   clearTimeout(timer);
+  stopRecord();
   sound.dispose();
   rainSound.dispose();
   walk?.dispose();
@@ -461,7 +531,7 @@ onBeforeUnmount(()=>{
 </script>
 
 <template>
-  <main id="main" class="studio-view" :data-scene="atHome?'home':'stage'" :data-demo="custom" :data-focus="focus" :data-camera="composing" :data-rain="raining" :data-look="look" :data-ready="!loading&&!error" :data-seated="seated" :data-open-box="openBox">
+  <main id="main" class="studio-view" :data-scene="scene" :data-demo="custom" :data-focus="focus" :data-camera="composing" :data-rain="raining" :data-look="look" :data-ready="!loading&&!error" :data-seated="seated" :data-open-box="openBox">
     <canvas ref="canvas" tabindex="0" :aria-label="composing?'取景中。方向键转身，R 和 F 抬头与低头，空格拍照，Esc 返回漫游。':'3D '+title+'。按 W A S D 移动，左右方向键转身，R 和 F 抬头与低头，E 互动，M 导览，Esc 离开。'"></canvas>
     <Viewfinder v-if="composing" :zoom="zoom" :busy="snapping" @zoom="lens" @close="leaveCamera" @shoot="shoot" />
     <div v-show="!loading&&!error" ref="markers" class="studio-markers" aria-hidden="true">
@@ -469,12 +539,16 @@ onBeforeUnmount(()=>{
     </div>
     <div class="studio-top">
       <h1 v-if="atHome" class="house-brand"><em>一里的家</em><small>BEDROOM</small></h1>
+      <h1 v-else-if="outside" class="house-brand"><em>下北泽</em><small>NIGHT WALK</small></h1>
       <h1 v-else><em>STARRY<span>★</span></em><small>B1 排练室</small></h1>
       <div class="studio-tools">
         <button type="button" :disabled="loading||!!error" :aria-label="title+'导览'" @click="show('map')">
           <svg viewBox="0 0 24 24"><path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/></svg><span>导览</span>
         </button>
-        <button type="button" :disabled="loading||!!error" :aria-label="atHome&&raining?'停雨，恢复原窗景':'切换灯光，当前'+modes[lighting]" @click="act('lights')">
+        <button v-if="outside" type="button" class="street-train" :disabled="loading||!!error" aria-label="看电车驶过" @click="act('train')">
+          <svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 11h14M12 3v8M9 14h.1M15 14h.1M8 18l-3 4m11-4 3 4"/></svg><span>电车</span>
+        </button>
+        <button v-else type="button" :disabled="loading||!!error" :aria-label="atHome&&raining?'停雨，恢复原窗景':'切换灯光，当前'+modes[lighting]" @click="act('lights')">
           <svg viewBox="0 0 24 24"><path d="M8 16c0-3-3-3-3-8a7 7 0 0 1 14 0c0 5-3 5-3 8zM9 19h6m-5 3h4M12 15v-5l2-2m-2 2-2-2"/></svg><span>{{ atHome?'昼夜':'灯光' }}</span>
         </button>
         <button type="button" :disabled="loading" class="studio-audio" :aria-pressed="audioOn" @click="toggleSound">
@@ -486,31 +560,36 @@ onBeforeUnmount(()=>{
       </div>
     </div>
     <div v-if="loading||error" class="studio-wait" role="status">
-      <b>{{ atHome?'一里的家':'STARRY' }} <i>★</i></b>
-      <p>{{ error||(atHome?'正在打开房门…':'正在布置舞台，连接乐器…') }}</p>
+      <b>{{ onStage?'STARRY':title }} <i>★</i></b>
+      <p>{{ error||(outside?'正在走进下北泽…':atHome?'正在打开房门…':'正在布置舞台，连接乐器…') }}</p>
       <template v-if="error">
-        <button type="button" @click="travel">{{ atHome?'去排练室':'去一里的家' }}</button>
+        <button type="button" @click="travel()">{{ onStage?'去一里的家':'回排练室' }}</button>
         <button type="button" @click="retry">重新进入</button>
         <button type="button" @click="show('mix')">使用调音台</button>
       </template>
     </div>
     <div v-show="!loading&&!error" class="studio-controls">
       <div class="studio-shortcuts">
-        <button type="button" class="studio-travel" @click="travel">
+        <button type="button" class="studio-travel" @click="travel()">
           <svg viewBox="0 0 24 24"><path d="M3 20V9l9-7 9 7v11h-6v-7H9v7Z"/></svg>
-          {{ atHome?'去排练室':'去一里的家' }} ↗
+          <span v-if="onStage" class="trip-home">去一里的家 ↗</span>
+          <span v-if="onStage" class="trip-brief">回家</span>
+          <span v-else>{{ atHome?'去排练室':'回排练室' }} ↗</span>
+        </button>
+        <button v-if="onStage" type="button" class="studio-stroll" aria-label="逛下北泽夜街" @click="travel('street')">
+          <span>逛下北泽 ↗</span><b>夜街</b>
         </button>
         <button type="button" class="studio-camera" aria-label="拍下当前画面" @click="shoot">
           <svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg>
         </button>
-        <button type="button" class="studio-rain" :aria-pressed="raining" :aria-label="raining?'停雨':'窗外下雨'" @click="weather(!raining)">
+        <button type="button" class="studio-rain" :aria-pressed="raining" :aria-label="raining?'停雨':outside?'夜雨':'窗外下雨'" @click="weather(!raining)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15a4.5 4.5 0 0 1 .8-9 6.7 6.7 0 0 1 12.5 2A4 4 0 0 1 20 15M9 13l-2 4m7-4-4 8m8-6-3 6"/></svg>
           <span>{{ raining?'停雨':'夜雨' }}</span>
         </button>
       </div>
       <div class="studio-hints" role="status" aria-live="polite">
         <span v-if="note">{{ note }}</span>
-        <span v-else-if="!moved">{{ atHome?'拖动看四周 · 点电脑写小样':'拖动看四周 · 点乐器加入合奏' }}</span>
+        <span v-else-if="!moved">{{ outside?'沿斑马线向前 · 点唱片箱或售货机':atHome?'拖动看四周 · 点电脑写小样':'拖动看四周 · 点乐器加入合奏' }}</span>
       </div>
       <div class="studio-move">
         <div aria-hidden="true" class="studio-stick" ref="joystick">
@@ -532,13 +611,16 @@ onBeforeUnmount(()=>{
     <dialog ref="sheet" :data-panel="panel" class="studio-sheet" aria-labelledby="studio-sheet-title" @close="resume" @click.self="sheet.close()">
       <div>
         <header><h2 id="studio-sheet-title">{{ panelTitle }}</h2><button type="button" aria-label="关闭面板" autofocus @click="sheet.close()">×</button></header>
-        <FloorGuide v-if="panel==='map'" :home="atHome" :place="place" :position="position" @jump="jump" />
+        <FloorGuide v-if="panel==='map'" :home="atHome" :outside="outside" :place="place" :position="position" @jump="jump" />
+        <StreetDrinks v-else-if="panel==='drinks'" :drink="drink" @pick="pick" />
+        <RecordBin v-else-if="panel==='records'" :records="records" :active="listening" :can-play="!preferences.muted&&!!preferences.effects"
+          @listen="listen" @take="take" @mixer="show('mix')" />
         <StudioPhotos v-else-if="panel==='photo'||panel==='album'" :album="album" :shot="photo" :slot="photoSlot"
           @compose="visit" @wall="visit({wall:true,home:true})" />
         <PracticeBook v-else-if="panel==='notes'" :pages="sketches" :draft="draftTitle"
           @choose="edit($event);show('riff')" @resume="show('riff')" />
         <RiffPad v-else-if="panel==='riff'" :can-undo="!!undo.length" :can-redo="!!redo.length" :name="draftTitle" @step="step"
-          :notes="notes" :home="atHome" :active="custom" :meters="sound.meters"
+          :notes="notes" :home="!onStage" :active="custom" :meters="sound.meters"
           :busy="preparing" :running="custom&&audioOn&&included('mic')&&levels.mic>0" :can-play="!preferences.muted&&!!preferences.effects"
           @edit="edit" @play="demoPlay" @send="sendDemo" @restore="restore" @mixer="show('mix')" />
         <TapeDeck v-else-if="panel==='tapes'" :current="currentTake" :get-stem="sound.getStem" :initial-slot="tapeSlot" @changed="walk?.labelTapes()"
