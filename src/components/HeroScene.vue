@@ -53,11 +53,18 @@ function strum() {
       <video v-if="site.backgroundVideo && !failedVideo && !reduced" ref="backgroundVideo" class="hero-background-video" :src="assetUrl(site.backgroundVideo)" :poster="assetUrl(site.cover)" muted loop playsinline aria-hidden="true" @error="failedVideo = true"></video>
       <div :key="struck" class="footlights" :class="{ encore: ringing }" @animationend="intro = ringing = false" aria-hidden="true"></div>
     </div>
+    <div class="studio-passes">
     <RouterLink class="studio-pass" to="/studio">
       <svg width="25" height="25" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
         <path d="m14 2 11 6v12l-11 6-11-6V8zM3 8l11 6 11-6m-11 6v12M8 5l11 6v6"/>
       </svg>3D 排练室 <b aria-hidden="true">↗</b>
     </RouterLink>
+    <RouterLink class="house-pass" to="/studio?scene=home">
+      <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+        <path d="M3 20V9l9-7 9 7v11h-6v-7H9v7Z"/>
+      </svg>一里的家 <b aria-hidden="true">↗</b>
+    </RouterLink>
+    </div>
     <div class="hero-content scene-inner">
       <p class="venue"><i aria-hidden="true"></i>下北泽 · STARRY <span lang="ja">ひとりじゃない。</span></p>
       <h1 id="hero-title">
@@ -376,21 +383,25 @@ function strum() {
   .hero.scene h1 svg { display: none; }
   .hero.scene h1 span { position: static; clip-path: none; white-space: normal; font-size: 2rem; }
 }
-.studio-pass {
+.studio-passes {
   position:absolute; z-index:2; top:109px; right:clamp(52px,5vw,96px);
-  display:inline-flex; align-items:center; gap:9px; padding:5px 12px;
-  min-height:44px; background:#24172ce8; color:#fff6e5;
-  font-weight:700; font-size:.91rem; border:1px solid #ffd895;
-  box-shadow:3px 3px #ff91b2; transform:rotate(2deg);
+  display:grid; transform:rotate(2deg); font-size:.91rem;
+  background:#24172cef; color:#fff6e5; border:1px solid #ffd895; box-shadow:3px 3px #ff91b2;
 }
-.studio-pass svg, .studio-pass b { color:#ffdb7b; }
-.studio-pass:hover { background:#553047; }
+.studio-passes a {display:flex;align-items:center;gap:8px;padding:3px 11px;min-height:44px;font-weight:700;}
+.studio-passes b {margin-left:auto;}
+.studio-passes svg,.studio-passes b {color:#ffdb7b;}
+.studio-passes .house-pass {border-top:1px dashed #ffc7c684;}
+.studio-passes .house-pass :is(svg,b) {color:#ffadce;}
+.studio-passes a:hover {background:#553047;}
 @media(max-width:760px) {
-  .studio-pass { top:122px; right:auto; left:var(--poster-edge); font-size:.78rem; gap:5px; padding-inline:8px; transform:rotate(-3deg); }
-  .studio-pass svg { width:20px; }
+  .studio-passes {top:122px;right:auto;left:var(--poster-edge);font-size:.76rem;transform:rotate(-3deg);}
+  .studio-passes a {gap:5px;padding-inline:7px;}
+  .studio-passes svg {width:18px;}
 }
 @media(max-height:560px) and (min-aspect-ratio:6/5) {
-  .studio-pass { top:calc(var(--masthead, 102px) + 10px); left:auto; right:17px; font-size:.73rem; gap:4px; padding:4px 7px; transform:none; }
-  .studio-pass svg { width:18px; }
+  .studio-passes {top:calc(var(--masthead,102px) + 10px);left:auto;right:17px;font-size:.7rem;transform:none;}
+  .studio-passes a {gap:4px;padding:3px 6px;}
+  .studio-passes svg {width:16px;}
 }
 </style>

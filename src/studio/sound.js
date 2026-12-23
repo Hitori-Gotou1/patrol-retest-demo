@@ -1,6 +1,28 @@
 import { tracks } from './layout.js';
 const parts = tracks.map(t => t.id);
 
+// Index the actual signal in 10 ms slices once. Reading the stage lights
+// then costs only eight peak comparisons per voice, with no PCM copies.
+function signalPeaks(out, rate) {
+  const block = rate / 100;
+  const peaks = new Float32Array(out.length / block);
+  let maximum = .0001;
+  for (let k = 0; k < peaks.length; k++) {
+    let peak = 0;
+    for (let i = k * block; i < (k + 1) * block; i++) peak = Math.max(peak, Math.abs(out[i]));
+    peaks[k] = peak;
+    maximum = Math.max(peak, maximum);
+  }
+  for (let k = 0; k < peaks.length; k++) peaks[k] /= maximum;
+  return peaks;
+}
+
+function makeStem(audio, out, rate, peaks = signalPeaks(out, rate)) {
+  const buffer = audio.createBuffer(1, out.length, rate);
+  buffer.copyToChannel(out, 0);
+  return { buffer, peaks };
+}
+
 export function createStudioSound() {
   const buffers = new Map(), voices = new Map();
   const levels = new Map();
@@ -8,10 +30,57 @@ export function createStudioSound() {
   let selected = new Set(), volume = .18;
   let pending, cancelStart, worker;
 
-  function cache(audio, { part, rate, out }) {
-    const buffer = audio.createBuffer(1, out.length, rate);
-    buffer.copyToChannel(out, 0);
-    buffers.set(part, buffer);
+  let notes, custom, melody = null;
+
+  function cache(audio, { part, rate, out, notes: bank }) {
+    buffers.set(part, makeStem(audio, out, rate));
+    if (part === 'mic') notes = bank.map(data => ({ data, peaks: signalPeaks(data, rate) }));
+  }
+
+  function buildMelody() {
+    // Plucks arrived in the same worker message as the original lead. Even
+    // live editing only copies samples, leaving the other three loops alone.
+    const out = new Float32Array(notes[0].data.length * 16);
+    const peaks = new Float32Array(notes[0].peaks.length * 16);
+    for (let i = 0; i < 16; i++) {
+      const note = notes[melody[i % 8] - 1];
+      if (!note) continue;
+      out.set(note.data, i * note.data.length);
+      peaks.set(note.peaks, i * note.peaks.length);
+    }
+    return makeStem(context, out, buffers.get('mic').buffer.sampleRate, peaks);
+  }
+
+  function setMelody(pattern) {
+    if (disposed) return;
+    if (pattern !== null) {
+      if (!Array.isArray(pattern) || pattern.length !== 8) return;
+      for (const key of pattern) if (!Number.isInteger(key) || key < 0 || key > 5) return;
+      if (melody && melody.every((key, i) => key === pattern[i])) return;
+    } else if (!melody) return;
+    melody = pattern?.slice() ?? null;
+    custom = undefined;
+    sync();
+  }
+
+  function meters() {
+    if (!ready || !volume || origin == null || context.state !== 'running') return null;
+    const now = context.currentTime;
+    const time = Math.max(0, now - origin);
+    const result = { time, guitar: 0, drums: 0, bass: 0, mic: 0 };
+    let active = false;
+    for (const [id, { stem, when }] of voices) {
+      const level = levels.get(id) ?? 1;
+      if (!level) continue;
+      active = true;
+      const { peaks } = stem;
+      const index = Math.floor(time * 100) % peaks.length;
+      const count = Math.min(8, 1 + Math.floor((now - when) * 100));
+      let peak = 0;
+      for (let k = 0; k < count; k++) peak = Math.max(peak, peaks[(index - k + peaks.length) % peaks.length]);
+      result[id] = peak * level;
+    }
+    return active ? result : null;
   }
 
   async function prepare(audio) {
@@ -50,27 +119,32 @@ export function createStudioSound() {
   function sync() {
     if (!ready) return;
     const now = context.currentTime;
-    for (const [id, { source, fader }] of voices) {
-      if (selected.has(id)) continue;
+    if (selected.has('mic') && melody && !custom) custom = buildMelody();
+    const lead = custom ?? buffers.get('mic');
+    const when = context.currentTime + .01;
+    for (const [id, { source, fader, stem }] of voices) {
+      if (selected.has(id) && (id !== 'mic' || stem === lead)) continue;
       voices.delete(id);
-      fader.gain.cancelScheduledValues(now);
-      fader.gain.setTargetAtTime(0, now, .005);
-      source.stop(now + .03);
+      // Fade out at the exact audio frame the replacement fades in.
+      const end = selected.has(id) ? when : now;
+      fader.gain.cancelScheduledValues(end);
+      fader.gain.setTargetAtTime(0, end, .005);
+      source.stop(end + .03);
     }
     if (!selected.size) { origin = undefined; return; }
-    const when = now + .01;
     origin ??= when;
     for (const id of selected) {
       if (voices.has(id)) continue;
       const source = context.createBufferSource(), fader = context.createGain();
-      source.buffer = buffers.get(id);
+      const stem = id === 'mic' ? lead : buffers.get(id);
+      source.buffer = stem.buffer;
       source.loop = true;
       source.connect(fader);
       fader.connect(master);
       source.onended = () => { source.disconnect(); fader.disconnect(); };
       fader.gain.value = 0;
       fader.gain.setTargetAtTime(levels.get(id) ?? 1, when, .005);
-      voices.set(id, { source, fader });
+      voices.set(id, { source, fader, stem, when });
       source.start(when, (when - origin) % source.buffer.duration);
     }
   }
@@ -137,7 +211,11 @@ export function createStudioSound() {
     const gain = Math.max(0, Math.min(1, Number(value) || 0));
     levels.set(id, gain);
     const voice = voices.get(id);
-    if (voice) voice.fader.gain.setTargetAtTime(gain, context.currentTime, .012);
+    if (voice) {
+      const now = context.currentTime;
+      voice.fader.gain.cancelScheduledValues(now);
+      voice.fader.gain.setTargetAtTime(gain, now, .012);
+    }
   }
   function setVolume(value) {
     volume = Math.max(0, Math.min(.5, Number(value) || 0));
@@ -147,6 +225,7 @@ export function createStudioSound() {
     disposed = true;
     stop();
     buffers.clear();
+    notes = custom = undefined;
   }
-  return { start, setTracks, setLevel, setVolume, stop, dispose };
+  return { start, setTracks, setLevel, setVolume, setMelody, meters, stop, dispose };
 }

@@ -27,7 +27,7 @@ function speakerCloth() {
 }
 
 // Metres, Y-up, audience facing +Z. The caller owns placement, batching and disposal.
-export function buildInstruments() {
+export function buildInstruments(guitarOnly = false) {
   const paint = color => new THREE.MeshLambertMaterial({ color });
   const metal = (color, metalness = .25) => new THREE.MeshStandardMaterial({ color, metalness, roughness: .34 });
   const rubber = paint(0x18141e), black = paint(0x272633), charcoal = paint(0x41404c);
@@ -108,6 +108,7 @@ export function buildInstruments() {
     }
     return base;
   }
+  if (guitarOnly) return { guitar: strings(false) };
   function shell(x, y, z, r, h, tilt, kick = false, finish = red) {
     const drum = group(drums, x, y, z);
     drum.rotation.x = tilt;
