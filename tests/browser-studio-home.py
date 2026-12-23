@@ -53,7 +53,7 @@ def tour(browser):
     tap('closet')
     l('.studio-hide').tap()
     expect(view).to_have_attribute('data-seated', 'nook')
-    p.keyboard.press('e')
+    p.keyboard.press('f')
     expect(view).to_have_attribute('data-seated', 'false')
     jump('床边')
     tap('couch')

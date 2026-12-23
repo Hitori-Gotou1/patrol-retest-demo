@@ -1,8 +1,16 @@
 <script setup>
 import { computed } from 'vue';
 
-const props=defineProps({place:Object, home:Boolean, outside:Boolean, position:Object});
-defineEmits(['jump']);
+const props=defineProps({
+  place:Object, home:Boolean, outside:Boolean, position:Object,
+  desktop:Boolean, sensitivity:{type:Number,default:100},
+});
+defineEmits(['jump','sensitivity']);
+const hint=computed(()=>{
+  if(props.outside)return '在唱片行试听，去面摊歇脚。巷子尽头有电车经过。';
+  if(props.home)return props.desktop?'对准窗户按 F 切换昼夜。拍好的照片能挂在门边。':'点窗切换昼夜，点雨云看雨。相机拍好的照片能挂在门边。';
+  return props.desktop?'对准音箱按 F 开合奏，对准招牌按 F 换灯光。':'点音箱开合奏，点招牌换灯光。沙发后面的街窗可以看雨。';
+});
 const size=computed(()=>props.outside?[20,20]:props.home?[6.2,6]:[12,9.4]);
 const pointer=computed(()=>{
   const {x,z,yaw}=props.position;
@@ -15,7 +23,7 @@ function pin(id){
 </script>
 
 <template>
-  <div class="floor-guide">
+  <div class="floor-guide" :class="{'with-keys':desktop}">
     <p>点图上的地名直接过去。<span>▲ 你的位置</span></p>
     <div class="studio-jumps" :style="{'aspect-ratio':size[0]+'/'+size[1]}">
       <svg class="studio-plan" :viewBox="outside?'-10 -7.5 20 20':home?'-3.1 -3 6.2 6':'-6 -4.7 12 9.4'" aria-hidden="true">
@@ -81,8 +89,29 @@ function pin(id){
       </svg>
       <button v-for="(point,id) in place.presets" :key="id" type="button" :style="pin(id)" :data-point="id" @click="$emit('jump',id)"><span>{{ point[0] }}</span></button>
     </div>
-    <p>{{ outside?'在唱片行试听，去面摊歇脚。巷子尽头有电车经过。':home?'点窗切换昼夜，点雨云看雨。相机拍好的照片能挂在门边。':'点音箱开合奏，点招牌换灯光。沙发后面的街窗可以看雨。' }}</p>
-    <p class="keyboard-help">WASD 移动　← → 转身　R / F 抬头低头<br>E 互动　M 导览　Esc 离开</p>
+    <p>{{ hint }}</p>
+    <section v-if="desktop" class="guide-keys" aria-label="键鼠操作">
+      <h3>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/>
+        </svg>
+        移动鼠标转头，无需按住
+      </h3>
+      <ul>
+        <li><kbd>F</kbd>准星对准物品后互动</li>
+        <li><kbd>Q</kbd>切换光标与转向</li>
+        <li><kbd>WASD</kbd>移动<kbd>Shift</kbd>按住加快</li>
+        <li><kbd>← →</kbd>转身<kbd>↑ ↓</kbd>抬头低头</li>
+        <li><kbd>M</kbd>导览<kbd>C</kbd>取景</li>
+      </ul>
+      <p>浏览器允许时，走动会隐藏光标，转身不受屏幕边缘限制。取景时滚轮变焦，空格拍照。</p>
+      <div class="guide-speed">
+        <label for="guide-sensitivity">鼠标灵敏度 <output for="guide-sensitivity">{{ sensitivity }}%</output></label>
+        <button type="button" :disabled="sensitivity===100" @click="$emit('sensitivity',100)">恢复默认</button>
+        <input id="guide-sensitivity" type="range" min="50" max="180" step="10" :value="sensitivity" aria-label="鼠标灵敏度"
+          :aria-valuetext="sensitivity+'%'" @input="$emit('sensitivity',$event.target.valueAsNumber)">
+      </div>
+    </section>
   </div>
 </template>
 
@@ -100,7 +129,33 @@ function pin(id){
 .studio-jumps button span{display:block;padding:6px 9px;background:#23192e;border:1px solid #c79ba2;font-size:13px;line-height:1.45;border-radius:5px;box-shadow:0 3px #180f23}
 .studio-jumps button:is(:hover,:focus-visible) span,.studio-jumps [data-point=tapes] span{background:var(--accent);color:#231729;border-color:#ffeead;font-weight:bold}
 .studio-jumps button[data-point=start] span{color:#36263e;background:#ffedcb}
-.studio-sheet .floor-guide .keyboard-help {color:#d5b6ca;margin:0;font-size:13px}
+.guide-keys {
+  padding:18px 20px 10px;background:#191422;border:1px solid #73536a;border-radius:6px;
+  color:var(--cream);font-size:14px;
+}
+.guide-keys h3 {display:flex;align-items:center;gap:9px;color:var(--accent);font-size:16px;margin:0}
+.guide-keys svg {width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round}
+.guide-keys ul {list-style:none;margin:16px 0 14px;padding:0;display:grid;gap:10px}
+.guide-keys li {display:flex;align-items:center;gap:10px}
+.studio-view .guide-keys kbd {width:54px;height:26px;font:600 13px var(--mono);background:#35283d;white-space:nowrap}
+.guide-keys kbd+kbd {margin-left:6px}
+.guide-keys li:first-child kbd {background:var(--accent);color:#211328;border-color:var(--accent)}
+.studio-sheet .guide-keys p {font-size:13px;color:#cfbece}
+.guide-speed {display:grid;align-items:center;grid-template-columns:1fr auto;border-top:1px dashed #75576a;padding-top:5px}
+.guide-speed label {margin:0;font-weight:bold;gap:8px}
+.guide-speed output {font:700 14px var(--mono);color:var(--accent)}
+.guide-speed button {min-height:36px;font-size:12px;padding:0 6px;background:none;border-color:transparent}
+.guide-speed input {width:100%;grid-column:1/-1;accent-color:var(--accent);cursor:pointer}
+@media(min-width:800px) and (min-height:541px){
+  .studio-sheet[data-panel=map]:has(.with-keys){width:min(862px,96vw)}
+  .floor-guide.with-keys{
+    display:grid;grid-template-columns:minmax(0,1fr) 328px;column-gap:24px;
+    align-items:center;grid-template-rows:auto auto auto;align-content:center;
+  }
+  .with-keys .studio-jumps{width:min(100%,max(310px,95dvh - 222px));margin:0;justify-self:center}
+  .guide-keys{grid-area:1/2/span 3;align-self:center}
+  .floor-guide.with-keys > p:last-of-type{margin-bottom:0}
+}
 @media(max-width:400px){.studio-jumps button span{padding:5px;font-size:12px}}
 @media(min-width:540px) and (max-height:540px){
   .studio-sheet[data-panel=map]{width:min(680px,96vw);max-height:96dvh}
@@ -112,6 +167,6 @@ function pin(id){
   .floor-guide p span{float:none;display:block;margin-top:6px}
   .studio-jumps{grid-area:1/1/span 4;max-height:88dvh;margin:0;justify-self:center;width:100%;max-width:90dvh}
   .studio-jumps button span{font-size:12px;padding:4px}
-  .studio-sheet .floor-guide .keyboard-help {font-size:10px}
+  .guide-keys {grid-column:1/-1}
 }
 </style>
