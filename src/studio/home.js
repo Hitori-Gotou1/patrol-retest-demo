@@ -5,6 +5,7 @@ import { buildBed } from './bed.js';
 import { buildInstruments } from './instruments.js';
 import { batch, createKit } from './kit.js';
 import { home } from './homeLayout.js';
+import { validRiff } from './tapes.js';
 import { horizon } from './horizon.js';
 import { print } from './prints.js';
 import { boards, carpet, decorate } from './homeDecor.js';
@@ -98,7 +99,22 @@ export function buildRoom(scene){
   }
   for(const side of [-1,1])strand(0,2.8*side,2.945,-2.302,.357,13);
 
-  const {group:desk}=buildRecordDesk();
+  // These three drawings survive geometry batching. An edit changes the
+  // pixels in the existing maps, without rebuilding the room or its meshes.
+  let notes=Array(8).fill(0);
+  const scores=[];
+  function score(w,h,draw){
+    const paint=c=>{ c.save(); draw(c,w,h,notes); c.restore(); };
+    const map=print(w,h,paint);
+    scores.push(()=>{paint(map.image.getContext('2d'));map.needsUpdate=true;});
+    return map;
+  }
+  function setNotes(next){
+    if(!validRiff(next)||notes.every((n,i)=>n===next[i]))return;
+    notes=next.slice();
+    scores.forEach(draw=>draw());
+  }
+  const {group:desk}=buildRecordDesk(score);
   const bed=buildBed(),{guitar}=buildInstruments(true);
   for(const [id,obj] of Object.entries({couch:bed,recorder:desk,guitar})){
     const [x,z,w,d,,angle=0]=home.items[id];
@@ -185,7 +201,7 @@ export function buildRoom(scene){
     c.fillStyle='#4c2343';c.fillRect(0,0,576,190);
     c.fillStyle='#ffcf75';c.textAlign='center';c.font='italic bold 86px sans-serif';c.fillText('STARRY ★',288,125);
   })}),Math.PI);
-  decorate(kit);
+  decorate(kit,score);
 
   // Light reflected from the window lies in three broken strips across
   // the rug, with two mullion shadows. Kept flush with the flooring.
@@ -250,5 +266,5 @@ export function buildRoom(scene){
     lamp.intensity=1.16+t*.73;
     return a<1||b<1;
   }
-  return {update,animate};
+  return {update,animate,setNotes};
 }

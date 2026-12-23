@@ -1,10 +1,15 @@
 <script setup>
-import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, reactive, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useSoundPreferences } from '../composables/useSoundPreferences.js';
 import { createStudioSound } from './sound.js';
 import { tracks, stage } from './layout.js';
 import { home } from './homeLayout.js';
+import FloorGuide from './FloorGuide.vue';
+import PracticeBook from './PracticeBook.vue';
+import TapeDeck from './TapeDeck.vue';
+import { motionPreference } from '../room/preferences.js';
+import { validRiff } from './tapes.js';
 import RiffPad from './RiffPad.vue';
 import './studio.css';
 
@@ -12,7 +17,7 @@ const router=useRouter(), route=useRoute();
 const atHome=computed(()=>route.query.scene==='home');
 const place=computed(()=>atHome.value?home:stage);
 const title=computed(()=>atHome.value?'一里的家':'排练室');
-const roomState=new Map();
+const roomState=reactive(new Map());
 const photo=ref(''), custom=ref(false), notes=ref(loadNotes());
 const sketches=[
   {title:'海边的电车',text:'咔哒、咔哒。在车窗里跟着自己的倒影练了两站。',notes:[1,3,4,3,2,3,5,4]},
@@ -22,7 +27,7 @@ const sketches=[
 function loadNotes(){
   try {
     const saved=JSON.parse(localStorage.getItem('hitori:studio:riff:1'));
-    if(Array.isArray(saved)&&saved.length===8&&saved.every(n=>Number.isInteger(n)&&n>=0&&n<=5))return saved;
+    if(validRiff(saved))return saved;
   } catch { /* Editing also works when storage is blocked. */ }
   return [1,3,4,3,2,3,5,4];
 }
@@ -39,6 +44,34 @@ function adjust(id,value) {
   sound.setLevel(id,value/100);
   walk?.request();
 }
+// Keep feedback in the mixer even though the 3D renderer sleeps behind it.
+// A single clock drives all four strips from the same peaks as the stage rig.
+const board=ref(null);
+watch(()=>board.value&&audioOn.value&&playing.value.length>0,(running,_,cleanup)=>{
+  if (!running)return;
+  const target=board.value;
+  const motion=motionPreference();
+  let timer;
+  function paint(){
+    const signal=sound.meters();
+    for (const {id} of tracks) {
+      target.style.setProperty('--vu-'+id,Math.ceil(12*(signal?.[id]||0))/12);
+    }
+  }
+  function reset(){
+    clearInterval(timer);
+    if(motion.matches)return;
+    paint();
+    timer=setInterval(paint,80);
+  }
+  motion.addEventListener('change',reset);
+  reset();
+  cleanup(()=>{
+    clearInterval(timer);
+    motion.removeEventListener('change',reset);
+    for (const {id} of tracks)target.style.removeProperty('--vu-'+id);
+  });
+},{flush:'post'});
 const isTrack=id=>tracks.some(t=>t.id===id);
 const included=id=>playing.value.includes(id);
 const full=computed(()=>playing.value.length===tracks.length);
@@ -49,10 +82,10 @@ const command=computed(()=>{
     notebook:'翻练习本',door:'去排练室',couch:'坐在床边'
   }[focus.value];
   return {amp:full.value?'停止合奏':'四轨合奏', lights:'切换灯光', desk:'打开调音台',
-    couch:'坐一会儿', box:openBox.value?'合上纸箱':'打开纸箱', door:'离开排练室'}[focus.value];
+    couch:'坐一会儿', box:openBox.value?'翻看排练带':'打开纸箱', door:'离开排练室'}[focus.value];
 });
 const panelTitle=computed(()=>({
-  map:title.value+'导览',mix:'调音台',notes:'一里的练习本',riff:'宅录小样 · 八拍',photo:'取景留念'
+  map:title.value+'导览',tapes:'排练带',mix:'调音台',notes:'一里的练习本',riff:'宅录小样 · 八拍',photo:'取景留念'
 })[panel.value]);
 const trackName=id=>id==='mic'&&custom.value?'宅录小样':stage.labels[id];
 let walk, timer, disposed=false, revision=0, generation=0, previousTitle;
@@ -73,9 +106,56 @@ async function shoot(){
   photo.value=URL.createObjectURL(blob);
   show('photo');
 }
-function edit(seq){
-  notes.value=seq;
+const undo=ref([]), redo=ref([]);
+const draftTitle=computed(()=>sketches.find(song=>song.notes.every((n,i)=>notes.value[i]===n))?.title || '我的八拍');
+function replaceNotes(seq){
+  notes.value=seq.slice();
+  walk?.setNotes(seq);
   if(custom.value)sound.setMelody(seq);
+}
+function edit(seq){
+  if(seq.every((n,i)=>n===notes.value[i]))return;
+  undo.value=[...undo.value.slice(-31),notes.value];
+  redo.value=[];
+  replaceNotes(seq);
+}
+function step(back){
+  const [from,to]=back?[undo,redo]:[redo,undo];
+  if(!from.value.length)return;
+  to.value.push(notes.value);
+  replaceNotes(from.value.pop());
+}
+
+const previousMix=ref(null), tapeSlot=ref(-1);
+const stageLook=computed(()=>atHome.value?(roomState.get(false)?.look??0):lighting.value);
+const currentTake=computed(()=>({
+  title:custom.value?draftTitle.value:stage.modes[stageLook.value],
+  playing:[...playing.value], levels:{...levels.value},
+  melody:custom.value?[...notes.value]:null, look:stageLook.value
+}));
+function applyMix(take){
+  custom.value=!!take.melody;
+  if(take.melody)edit(take.melody);
+  sound.setMelody(take.melody);
+  for(const {id} of tracks)adjust(id,take.levels[id]);
+  playing.value=take.playing.slice();
+  sound.setTracks(playing.value);
+  if(atHome.value)roomState.set(false,{...roomState.get(false),look:take.look});
+  else lighting.value=take.look;
+  refresh();
+}
+function loadTape(take){
+  previousMix.value={take:currentTake.value,notes:notes.value,playing:audioOn.value};
+  applyMix(take);
+  show('mix');
+  if(!audioOn.value&&!preparing.value&&!preferences.muted&&preferences.effects)toggleSound();
+}
+function undoLoad(){
+  const previous=previousMix.value;
+  previousMix.value=null;
+  applyMix(previous.take);
+  if(!previous.take.melody)edit(previous.notes);
+  if(!previous.playing)silence();
 }
 function useDemo(){
   sound.setMelody(notes.value);
@@ -146,7 +226,8 @@ function channel(id){
     (id==='mic'&&!custom.value?'合成旋律':trackName(id))+(included(id)?'已加入':'已停下');
   say(message+(!audioOn.value&&playing.value.length?' · 点「开声」试听':''));
 }
-function show(id){
+function show(id,slot=-1){
+  if(id==='tapes')tapeSlot.value=slot;
   position.value=walk && {...walk.player};
   walk?.pause(true);
   panel.value=id;
@@ -173,7 +254,7 @@ function hideInCloset(){
   seated.value=walk.sit('nook');
   say('这里是秘密练习角 · 移动就能出去');
 }
-function act(id){
+function act(id,slot=-1){
   if(!id||loading.value)return;
   if(isTrack(id)||id==='amp')channel(id);
   if(id==='lights'||id==='window'){
@@ -181,9 +262,10 @@ function act(id){
     refresh();say(modes.value[lighting.value]);
   }
   if(id==='box'){
-    openBox.value=!openBox.value;
+    if(openBox.value){show('tapes',slot);return;}
+    openBox.value=true;
     refresh();
-    say(openBox.value?'四盒排练带，一人一色。':'纸箱收好了');
+    say('点一盘磁带，存下今天的合奏');
   }
   if(id==='closet'&&seated.value!=='nook'){
     openBox.value=!openBox.value;
@@ -215,6 +297,11 @@ function failed(reason){
   walk=null;
 }
 function keydown(e){
+  if(panel.value==='riff' && (e.metaKey||e.ctrlKey) && e.code==='KeyZ' && !e.altKey && !e.isComposing){
+    e.preventDefault();
+    step(!e.shiftKey);
+    return;
+  }
   if(sheet.value?.open || e.metaKey||e.ctrlKey||e.altKey||e.repeat)return;
   if(e.key==='Escape')exit();
   if(e.code==='KeyM' && walk&&!loading.value)show('map');
@@ -243,7 +330,7 @@ async function enter(isHome,wasHome){
   const saved=roomState.get(isHome);
   lighting.value=saved?.look??0;
   openBox.value=saved?.open??false;
-  seated.value=saved?.pose.seated??false;
+  seated.value=saved?.pose?.seated??false;
   const loadingRoom=isHome?import('./home.js'):import('./room.js');
   let modules;
   try { modules=await Promise.all([import('./walk.js'),loadingRoom,nextTick()]); }
@@ -257,7 +344,7 @@ async function enter(isHome,wasHome){
       onMove:()=>{moved.value=true;seated.value=walk.player.seated;},
       lost:()=>failed('3D 画面已中断，可重新进入。')
     });
-    walk.enter(buildRoom,place.value,saved?.pose,lighting.value,openBox.value,playing.value);
+    walk.enter(buildRoom,place.value,saved?.pose,lighting.value,openBox.value,playing.value,notes.value);
     if (document.hidden||sheet.value.open)walk.pause(true);
     loading.value=false;
     if(!isHome&&custom.value&&included('mic'))say(audioOn.value?'小样已带到舞台':'小样已带到舞台 · 点「开声」试听');
@@ -340,6 +427,7 @@ onBeforeUnmount(()=>{
         <span><svg viewBox="0 0 24 24"><path d="M4 5v14M12 3v18M20 5v14M1 9h6m2 6h6m2-7h6"/></svg>调音台 <b>{{ playing.length }} / 4</b></span>
         <i v-for="t in tracks" :key="t.id" :class="{on:included(t.id)}" :style="{'--channel':t.color, '--level':levels[t.id]/100}"></i>
       </button>
+      <button v-if="!atHome&&openBox&&!seated&&focus==='box'" type="button" class="studio-hide" @click="openBox=false;refresh()">合上纸箱</button>
       <button v-if="atHome&&openBox&&!seated&&focus==='closet'" type="button" class="studio-hide" @click="hideInCloset">躲进去</button>
       <button v-if="seated||command" type="button" class="studio-act" @click="act(seated?'couch':focus)">
         <kbd>E</kbd>{{ seated==='nook'?'走出来':seated?'起身':command }}
@@ -348,46 +436,35 @@ onBeforeUnmount(()=>{
     <dialog ref="sheet" :data-panel="panel" class="studio-sheet" aria-labelledby="studio-sheet-title" @close="resume" @click.self="sheet.close()">
       <div>
         <header><h2 id="studio-sheet-title">{{ panelTitle }}</h2><button type="button" aria-label="关闭面板" autofocus @click="sheet.close()">×</button></header>
-        <template v-if="panel==='map'">
-          <p>点下方位置直接过去，也可以用摇杆或 WASD 自由走动。</p>
-          <svg class="studio-plan" :viewBox="atHome?'-3.1 -3 6.2 6':'-6 -4.7 12 9.4'" :aria-label="title+'平面图，箭头为你的位置'">
-            <rect v-if="atHome" x="-2.91" y="-2.81" width="5.82" height="5.62" fill="#443148" stroke="#efc2ac" stroke-width=".04"/>
-            <g v-else>
-            <rect x="-5.8" y="-4.5" width="11.6" height="9" fill="#32283d" stroke="#edd9b5" stroke-width=".06"/>
-            <rect x="-5.75" y="-4.44" width="11.5" height="3.35" fill="#764056"/>
-            </g>
-            <rect v-for="([x,z,w,d],id) in place.items" :key="id" :x="x-w/2" :y="z-d/2" :width="w" :height="d" rx=".1" :fill="tracks.find(t=>t.id===id)?.color||'#b29191'"/>
-            <g :font-size="atHome?'.285':'.54'" text-anchor="middle" font-weight="bold">
-              <text v-for="([label,x,z],i) in place.landmarks" :key="label" :x="x" :y="z" :fill="(atHome?i<4:i===0)?'#352036':'#fff5e1'">{{ label }}</text>
-            </g>
-            <path v-if="position" :transform="'translate('+position.x+' '+position.z+') rotate('+(-position.yaw*180/Math.PI)+') scale('+(atHome ? .62 : 1)+')'" d="M0-.38 .25.26 0 .14 -.25.26Z" fill="#ffdd68" stroke="#20142b" stroke-width=".038"/>
-          </svg>
-          <div class="studio-jumps"><button v-for="(point,id) in place.presets" :key="id" type="button" @click="jump(id)">{{ point[0] }}</button></div>
-          <p v-if="atHome">点窗户切换夕阳和月夜。打开壁橱可以躲进去，练习本里的旋律可以在电脑上改写。</p>
-          <p v-else>拖动画面转身，轻点物品互动。点招牌换灯，点音箱控制全乐队。沙发能坐，纸箱也能打开。</p>
-          <p class="keyboard-help">← → 转身　R / F 抬头低头　E 互动　M 导览　Esc 离开</p>
-        </template>
+        <FloorGuide v-if="panel==='map'" :home="atHome" :place="place" :position="position" @jump="jump" />
         <template v-else-if="panel==='photo'">
           <img class="snapshot" :src="photo" alt="当前场景的无界面照片">
           <a class="studio-download" :href="photo" :download="title+'.png'">保存照片 ↓</a>
           <p>也可以长按照片保存。</p>
         </template>
-        <template v-else-if="panel==='notes'">
-          <p>选一页带到录音桌，试试改写最后几个音。</p>
-          <button v-for="(song,i) in sketches" :key="song.title" type="button" class="studio-page" @click="edit(song.notes);show('riff')">
-            <b>0{{ i+1 }}　{{ song.title }} ↗</b><span>{{ song.text }}</span>
-          </button>
-        </template>
-        <RiffPad v-else-if="panel==='riff'" :notes="notes" :home="atHome" :active="custom" :meters="sound.meters"
+        <PracticeBook v-else-if="panel==='notes'" :pages="sketches" :draft="draftTitle"
+          @choose="edit($event);show('riff')" @resume="show('riff')" />
+        <RiffPad v-else-if="panel==='riff'" :can-undo="!!undo.length" :can-redo="!!redo.length" :name="draftTitle" @step="step"
+          :notes="notes" :home="atHome" :active="custom" :meters="sound.meters"
           :busy="preparing" :running="custom&&audioOn&&included('mic')&&levels.mic>0" :can-play="!preferences.muted&&!!preferences.effects"
           @edit="edit" @play="demoPlay" @send="sendDemo" @restore="restore" @mixer="show('mix')" />
+        <TapeDeck v-else-if="panel==='tapes'" :current="currentTake" :get-stem="sound.getStem" :initial-slot="tapeSlot" @changed="walk?.labelTapes()"
+          :running="audioOn" :can-play="!preferences.muted&&!!preferences.effects" @load="loadTape" @mixer="show('mix')" />
         <template v-else-if="panel==='mix'">
-          <p>原创排练曲 · 120 BPM　/　四小节循环<br>点乐器加入，滑动推子调音量。<button v-if="custom||atHome" type="button" class="edit-riff" @click="show('riff')">编辑小样 ↗</button><template v-else>麦克风只播放合成旋律。</template></p>
-          <div class="studio-channels">
+          <div class="mix-links">
+            <button type="button" class="edit-riff" @click="show('riff')">编辑小样</button>
+            <button type="button" class="open-tapes" @click="show('tapes')">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="4" width="21" height="16" rx="2"/><path d="M5 20l1.5-4h11l1.5 4M7 7h10M7 13h10"/><circle cx="7" cy="10" r="3"/><circle cx="17" cy="10" r="3"/></svg>
+              排练带 · 存档 / WAV
+            </button>
+          </div>
+          <button v-if="previousMix" class="undo-load" type="button" @click="undoLoad">↶ 撤销载入，回到之前的合奏</button>
+          <div ref="board" class="studio-channels">
             <div v-for="t in tracks" :key="t.id" :style="{'--channel':t.color}">
               <button type="button" :aria-pressed="included(t.id)" @click="channel(t.id)">
                 {{ trackName(t.id) }}<small>{{ included(t.id)?'已加入':'加入 ＋' }}</small>
               </button>
+              <i class="studio-vu" aria-hidden="true" :style="{'--signal':'var(--vu-'+t.id+',0)'}"></i>
               <input type="range" :aria-label="trackName(t.id)+'音量'" aria-orientation="vertical" :aria-valuetext="levels[t.id]+'%'"
                 min="0" max="100" :value="levels[t.id]" @input="adjust(t.id,+$event.target.value)">
               <b>{{ levels[t.id] }}%</b><small>{{ t.id==='mic'&&custom?'八拍吉他':t.role }}</small>

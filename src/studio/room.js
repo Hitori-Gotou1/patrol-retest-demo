@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { reducedMotion } from '../room/preferences.js';
+import { buildTapeBox } from './tapeBox.js';
 import { rigStage } from './stageRig.js';
 import { batch, createKit } from './kit.js';
 import { buildInstruments } from './instruments.js';
@@ -210,28 +211,7 @@ export function buildRoom(scene) {
   cable([[-1.68,.52,-1.63],[-1.6,.19,-1.41],[-2.1,.18,-1.28],[-3.1,.18,-1.78],[-3.27,.18,-2.43],[-2.66,.51,-2.61]]);
   cable([[.86,.186,-1.52],[1.4,.18,-1.47],[1.57,.18,-1.92],[2.42,.18,-1.76],[3.26,.18,-2.38],[3.5,.18,-3.24]]);
   cable([[4.97,.37,-.59],[4.19,.023,-.86],[3.63,.022,-.67],[3.5,.022,-.18],[3.96,.022,-.25],[4,.022,-.63],[3,.022,-1.06],[3,.19,-1.22],[3.17,.18,-2.16]]);
-  // The cardboard keepsake opens around a real hinge.
-  const carton=new T.Group(),lid=new T.Group();
-  const [bx,bz]=items.box;
-  carton.position.set(bx,0,bz);
-  carton.rotation.y=-.18;
-  for (const s of [-1,1]){
-    box(0,.302,s*.339,.76,.6,.027,'#c68a51',0,carton);
-    box(.37*s,.302,0,.024,.6,.68,'#cc935f',0,carton);
-  }
-  box(0,.13,0,.76,.22,.68,'#75472f',0,carton);
-  box(0,.338,.356,.28,.169,.014,paper,0,carton);
-  for(let i=0;i<6;i++)box(.05+i*.009,.34,.365,.004,.11,.006,ink,0,carton);
-  for (const [i,t] of tracks.entries()){
-    box(-.246+i*.16,.39,.01,.144,.39,.42,t.color,0,carton).rotation.z=-.12;
-    box(-.22+i*.16,.59,.01,.09,.015,.31,paper,0,carton);
-  }
-  lid.position.set(0,.624,-.359);
-  box(0,0,.36,.81,.067,.74,'#dfab74',0,lid);
-  box(0,.036,.36,.136,.008,.74,'#f7d389',0,lid);
-  carton.add(lid);
-  shadow(bx,0,bz,1.4,1.3);
-  scene.add(carton);
+  const {reveal,labelTapes,slotAt}=buildTapeBox(scene,kit);
   batch(fixed);
   scene.add(fixed);
   const hemi=new T.HemisphereLight(0xffe0f7,0xb3819c,1.45);
@@ -252,7 +232,7 @@ export function buildRoom(scene) {
   });
   // Fade from the actual colour, so a second tap mid-change never flashes
   // the old preset. The hinged lid and the lights can move independently.
-  let lidMotion, lighting, lastOpen=false, lastLook=0;
+  let lidProgress=0, lidMotion, lighting, lastOpen=false, lastLook=0;
   function update(look, open, playing) {
     if (look!==lastLook) {
       const mode=looks[look];
@@ -266,7 +246,7 @@ export function buildRoom(scene) {
       lastLook=look;
     }
     if (open!==lastOpen) {
-      lidMotion={from:lid.rotation.x,to:open?-1.89:0,start:performance.now()};
+      lidMotion={from:lidProgress,to:open?1:0,start:performance.now()};
       lastOpen=open;
     }
     if ((lighting||lidMotion) && reducedMotion()) animate(Infinity);
@@ -280,10 +260,11 @@ export function buildRoom(scene) {
     }
     if (lidMotion) {
       const t=T.MathUtils.smoothstep(now-lidMotion.start,0,320);
-      lid.rotation.x=T.MathUtils.lerp(lidMotion.from,lidMotion.to,t);
+      lidProgress=T.MathUtils.lerp(lidMotion.from,lidMotion.to,t);
+      reveal(lidProgress);
       if (t===1) lidMotion=null;
     }
     return !!(lighting||lidMotion);
   }
-  return { update, animate, react };
+  return { update, animate, react, labelTapes, slotAt };
 }
