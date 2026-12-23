@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createAlbum } from '../src/studio/album.js';
+import { home } from '../src/studio/homeLayout.js';
+import { stage } from '../src/studio/layout.js';
+
+function privateAlbum(t) {
+  const original = Object.getOwnPropertyDescriptor(globalThis,'indexedDB');
+  Object.defineProperty(globalThis,'indexedDB',{
+    configurable:true, get() { throw new Error('storage denied'); }
+  });
+  const album = createAlbum();
+  t.after(() => {
+    album.dispose();
+    if (original) Object.defineProperty(globalThis,'indexedDB',original);
+    else delete globalThis.indexedDB;
+  });
+  return album;
+}
+
+function photo() {
+  return {
+    home:true, rain:true, open:false, look:1, zoom:1.5, label:'海边雨夜',
+    pose:{x:0,z:0,yaw:-.2,pitch:.4,seated:false},
+    blob:new Blob(['png'],{type:'image/png'})
+  };
+}
+
+test('a private window holds six distinct shots, with no overwrite or stale deletion', async t => {
+  const album = privateAlbum(t);
+  assert.equal(album.load(),album.load());
+  const input = {...photo(),slot:5,url:'unused',stamp:'unused'};
+  const first = album.pin(input);
+  input.pose.x = 1;
+  assert.equal(album.busy.value,true);
+  const items = await Promise.all([first,...Array.from({length:6},() => album.pin(photo()))]);
+  assert.equal(album.busy.value,false);
+  assert.equal(album.temporary.value,true);
+  assert.equal(items[0].pose.x,0);
+  assert.match(items[0].url,/^blob:/);
+  assert.notEqual(items[0].stamp,'unused');
+  assert.equal(items[6],null);
+  assert.deepEqual(album.photos.value.map(p=>p.slot),[0,1,2,3,4,5]);
+  assert.equal(await album.remove(items[2]),true);
+  const replacement = await album.pin(photo());
+  assert.equal(replacement.slot,2);
+  assert.notEqual(replacement.stamp,items[2].stamp);
+  assert.equal(await album.remove(items[2]),false);
+  assert.equal(album.photos.value[2],replacement);
+  assert.equal(album.photos.value[3].url,items[3].url);
+  await assert.rejects(fetch(items[2].url));
+  album.dispose();
+  await assert.rejects(fetch(replacement.url));
+  assert.equal(await album.pin(photo()),null);
+  assert.equal(album.photos.value.length,0);
+});
+
+test('album snapshots validate room, lens, and position before restoring a view', async t => {
+  const album = privateAlbum(t);
+  const input = photo();
+  for (const bad of [
+    {pose:null}, {zoom:0}, {zoom:2.6}, {look:2}, {home:false,look:3},
+    {blob:new Blob(['x'],{type:'image/svg+xml'})}, {blob:new Blob([],{type:'image/png'})},
+    ...[{x:9},{z:NaN},{yaw:Infinity},{pitch:1.18},{seated:'nook'}].map(change=>({pose:{...input.pose,...change}}))
+  ]) assert.equal(await album.pin({...input,...bad}),null);
+  const nook = await album.pin({...input,open:true,pose:{...home.nook,seated:'nook'}});
+  assert.equal(nook.pose.seated,'nook');
+  const sofa = await album.pin({...input,home:false,look:2,zoom:2.5,pose:{...stage.seat,seated:true}});
+  assert.equal(sofa.pose.seated,true);
+});
+
+test('leaving before initial load never creates new URL handles', async t => {
+  const album = privateAlbum(t);
+  const first = album.pin(photo());
+  album.dispose();
+  assert.equal(await first,null);
+  assert.equal(album.photos.value.length,0);
+});

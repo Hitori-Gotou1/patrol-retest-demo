@@ -99,7 +99,7 @@ function paper(c,w,h,notes){
 }
 
 export function decorate(kit,score) {
-  const { fixed, panel, rod, box, mesh, up, turn, shadow, cable }=kit;
+  const { fixed, panel, rod, box, mesh, up, turn, shadow }=kit;
   const wood='#af7057', brown='#784057', cream='#fff1cf', peach='#ffb6bf', ink='#392c47';
   const colors=[peach,'#72adba',cream,'#ffc968',brown,'#9b768f'];
   const poster=new T.MeshLambertMaterial({map:print(512,768,gigPrint)});
@@ -182,22 +182,4 @@ export function decorate(kit,score) {
   rod(mug,.485,.46,.072,.154,peach);
   rod(mug,.564,.46,.061,.004,brown);
   mesh(fixed,new T.TorusGeometry(.046,.012,7,18),peach,mug-.071,.484,.46);
-  // A taped snapshot board next to the door.
-  box(-1.13,1.63,2.71,1.55,1.03,.066,wood);
-  box(-1.13,1.63,2.663,1.48,.958,.03,'#dca47a');
-  for (let j=0;j<2;j++) {
-    cable([[-1.86,1.67+.43*j,2.6],[-1.1,1.55+.43*j,2.57],[-.41,1.67+.43*j,2.6]],.007,brown);
-    for(let i=0;i<4;i++) {
-      const x=-1.64+i*.34, y=1.376+j*.43+Math.abs(i-1.5)*.044;
-      const rot=Math.sin(i*2+j)*.13;
-      box(x,y,2.55,.26,.306,.01,cream).rotation.z=rot;
-      if((i+j)%2){
-        panel(x,y+.019,2.54,.224,.216,j?venue:poster,Math.PI).rotateZ(-rot);
-      }else{
-        box(x,y+.015,2.54,.216,.221,.006,colors[(j*2+i)%6]).rotation.z=rot;
-        for(let n=0;n<4;n++)box(x,y+.058-n*.034,2.527,.142-n*.013,.006,.007,ink).rotation.z=rot;
-      }
-      box(x,y+.162,2.52,.03,.079,.03,brown);
-    }
-  }
 }

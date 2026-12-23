@@ -35,6 +35,7 @@ function pin(id){
           <rect x="-1.85" y="-.12" width="2.25" height="1.7" rx=".75" fill="#85516d" stroke-dasharray=".09 .05"/>
           <rect x="-1.31" y=".275" width="1.12" height=".73" rx=".075" fill="#c48a74"/>
           <rect x="-1" y=".39" width=".54" height=".35" transform="rotate(7 -.75 .63)" fill="#fff0c1"/>
+          <rect x="-2.1" y="2.53" width="1.85" height=".2" fill="#efad83"/>
           <rect x="-.08" y="2.6" width="1.06" height=".18" fill="#bd8d69"/>
           <rect x="-2.84" y=".82" width=".51" height="1.72" />
           <rect x="1.44" y="2.11" width="1.4" height=".62" />
@@ -50,6 +51,7 @@ function pin(id){
             <circle :cx="s*1.78" cy="-1.95" r=".33" :fill="s>0?'#89dbff':'#ff9fca'"/>
             <line :x1="s*1.78" y1="-1.95" :x2="s*1.45" y2="-2.98" stroke-width=".12"/>
           </g>
+          <rect x="-5.73" y="-1.1" width=".15" height="3.18" fill="#8ad8dc"/>
           <rect x="-5.55" y="-.88" width="1.09" height="2.78" rx=".2" fill="#a34b70"/>
           <rect x="-3.93" y="-.68" width=".96" height="1.42" rx=".13" fill="#bd8d69"/>
           <rect x="4.43" y="-.69" width="1.14" height="2.46" rx=".08"/>
@@ -66,7 +68,7 @@ function pin(id){
       </svg>
       <button v-for="(point,id) in place.presets" :key="id" type="button" :style="pin(id)" :data-point="id" @click="$emit('jump',id)"><span>{{ point[0] }}</span></button>
     </div>
-    <p>{{ home?'点窗户切到月夜。去练习本挑一段旋律，或到录音桌接着写。':'点音箱开合奏，点招牌换灯光。休息区的纸箱里有四盘排练带。' }}</p>
+    <p>{{ home?'点窗切换昼夜，点雨云看雨。相机拍好的照片能挂在门边。':'点音箱开合奏，点招牌换灯光。沙发后面的街窗可以看雨。' }}</p>
     <p class="keyboard-help">WASD 移动　← → 转身　R / F 抬头低头<br>E 互动　M 导览　Esc 离开</p>
   </div>
 </template>
@@ -80,7 +82,8 @@ function pin(id){
   background-size:17px 17px;border:1px solid #76566a;border-radius:4px}
 .studio-plan.heading{position:absolute;inset:0;z-index:1;pointer-events:none}
 .studio-plan{display:block;width:100%;height:auto}
-.studio-view .studio-jumps button{background:transparent;border:none;padding:0;position:absolute;transform:translate(-50%,-50%);color:#fff3d8}
+/* Keep centering independent of the shared button press transform. */
+.studio-view .studio-jumps button{background:transparent;border:none;padding:0;position:absolute;translate:-50% -50%;color:#fff3d8}
 .studio-jumps button span{display:block;padding:6px 9px;background:#23192e;border:1px solid #c79ba2;font-size:13px;line-height:1.45;border-radius:5px;box-shadow:0 3px #180f23}
 .studio-jumps button:is(:hover,:focus-visible) span,.studio-jumps [data-point=tapes] span{background:var(--accent);color:#231729;border-color:#ffeead;font-weight:bold}
 .studio-jumps button[data-point=start] span{color:#36263e;background:#ffedcb}

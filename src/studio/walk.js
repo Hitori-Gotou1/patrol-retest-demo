@@ -30,7 +30,7 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
   const context=canvas.getContext('webgl2',{alpha:false, antialias:true, powerPreference:'high-performance'});
   if (!context) throw new Error('WebGL 2 unavailable');
   const renderer=new T.WebGLRenderer({canvas,context});
-  let room, scene, layout, all, markerNodes;
+  let room, scene, layout, all, markerNodes, composing=false;
   const motion=motionPreference();
   let reduced=motion.matches;
   function motionChanged(){ reduced=motion.matches; request(); }
@@ -43,7 +43,7 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
   let drag=null, stick=null, stickX=0,stickZ=0, hover=null;
   let canvasTarget='', tapped='', slot=-1;
   const raycaster=new T.Raycaster(), cursor=new T.Vector2(), projected=new T.Vector3(), hit=new T.Vector3();
-  function enter(buildRoom, next, previousPose, look, open, playing, notes) {
+  function enter(buildRoom, next, previousPose, look, open, playing, notes, raining) {
     // Keep the WebGL context and input bindings when moving between locations.
     const fresh=new T.Scene();
     let nextRoom;
@@ -59,6 +59,8 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     if (previousPose) Object.assign(player, previousPose);
     resize();
     room.setNotes?.(notes);
+    room.rain.set(raining);
+    room.rain.advance(Infinity,reduced);
     room.update(look,open,playing);
     // Restore the exact pose and set before revealing the canvas. Don't
     // replay the slide or sunset when returning to an already open room.
@@ -85,7 +87,7 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     const pointer=hover && aim(hover.x,hover.y);
     const id=pointer || canvasTarget;
     focus(id);
-    canvas.style.cursor = drag?'grabbing':pointer?'pointer':'grab';
+    canvas.style.cursor = drag?'grabbing':pointer&&!composing?'pointer':'grab';
   }
   let previousView;
   function draw(){
@@ -117,6 +119,14 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
       if(score<best) {canvasTarget=item.id; best=score;}
     }
     updateFocus();
+  }
+  function lens(value){
+    composing=value>0;
+    camera.zoom=composing?value:1;
+    camera.updateProjectionMatrix();
+    previousView=null;
+    resetInput();
+    request();
   }
   function request(){
     if (room && !disposed && !paused && !frame && !document.hidden) frame=requestAnimationFrame(tick);
@@ -183,17 +193,20 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     }
     if(active!==moving) setResolution(active);
     const audio=room.react && !reduced ? meters() : null;
-    const animating=room.animate(now);
+    const wet=room.rain.advance(now,reduced);
+    const animating=room.animate(reduced?Infinity:now);
     room.react?.(audio);
     draw();
-    if(walking||animating) request();
+    if(walking||animating||wet) request();
     else {
       previous=0;
-      // Only the stage responds to live sound. A silent room sleeps entirely.
-      // When looking away from the stage only static objects are in view.
-      if (audio && !beatTimer && Math.cos(player.yaw)>-Math.sin(camera.fov*Math.PI/360)){
+      // Share a single nonblocking repaint budget. A window outside the
+      // camera frustum, or a reduced-motion view, costs no idle frames.
+      const rain=!reduced && room.rain.visible();
+      const lit=audio && Math.cos(player.yaw)>-Math.sin(camera.fov*Math.PI/360);
+      if (!beatTimer && (rain||lit)){
         fence=context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE,0);
-        beatTimer=setTimeout(checkBeat,48);
+        beatTimer=setTimeout(checkBeat,rain?34:48);
       }
     }
   }
@@ -218,6 +231,7 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
   const keys=['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyR','KeyF'];
   listen(window,'keydown',e=>{
     if(paused||e.ctrlKey||e.altKey||e.metaKey||e.isComposing) return;
+    if(composing&&(!['ArrowLeft','ArrowRight','KeyR','KeyF'].includes(e.code)||e.target!==canvas))return;
     if (e.code==='KeyE' && !e.repeat) {
       e.preventDefault();
       action(player.seated?'couch':(hover && aim(hover.x,hover.y)) || canvasTarget);
@@ -244,7 +258,7 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
     if(!drag.moved&&Math.hypot(dx,dy)<6)return;
     drag.moved=true;
-    const sensitivity=2.55/clamp(width,390,950);
+    const sensitivity=2.55/clamp(width,390,950)/camera.zoom;
     player.yaw=drag.yaw-dx*sensitivity;
     player.pitch=clamp(drag.pitch-dy*sensitivity*.78,-1.32,1.17);
     onMove();
@@ -255,8 +269,8 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     if(drag?.id!==e.pointerId)return;
     const tap=e.type==='pointerup'&&!drag.moved && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<7;
     drag=null;
-    tapped=tap&&!paused?aim(e.clientX,e.clientY):'';
-    slot=tapped==='box'?room.slotAt(raycaster):-1;
+    tapped=tap&&!paused&&!composing?aim(e.clientX,e.clientY):'';
+    slot=tapped==='box'||tapped==='board'?room.slotAt(raycaster):-1;
     request();
   }
   for(const type of ['pointerup','pointercancel','lostpointercapture'])listen(canvas,type,dragEnd);
@@ -308,7 +322,17 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
   observer.observe(canvas);
   resize();
   return {
-    enter, sit, player, pause, request,
+    enter, sit, player, pause, request, lens,
+    restore(pose,look,open,playing,raining){
+      Object.assign(player,pose);
+      resetInput();
+      room.rain.set(raining);
+      room.rain.advance(Infinity,reduced);
+      room.update(look,open,playing);
+      room.animate(Infinity);
+      draw();
+    },
+    weather(on){room.rain.set(on);request();},
     teleport(name) {
       setPose(name);
       // Project targets before the guide closes, even when rendering is paused.
@@ -316,9 +340,11 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     },
     photo(){
       // Read back only on demand, before the browser clears the GL drawing buffer.
-      renderer.render(scene,camera);
+      setResolution(false);
+      draw();
       return new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
     },
+    showPhotos(photos){room.showPhotos?.(photos,request);},
     labelTapes(){room.labelTapes?.();request();},
     setNotes(notes){room.setNotes?.(notes);request();},
     update(look,open,playing){room.update(look,open,playing); request();},
