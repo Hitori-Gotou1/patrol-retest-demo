@@ -1,14 +1,16 @@
 <script setup>
 import { ref, onBeforeUnmount, watch } from 'vue';
+import { pitchColors } from './tapes.js';
 
 const props=defineProps({
   notes:Array, meters:Function, running:Boolean, home:Boolean, busy:Boolean,
-  canPlay:Boolean, active:Boolean,
+  canPlay:Boolean, active:Boolean, canUndo:Boolean, canRedo:Boolean, name:String,
 });
-const emit=defineEmits(['edit','play','send','restore','mixer']);
+const emit=defineEmits(['step','edit','play','send','restore','mixer']);
 const pitches=['休止','G','A','B','D','E'];
 const beat=ref(-1), storage=ref('');
 let timer;
+watch(()=>props.notes,()=>{storage.value='';});
 const pulse=()=>{
   const time=props.meters()?.time;
   beat.value=time==null?-1:Math.floor(time*2)%8;
@@ -35,13 +37,18 @@ function save(){
 
 <template>
   <div class="riff-pad">
-    <p>每列一拍，点格子选音，再点一次留空。两小节循环，替换合奏的第四声部。</p>
-    <div class="riff-grid" aria-label="八拍吉他旋律">
-      <span>♩</span><span v-for="i in 8" :key="i" :class="{beat:beat===i-1}">{{ i }}</span>
+    <div class="riff-tools">
+      <b>{{ name }}</b>
+      <button class="riff-undo" type="button" :disabled="!canUndo" @click="emit('step',true)">↶ 撤销</button>
+      <button class="riff-redo" type="button" :disabled="!canRedo" @click="emit('step',false)">↷ 重做</button>
+    </div>
+    <p>每列一拍，再点一次留空。两小节循环。</p>
+    <div class="riff-grid" role="group" aria-label="八拍吉他旋律">
+      <span>♩</span><span v-for="i in 8" :key="i" :class="{beat:beat===i-1,rest:!notes[i-1]}">{{ i }}</span>
       <template v-for="key in [5,4,3,2,1]" :key="key">
         <span>{{ pitches[key] }}</span>
         <button v-for="(note,i) in notes" :key="i" type="button" :aria-pressed="key===note"
-          :aria-label="'第'+(i+1)+'拍 '+pitches[key]" :class="{beat:beat===i}" @click="edit(i,key)">
+          :aria-label="'第'+(i+1)+'拍 '+pitches[key]" :class="{beat:beat===i}" :style="{'--pitch':pitchColors[key]}" @click="edit(i,key)">
           {{ key===note ? pitches[key] : '·' }}
         </button>
       </template>
@@ -61,10 +68,14 @@ function save(){
 </template>
 
 <style scoped>
+.riff-tools{display:flex;align-items:center;gap:6px;margin:6px 0}
+.riff-tools b{color:#ffdf9a;margin-right:auto;font-size:15px}
+.riff-tools button{padding-inline:8px;font-size:13px}
+.riff-grid .rest {color:#bba8cd;text-decoration:line-through}
 .riff-grid {display:grid;grid-template-columns:18px repeat(8,1fr);gap:4px;align-items:center;text-align:center;font:bold 13px var(--mono);color:#efc6bb}
 .riff-grid button {padding:0;min-width:0;min-height:clamp(35px,5.5dvh,49px);font-weight:bold;background:#3c3048;color:#cba1bc;border-color:#ffffff21}
 .riff-grid button:nth-child(9n+6){border-left:2px solid #e8c18b9c}
-.riff-grid button[aria-pressed=true]{color:#331a33;background:#ffadc8;border-color:#ffcbd3}
+.riff-grid button[aria-pressed=true]{color:#331a33;background:var(--pitch);border-color:var(--pitch);box-shadow:inset 0 -3px #3c133026}
 .riff-grid .beat {outline:2px solid #ffdf84;outline-offset:-2px;color:#ffe7a4}
 .riff-grid span.beat,.riff-grid button.beat[aria-pressed=true]{background:#ffdf84;color:#291930}
 .riff-buttons {display:flex;gap:6px;flex-wrap:wrap;margin-top:15px}
@@ -75,8 +86,12 @@ function save(){
 @media(max-width:370px){.riff-grid{gap:2px}.riff-buttons button{font-size:12px;padding-inline:4px}}
 @media(min-width:540px) and (max-height:515px){
   .riff-pad {display:grid;grid-template-columns:minmax(0,1fr) 152px;column-gap:14px}
-  .riff-grid {grid-area:1 / 1 / span 3;gap:3px}
+  .riff-grid {grid-area:1 / 1 / span 4;gap:3px}
+  .riff-tools{display:grid;grid-template-columns:1fr 1fr}
+  .riff-tools b {grid-column:1/-1}
   .riff-pad p{font-size:12px;line-height:1.4;margin:1px 0}
+  .riff-tools {gap:2px;margin:0 0 4px}.riff-tools b{font-size:13px}
+  .riff-tools button{min-height:32px}
   .riff-grid button{min-height:clamp(29px,10dvh,40px)}
   .riff-buttons {margin:5px 0;gap:3px}
   .riff-buttons button{font-size:12px;min-height:38px;padding-inline:5px}

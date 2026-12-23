@@ -41,9 +41,9 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
   const player={ x:0, z:0, yaw:0, pitch:0, seated:false };
   let frame=0, previous=0, width=1, height=1, ratio=1, moving=false, paused=true, disposed=false;
   let drag=null, stick=null, stickX=0,stickZ=0, hover=null;
-  let canvasTarget='', tapped='';
+  let canvasTarget='', tapped='', slot=-1;
   const raycaster=new T.Raycaster(), cursor=new T.Vector2(), projected=new T.Vector3(), hit=new T.Vector3();
-  function enter(buildRoom, next, previousPose, look, open, playing) {
+  function enter(buildRoom, next, previousPose, look, open, playing, notes) {
     // Keep the WebGL context and input bindings when moving between locations.
     const fresh=new T.Scene();
     let nextRoom;
@@ -58,6 +58,7 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     setPose('start');
     if (previousPose) Object.assign(player, previousPose);
     resize();
+    room.setNotes?.(notes);
     room.update(look,open,playing);
     // Restore the exact pose and set before revealing the canvas. Don't
     // replay the slide or sunset when returning to an already open room.
@@ -255,6 +256,7 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     const tap=e.type==='pointerup'&&!drag.moved && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<7;
     drag=null;
     tapped=tap&&!paused?aim(e.clientX,e.clientY):'';
+    slot=tapped==='box'?room.slotAt(raycaster):-1;
     request();
   }
   for(const type of ['pointerup','pointercancel','lostpointercapture'])listen(canvas,type,dragEnd);
@@ -263,7 +265,7 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
   listen(canvas,'click',()=>{
     const id=tapped;
     tapped='';
-    if (id&&!paused) action(id);
+    if (id&&!paused) action(id,slot);
   });
   function push(e){
     if(stick?.id!==e.pointerId)return;
@@ -317,6 +319,8 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
       renderer.render(scene,camera);
       return new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
     },
+    labelTapes(){room.labelTapes?.();request();},
+    setNotes(notes){room.setNotes?.(notes);request();},
     update(look,open,playing){room.update(look,open,playing); request();},
     dispose(){
       disposed=true;

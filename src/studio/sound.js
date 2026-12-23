@@ -37,6 +37,15 @@ export function createStudioSound() {
     if (part === 'mic') notes = bank.map(data => ({ data, peaks: signalPeaks(data, rate) }));
   }
 
+  // Read-only views for the WAV bounce. Preserve the exact drum noise heard
+  // in this session, but let each tape supply its own lead pattern.
+  function getStem(id) {
+    const buffer = buffers.get(id)?.buffer;
+    if (!buffer) return;
+    return { rate: buffer.sampleRate, out: buffer.getChannelData(0),
+      notes: id === 'mic' ? notes.map(note => note.data) : [] };
+  }
+
   function buildMelody() {
     // Plucks arrived in the same worker message as the original lead. Even
     // live editing only copies samples, leaving the other three loops alone.
@@ -227,5 +236,5 @@ export function createStudioSound() {
     buffers.clear();
     notes = custom = undefined;
   }
-  return { start, setTracks, setLevel, setVolume, setMelody, meters, stop, dispose };
+  return { start, setTracks, setLevel, setVolume, setMelody, meters, getStem, stop, dispose };
 }

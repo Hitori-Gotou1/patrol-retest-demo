@@ -1,8 +1,9 @@
 import * as T from 'three';
+import { pitchColors } from './tapes.js';
 import { print } from './prints.js';
 
-// A four-track session frozen just before playback, legible on the 3D monitor.
-function drawSession(c, w, h) {
+// Eight beats of the guitar take, matching the pitch order on the editor.
+function drawSession(c, w, h, notes) {
   const rect=(x,y,width,height,color)=>{
     c.fillStyle=color;
     c.fillRect(x,y,width,height);
@@ -40,36 +41,38 @@ function drawSession(c, w, h) {
   c.beginPath();c.arc(790,59,22,0,2*Math.PI);c.fillStyle='#ff7487';c.fill();
   label('120 BPM',873,77,'bold 48px monospace',pink);
   label('4/4',1136,77,'bold 48px monospace',paper);
-  for (let j=0;j<16;j++) {
-    const x=205+j*62;
-    rect(x,145,j%4?2:4,528,'#514965');
-    if (!(j%4)) label('0'+(1+j/4),x+9,158,'bold 28px monospace',paper);
+  const pitch=['','G','A','B','D','E'];
+  c.textAlign='center';
+  for(let n=1;n<=5;n++){
+    const y=186+(5-n)*84;
+    rect(8,y,103,76,n%2?'#fff0dc':'#d5c4d4');
+    label(pitch[n],59,y+57,'bold 58px monospace',ink);
   }
-  let seed=123;
-  const noise=()=>((seed=16807*seed%2147483647)/2147483647);
-  ['Gtr.','Dr.','Bass','Mel.'].forEach((s,i)=>{
-    const y=177+i*127;
-    const color=[pink,'#f6d574','#8cc9ff','#ff8e7b'][i];
-    rect(8,y,182,114,'#33304c');rect(8,y,10,114,color);
-    label(s,32,y+58,'bold 47px monospace',color);
-    rect(36,y+81,122,8,ink);rect(36,y+81,46+i*18,8,color);
-    for (let j=0;j<4;j++) {
-      const x=209+j*248;
-      rect(x,y,239,111,color);
-      rect(x+6,y+55,226,2,ink);
-      for(let k=0;k<56;k++){
-        // Each lane has its own note envelope.
-        const beat=k%[14,7,7,28][i];
-        const a=3+(19+27*noise())*Math.exp(-beat/[9,2.4,5,17][i]);
-        rect(x+8+k*4,y+56-a,3,2*a,ink);
+  for(let i=0;i<8;i++){
+    const x=122+i*134, downbeat=i%4===0;
+    label(i+1,x+63,166,'bold 43px monospace',downbeat?'#ffdf88':paper);
+    if(downbeat)rect(x-7,130,4,566,'#fff5b7');
+    for(let n=1;n<=5;n++){
+      const y=186+(5-n)*84;
+      const on=notes[i]===n;
+      rect(x,y,126,76,on?pitchColors[n]:i%2?'#342e4e':'#443959');
+      if(on){
+        rect(x,y,126,6,'#ffe6ca');
+        label(pitch[n],x+63,y+59,'900 58px monospace',ink);
       }
     }
-  });
-  rect(546,157,4,532,paper);
-  rect(538,150,20,20,paper);
-  for(let j=0;j<2;j++) for(let i=0;i<31;i++) {
-    rect(1214+j*27,662-i*16,18,12,i>24-3*j?'#413953':i>18?'#ffd57b':'#89edd0');
+    // A silent beat leaves its section of the waveform flat too.
+    rect(x,619,126,74,'#1d384a');
+    rect(x,655,126,3,'#82e6d4');
+    if(notes[i])for(let j=0;j<24;j++){
+      const amp=(24+10*Math.cos(j*notes[i]))*Math.exp(-j/10);
+      rect(x+4+j*5,656-amp,4,2*amp,'#82e6d4');
+    }
   }
+  for(let j=0;j<2;j++) for(let i=0;i<31;i++) {
+    rect(1214+j*27,677-i*16,18,12,i>24-3*j?'#413953':i>18?'#ffd57b':'#89edd0');
+  }
+  label('GTR',59,674,'bold 47px monospace','#82e6d4');
 }
 
 function drawOak(c,w,h) {
@@ -94,34 +97,36 @@ function drawOak(c,w,h) {
   }
 }
 
-function drawNotes(c,w,h){
+function drawNotes(c,w,h,notes){
   c.fillStyle='#fff5da';c.fillRect(0,0,w,h);
   c.fillStyle='#f9b49f';c.fillRect(26,37,252,23);
   c.fillStyle='#593249';c.font='italic 900 41px sans-serif';
-  c.fillText('RIFF   #07',27,56);
-  for(let i=0;i<2;i++){
-    const y=102+i*116;
-    for(let j=0;j<6;j++) c.fillRect(22,y+j*14,w-44,1.5);
-    for(let j=0;j<3;j++) c.fillRect(22+j*(w-45)/2,y,1.5,70);
-    c.font='bold 23px monospace';
-    for(let j=0;j<10;j++){
-      const x=46+j*39, b=y+14*((j*3+i)%5);
-      c.fillStyle='#fff5da';c.fillRect(x-1,b-10,17,20);
-      c.fillStyle='#593249';c.fillText(String([5,7,5,8,7][j%5]),x,b+8);
-    }
-  }
+  c.fillText('RIFF   /   TAB',27,56);
+  // Standard tuning, frets 10–12. G4 A4 B4 D5 E5 on the top three strings.
+  const frets=[null,[2,12],[1,10],[1,12],[0,10],[0,12]];
+  for(let j=0;j<6;j++)c.fillRect(24,105+j*33,w-48,2);
+  for(let j=0;j<3;j++)c.fillRect(24+j*(w-48)/2,105,2,166);
+  c.font='bold 30px monospace';
+  c.textAlign='center';
+  notes.forEach((n,i)=>{
+    if(!n)return;
+    const [string,fret]=frets[n];
+    const x=49+i*50,y=105+string*33;
+    c.fillStyle='#fff5da';c.fillRect(x-20,y-15,40,31);
+    c.fillStyle='#593249';c.fillText(fret,x,y+11);
+  });
 }
 
-export function buildRecordDesk() {
+export function buildRecordDesk(score) {
   const group=new T.Group();
   const material=color=>new T.MeshLambertMaterial({color});
   const ink=material('#292235'), slate=material('#55495f'), nickel=material('#cbc2d2');
   const cream=material('#fff3dc'), oak=material('#ebb77b'), walnut=material('#955942');
   const pink=material('#fa87aa'), berry=material('#b23a65'), sky=material('#8fc1de');
   const gold=material('#ffce64'), mint=new T.MeshBasicMaterial({color:'#79ffe2'});
-  const screen=new T.MeshBasicMaterial({map:print(1280,720,drawSession)});
+  const screen=new T.MeshBasicMaterial({map:score(1280,720,drawSession)});
   const grain=new T.MeshLambertMaterial({map:print(1024,428,drawOak)});
-  const sheet=new T.MeshLambertMaterial({map:print(448,324,drawNotes)});
+  const sheet=new T.MeshLambertMaterial({map:score(448,324,drawNotes)});
   function add(parent,g,m,x,y,z){
     const part=new T.Mesh(g,m);
     parent.add(part);part.position.set(x,y,z);
@@ -244,8 +249,8 @@ export function buildRecordDesk() {
   box(cream,.005,.019,0,.342,.012,.253,pad);
   add(pad,new T.PlaneGeometry(.339,.246),sheet,.005,.026,0).rotation.x=-Math.PI/2;
   for(let i=0;i<9;i++)box(slate,-.169,.026,-.106+i*.026,.029,.007,.007,pad);
-  box(gold,.117,.033,.054,.193,.014,.014,pad).rotation.y=-.62;
-  box(pink,.188,.033,.104,.02,.014,.015,pad).rotation.y=-.62;
+  box(gold,.067,.033,.087,.193,.014,.014,pad).rotation.y=-.18;
+  box(pink,.172,.033,.106,.02,.014,.015,pad).rotation.y=-.18;
 
   // A USB condenser mic on a short stem, aimed slightly up at the player.
   disk(ink,-.486,.756,-.045,.098,.03);

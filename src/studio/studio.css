@@ -101,9 +101,6 @@ body:has(.studio-view) { overflow:hidden; }
 .studio-sheet h2 { font-size:1.38rem; letter-spacing:1px; }
 .studio-sheet header button { padding:0; font-size:1.5rem; }
 .studio-sheet p { color:#e9d4d3; line-height:1.65; font-size:.85rem; margin:10px 0; }
-.studio-plan { display:block; margin:auto; width:100%; max-height:32dvh; }
-.studio-jumps { display:flex; flex-wrap:wrap; gap:6px; margin:9px 0 13px; }
-.studio-jumps button { flex:auto; font-size:.84rem; padding:3px 10px; }
 .studio-channels { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:14px 0; }
 .studio-channels > div { display:grid; justify-items:center; gap:6px; padding-bottom:9px; background:#17121e; border-radius:5px; }
 .studio-channels button { width:100%; padding:6px 0; flex-direction:column; gap:1px; font-size:13px; color:var(--channel); }
@@ -159,7 +156,6 @@ body:has(.studio-view) { overflow:hidden; }
   .studio-stick { width:88px; }
   .studio-hints { bottom:calc(var(--bottom) + 62px); }
   .studio-hints span { font-size:12px; padding:4px 8px; }
-  .studio-plan { display:none; }
 }
 /* Keep faders, playback and the close button together on a sideways phone. */
 @media (min-width:540px) and (max-height:540px) {
@@ -195,12 +191,6 @@ body:has(.studio-view) { overflow:hidden; }
 .studio-sheet[data-panel="photo"] {width:min(745px,94vw);text-align:center;user-select:auto;}
 .studio-sheet .snapshot {display:block;margin:10px auto;max-width:100%;max-height:58dvh;user-select:auto;touch-action:auto;}
 .studio-download {display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 20px;background:var(--accent);color:#331632;font-weight:bold;border-radius:5px;}
-.studio-sheet .studio-page {
-  display:grid;text-align:left;justify-content:start;gap:5px;
-  width:100%;padding:14px;margin:10px 0;font-size:14px;white-space:normal;
-  color:#59354a;background:repeating-linear-gradient(#fff0cf 0 21px,#e9d7bf 21px 22px);line-height:22px;
-}
-.studio-page b {color:#923456;}
 .studio-sheet .edit-riff{display:inline-flex;padding:0 5px;background:none;border:0;color:var(--accent);text-decoration:underline;}
 @media(max-width:700px) {
   .studio-view .house-brand em {font-size:17px;}
@@ -235,3 +225,35 @@ body:has(.studio-view) { overflow:hidden; }
   .studio-sheet .snapshot {max-height:calc(90dvh - 132px);}
   .studio-view .studio-hide {bottom:calc(var(--bottom) + 86px);}
 }
+
+.studio-sheet .mix-links { display:flex;justify-content:space-between;align-items:center;margin-top:7px;gap:6px; }
+.mix-links .open-tapes { border-color:var(--accent);color:var(--accent);font-weight:700;gap:7px; }
+.studio-sheet .undo-load { background:none;color:#9deddb;border:0;font-size:13px;min-height:36px;padding:0; }
+.studio-sheet[data-panel=tapes] {width:min(460px,94vw);}
+.studio-sheet[data-panel=tapes] > div {background:#271f30;border-top-color:#ffadc8;}
+@media(max-height:620px){.studio-sheet[data-panel=tapes]{max-height:96dvh}}
+@media(max-width:370px),(max-height:540px) {
+  .studio-sheet .mix-links button {font-size:12px;padding-inline:5px;gap:4px}
+  .studio-sheet .undo-load {min-height:29px;font-size:12px}
+}
+@media(min-width:540px) and (max-height:540px){
+  .studio-sheet[data-panel=tapes] { width:min(730px,97vw);max-height:97dvh; }
+  .studio-sheet[data-panel=tapes] > div {padding:4px 12px 10px;}
+  .studio-sheet[data-panel=tapes] header{margin-bottom:4px;}
+  .studio-sheet[data-panel=tapes] h2{font-size:1rem;}
+  .studio-sheet:has(.studio-channels) .studio-channels{grid-row:1/span 6;}
+  .studio-sheet:has(.studio-channels) .mix-links{margin-top:0}
+  .studio-sheet:has(.studio-channels) label{margin-top:0}
+}
+
+.studio-vu {
+  width:80%;height:6px;border-radius:1px;position:relative;background:#43354b;
+  mask:repeating-linear-gradient(90deg,#000 0 calc(100% / 12 - 1px),transparent 0 calc(100% / 12));
+}
+.studio-vu::after {
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(90deg,#84efc1 0 66.7%,#ffdc75 66.7% 83.3%,#ff908c 83.3%);
+  clip-path:inset(0 calc((1 - var(--signal)) * 100%) 0 0);
+}
+@media(prefers-reduced-motion:reduce){.studio-vu{visibility:hidden}}
+html[data-motion=reduce] .studio-vu{visibility:hidden}
