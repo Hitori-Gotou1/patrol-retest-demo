@@ -102,3 +102,11 @@
   .finder-base {padding-block:4px}
   .finder-base .shutter {height:46px;width:46px}
 }
+/* Give the subject the lower centre of a landscape frame. */
+@media(min-width:900px){
+  .studio-view:not([data-input=touch]) .finder-base {
+    left:auto;right:var(--right);transform:none;width:clamp(310px,28vw,376px);
+    border-radius:12px;padding:6px 10px;gap:10px;
+  }
+  .studio-view:not([data-input=touch]) .finder-base .shutter {width:46px;height:46px}
+}

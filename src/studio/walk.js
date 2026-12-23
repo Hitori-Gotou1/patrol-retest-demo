@@ -1,17 +1,30 @@
 import * as T from 'three';
+import { createLookInput } from './lookInput.js';
 import { motionPreference } from '../room/preferences.js';
 import { move, clamp } from './layout.js';
 
 // Aiming at a cymbal stand or a guitar string should not require pixel accuracy.
 // These volumes also let us batch the real models without using mesh names.
-function targets({ items, bottom, stageY, anchors, walls=[] }) {
-  return [...Object.entries(items),...walls.map(size=>[null,size])].map(([id, [x,z,w,d,h]]) => {
+export function createTargets({ items, bottom, stageY, anchors, walls=[], aliases }) {
+  const all=[...Object.entries(items),...walls.map(size=>[null,size])].map(([id, [x,z,w,d,h]]) => {
     const y = bottom[id] ?? stageY(z);
     const bounds = new T.Box3(new T.Vector3(x-w/2,y,z-d/2),new T.Vector3(x+w/2,y+h,z+d/2));
     const anchor = new T.Vector3(x,y+h*.65,z);
     if (anchors[id]) anchor.fromArray(anchors[id]);
     return { id, bounds, anchor };
   });
+  const hit=new T.Vector3();
+  function pick(raycaster){
+    let best='', distance=Infinity;
+    for(const item of all){
+      if(item.bounds.containsPoint(raycaster.ray.origin))continue;
+      if(!raycaster.ray.intersectBox(item.bounds,hit))continue;
+      const depth=hit.distanceToSquared(raycaster.ray.origin);
+      if(depth<distance){best=item.id;distance=depth;}
+    }
+    return aliases?.[best]??best;
+  }
+  return {all,pick};
 }
 
 function release(scene) {
@@ -27,11 +40,11 @@ function release(scene) {
   }
 }
 
-export function createWalk({canvas, joystick, markers, focus, action, lost, onMove, meters}) {
+export function createWalk({canvas, joystick, markers, focus, action, lost, onMove, meters, inputChanged, sensitivity}) {
   const context=canvas.getContext('webgl2',{alpha:false, antialias:true, powerPreference:'high-performance'});
   if (!context) throw new Error('WebGL 2 unavailable');
   const renderer=new T.WebGLRenderer({canvas,context});
-  let room, scene, layout, all, markerNodes, composing=false;
+  let room, scene, layout, all, pick, markerNodes, composing=false;
   const motion=motionPreference();
   let reduced=motion.matches;
   function motionChanged(){ reduced=motion.matches; request(); }
@@ -41,9 +54,31 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
   const held=new Set();
   const player={ x:0, z:0, yaw:0, pitch:0, seated:false };
   let frame=0, previous=0, width=1, height=1, ratio=1, moving=false, paused=true, disposed=false;
-  let drag=null, stick=null, stickX=0,stickZ=0, hover=null;
+  let drag=null, stick=null, stickX=0,stickZ=0;
   let canvasTarget='', tapped='', slot=-1;
-  const raycaster=new T.Raycaster(), cursor=new T.Vector2(), projected=new T.Vector3(), hit=new T.Vector3();
+  const raycaster=new T.Raycaster(), cursor=new T.Vector2(), projected=new T.Vector3();
+  // Drop to the movement resolution during a sweep, then draw one sharp
+  // stationary frame. No inertia, perpetual animation or delayed aiming.
+  let previousView, turnTimer=0;
+  function finishTurn(){
+    clearTimeout(turnTimer);
+    turnTimer=0;
+    request();
+  }
+  const input=createLookInput({canvas,listen,changed(mode,locked){
+    previousView=null;
+    inputChanged(mode,locked);
+    request();
+  },turn(dx,dy){
+    if(!(dx||dy)||drag)return;
+    const gain=.0026*sensitivity()/100/camera.zoom;
+    player.yaw-=dx*gain;
+    player.pitch=clamp(player.pitch-dy*gain*.82,-1.32,1.17);
+    clearTimeout(turnTimer);
+    turnTimer=setTimeout(finishTurn,110);
+    onMove();
+    request();
+  }});
   function enter(buildRoom, next, previousPose, look, open, playing, notes, raining) {
     // Keep the WebGL context and input bindings when moving between locations.
     const fresh=new T.Scene();
@@ -54,7 +89,7 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     scene=fresh;
     room=nextRoom;
     layout=next;
-    all=targets(layout);
+    ({all,pick}=createTargets(layout));
     markerNodes=new Map([...markers.children].map(el=>[el.dataset.id,el]));
     setPose('start');
     if (previousPose) Object.assign(player, previousPose);
@@ -75,36 +110,29 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
   function aim(x,y){
     cursor.set(x/width*2-1,1-y/height*2);
     raycaster.setFromCamera(cursor,camera);
-    let best='', distance=Infinity;
-    for (const item of all) {
-      if (item.bounds.containsPoint(camera.position)) continue;
-      if (!raycaster.ray.intersectBox(item.bounds,hit)) continue;
-      const depth=hit.distanceToSquared(camera.position);
-      if (depth<distance) { best=item.id;distance=depth; }
-    }
-    return layout.aliases?.[best]??best;
+    return pick(raycaster);
   }
-  function updateFocus(){
-    const pointer=hover && aim(hover.x,hover.y);
-    const id=pointer || canvasTarget;
-    focus(id);
-    canvas.style.cursor = drag?'grabbing':pointer&&!composing?'pointer':'grab';
-  }
-  let previousView;
-  function draw(){
+  function positionCamera(){
     camera.position.set(player.x,(player.seated?(layout.seatHeight??1.04):1.51)+layout.stageY(player.z),player.z);
     camera.rotation.set(player.pitch,player.yaw,0,'YXZ');
+  }
+  function draw(){
+    positionCamera();
     renderer.render(scene,camera);
+    projectTargets();
+  }
+  function projectTargets(){
     // Project the markers only if the camera moved, not on every audio pulse.
     if(previousView && previousView.x===player.x && previousView.z===player.z &&
        previousView.yaw===player.yaw && previousView.pitch===player.pitch &&
        previousView.seated===player.seated) {
-      updateFocus();
       return;
     }
     previousView={...player};
     canvasTarget=aim(width/2,height/2);
-    let best=canvasTarget?0:.46;
+    // On desktop, only assist just outside a small target, in CSS pixels.
+    // A ray stopped by a wall (null) must not search behind it.
+    let best=canvasTarget===''?(input.desktop?22:.46):0;
     for (const item of all){
       if(!item.id||!markerNodes.has(item.id))continue;
       projected.copy(item.anchor).project(camera);
@@ -117,10 +145,10 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
         if(visible) node.style.transform='translate3d('+Math.round(x)+'px,'+Math.round(y)+'px,0)';
       }
       if (!visible) continue;
-      const score=Math.hypot(projected.x,projected.y);
+      const score=input.desktop?Math.hypot(x-width/2,y-height/2):Math.hypot(projected.x,projected.y);
       if(score<best) {canvasTarget=item.id; best=score;}
     }
-    updateFocus();
+    focus(canvasTarget);
   }
   function lens(value){
     composing=value>0;
@@ -176,21 +204,21 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     const dt=previous ? clamp((now-previous)/1000,.001,.075) : 1/60;
     previous=now;
     const key=code=>Number(held.has(code));
-    const forward=key('KeyW')+key('ArrowUp')-key('KeyS')-key('ArrowDown')-stickZ;
+    const forward=key('KeyW')-key('KeyS')-stickZ;
     const side=key('KeyD')-key('KeyA')+stickX;
-    const turn=key('ArrowLeft')-key('ArrowRight'), tilt=key('KeyR')-key('KeyF');
+    const turn=key('ArrowLeft')-key('ArrowRight'), tilt=key('ArrowUp')-key('ArrowDown');
     const walking=!!(forward||side||turn||tilt);
-    const active=walking||!!drag?.moved;
+    const active=walking||!!drag?.moved||!!turnTimer;
     if (walking) {
       player.yaw+=turn*dt*1.85;
       player.pitch=clamp(player.pitch+tilt*dt*1.22,-1.32,1.17);
       if (forward||side) {
         stand();
-        const step=dt*2.56/Math.max(1,Math.hypot(forward,side));
+        const fast=key('ShiftLeft')||key('ShiftRight');
+        const step=dt*(fast?4.15:2.56)/Math.max(1,Math.hypot(forward,side));
         const sin=Math.sin(player.yaw),cos=Math.cos(player.yaw);
         move(player,(cos*side-sin*forward)*step,(-cos*forward-sin*side)*step,layout);
       }
-      hover=null;
       onMove();
     }
     if(active!==moving) setResolution(active);
@@ -220,7 +248,6 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
   function sit(where=true){
     if (player.seated) stand();
     else Object.assign(player,{seated:where,...(where==='nook'?layout.nook:layout.seat)});
-    hover=null;
     request();
     return player.seated;
   }
@@ -230,32 +257,49 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     resetInput();
     request();
   }
-  const keys=['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyR','KeyF'];
+  const steps=['KeyW','KeyS','KeyA','KeyD'];
+  const arrows=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
   listen(window,'keydown',e=>{
-    if(paused||e.ctrlKey||e.altKey||e.metaKey||e.isComposing) return;
-    if(composing&&(!['ArrowLeft','ArrowRight','KeyR','KeyF'].includes(e.code)||e.target!==canvas))return;
-    if (e.code==='KeyE' && !e.repeat) {
+    if(paused||e.defaultPrevented||e.ctrlKey||e.altKey||e.metaKey||e.isComposing||e.target.isContentEditable||
+       e.target.matches?.('input,textarea,select'))return;
+    if(e.code==='Tab'){input.cursor();return;}
+    if(composing&&(!arrows.includes(e.code)||e.target!==canvas))return;
+    if(e.code==='KeyF'){
       e.preventDefault();
-      action(player.seated?'couch':(hover && aim(hover.x,hover.y)) || canvasTarget);
+      if(e.repeat)return;
+      if(player.seated){action('couch');return;}
+      // A key can land between the last pointer event and the next frame.
+      // Resolve both the visible command and the exact cassette/photo slot
+      // with the current camera, never the last projected marker's ray.
+      positionCamera();
+      camera.updateMatrixWorld();
+      projectTargets();
+      const id=canvasTarget;
+      if(!id)return;
+      const detail=(id==='box'||id==='board')&&aim(width/2,height/2)===id;
+      action(id,detail?room.slotAt(raycaster):-1);
+      return;
     }
-    if(!keys.includes(e.code))return;
-    e.preventDefault();held.add(e.code);request();
+    if(e.code==='ShiftLeft'||e.code==='ShiftRight'){held.add(e.code);return;}
+    if(!steps.includes(e.code)&&!arrows.includes(e.code))return;
+    e.preventDefault();
+    if(e.repeat)return;
+    if(steps.includes(e.code))input.capture();
+    held.add(e.code);
+    request();
   });
   listen(window,'keyup',e=>{ if (held.delete(e.code)) request(); });
   listen(canvas,'pointerdown',e=>{
     if(paused||drag||e.button!==0)return;
     tapped='';
     canvas.focus({preventScroll:true});
+    if(e.pointerType==='mouse')return;
+    input.touch();
     canvas.setPointerCapture(e.pointerId);
-    hover=null;
     drag={id:e.pointerId,x:e.clientX,y:e.clientY,yaw:player.yaw,pitch:player.pitch,moved:false};
   });
   listen(canvas,'pointermove',e=>{
-    if(paused)return;
-    if(!drag){
-      if(e.pointerType==='mouse') { hover={x:e.clientX,y:e.clientY}; updateFocus(); }
-      return;
-    }
+    if(paused||!drag)return;
     if(drag.id!==e.pointerId)return;
     const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
     if(!drag.moved&&Math.hypot(dx,dy)<6)return;
@@ -266,7 +310,6 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     onMove();
     request();
   });
-  listen(canvas,'pointerleave',()=>{hover=null;updateFocus();});
   function dragEnd(e){
     if(drag?.id!==e.pointerId)return;
     const tap=e.type==='pointerup'&&!drag.moved && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<7;
@@ -309,10 +352,13 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     listen(joystick,type,e=>{if(e.pointerId===stick?.id) releaseStick();});
   }
   function resetInput(){
-    drag=hover=null; tapped=''; held.clear();releaseStick();previous=0;
+    input.reset();
+    finishTurn();
+    drag=null; tapped=''; held.clear();releaseStick();previous=0;
   }
   function pause(value) {
     paused=value;
+    input.pause(value);
     cancelBeat();
     cancelAnimationFrame(frame);frame=0;
     resetInput();
@@ -324,7 +370,7 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
   observer.observe(canvas);
   resize();
   return {
-    enter, sit, player, pause, request, lens,
+    enter, sit, player, pause, request, lens, input,
     restore(pose,look,open,playing,raining){
       Object.assign(player,pose);
       resetInput();
@@ -354,6 +400,8 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     update(look,open,playing){room.update(look,open,playing); request();},
     dispose(){
       disposed=true;
+      input.pause(true);
+      clearTimeout(turnTimer);
       controls.abort();observer.disconnect();
       cancelAnimationFrame(frame);
       motion.removeEventListener('change',motionChanged);

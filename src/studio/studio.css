@@ -286,3 +286,70 @@ html[data-motion=reduce] .studio-vu{visibility:hidden}
   .studio-view .studio-stroll b {display:block}
   .studio-view[data-scene=stage] .studio-shortcuts {gap:3px}
 }
+
+/* Mouse aim stays in the middle, with interaction text over the floor so it
+   never hides a guitar, sleeve or photograph. Touch keeps the thumb controls. */
+.studio-view[data-input=look] > canvas {cursor:none}
+.studio-view[data-input=cursor] > canvas {cursor:default}
+.studio-aim {
+  position:absolute;pointer-events:none;top:50%;left:50%;translate:-50% -50%;
+  color:var(--cream);filter:drop-shadow(0 1px 2px #100b21);
+}
+.studio-aim::before,.studio-aim::after {
+  content:'';display:block;position:absolute;top:0;left:0;translate:-50% -50%;
+  border-radius:50%;
+}
+.studio-aim::before {width:5px;height:5px;background:currentColor;box-shadow:0 0 0 1px #120f20aa}
+.studio-aim.target::after {
+  width:18px;height:18px;border:2px solid var(--accent);
+  box-shadow:0 0 0 1px #140e20aa,inset 0 0 0 1px #140e2077;
+}
+.studio-view:not([data-input=touch]) .studio-markers .current {visibility:hidden}
+.studio-view:not([data-input=touch]) .studio-markers i {scale:.78}
+.studio-view:not([data-input=touch]) .studio-markers i::before {opacity:.65}
+.studio-view .studio-tools kbd,.studio-view .look-tools kbd,.finder-top kbd {
+  width:22px;height:21px;font-size:12px;box-shadow:0 1px #ffffff42;background:#ffffff12;
+}
+.look-tools {
+  position:absolute;bottom:var(--bottom);right:var(--right);display:flex;gap:6px;
+  pointer-events:auto;
+}
+.studio-view .look-tools button {padding:0 11px;font-size:13px}
+.studio-view[data-input=cursor] .look-tools button:first-child {border-color:var(--accent);color:var(--accent)}
+.studio-move small {display:block;font-size:12px;margin-top:4px;opacity:.84}
+.studio-view:not([data-input=touch]) .studio-move {pointer-events:none}
+.studio-view:not([data-input=touch]) .studio-act {
+  left:50%;right:auto;translate:-50% 0;gap:11px;padding:7px 17px 7px 9px;
+  min-height:46px;background:var(--glass);color:var(--cream);border-color:var(--accent);
+  box-shadow:0 3px 10px #100c1e55;font-size:15px;letter-spacing:.04em;
+}
+.studio-view:not([data-input=touch]) .studio-act kbd {
+  color:#27132a;background:var(--accent);box-shadow:0 2px #160919;
+  display:grid;border:1px solid #ffffff75;font-size:16px;
+}
+.studio-view:not([data-input=touch]) .studio-mix {
+  top:calc(max(22px,env(safe-area-inset-top)) + 57px);bottom:auto;left:auto;right:var(--right);
+  translate:none;padding:6px 12px;
+}
+.studio-view:not([data-input=touch]) .studio-hide {bottom:calc(var(--bottom) + 56px)}
+.studio-view[data-locked=true] .look-tools button:first-child {border-color:var(--accent)}
+.finder-mode {
+  align-self:center;background:var(--glass);border-radius:4px;padding:6px 13px;
+  font-size:13px;color:var(--cream);
+}
+@media(max-width:850px){
+  .studio-view:not([data-input=touch]) .studio-stick {display:none}
+  .studio-view:not([data-input=touch]) .studio-keys {display:grid}
+  .studio-view:not([data-input=touch]) :is(.studio-move,.studio-act) {bottom:var(--bottom)}
+  .studio-view:not([data-input=touch]) .studio-hints {bottom:calc(var(--bottom) + 70px)}
+  .studio-view .look-tools button {padding-inline:7px}
+}
+@media(max-width:700px){
+  .studio-tools kbd,.look-tools button+button,.finder-mode,.studio-view:not([data-input=touch]) .studio-keys {display:none}
+  .studio-view:not([data-input=touch]) .studio-act {left:var(--left);translate:none}
+  .studio-view:not([data-input=touch]) .studio-mix {top:max(75px,calc(env(safe-area-inset-top) + 59px))}
+  .studio-view .look-tools button{font-size:12px}
+}
+@media(max-height:540px) and (min-width:540px){
+  .studio-view:not([data-input=touch]) .studio-mix {top:max(57px,calc(env(safe-area-inset-top) + 49px))}
+}

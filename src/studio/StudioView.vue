@@ -46,6 +46,23 @@ const canvas=ref(null), joystick=ref(null), markers=ref(null), sheet=ref(null);
 const loading=ref(true), error=ref(''), panel=ref(''), focus=ref('drums'), moved=ref(false);
 const position=ref(null), playing=ref([]), openBox=ref(false), seated=ref(false);
 const note=ref(''), audioOn=ref(false), preparing=ref(false), lighting=ref(0);
+const inputMode=ref('touch'), locked=ref(false);
+const desktop=computed(()=>inputMode.value!=='touch');
+const looking=computed(()=>inputMode.value==='look');
+const sensitivityKey='hitori:studio:mouse:1';
+const sensitivity=ref(100);
+try{
+  const value=Number(localStorage.getItem(sensitivityKey));
+  if(value>=50&&value<=180&&value%10===0)sensitivity.value=value;
+}catch{ /* Use the default in private browsing. */ }
+function changeSensitivity(value){
+  sensitivity.value=value;
+  try{localStorage.setItem(sensitivityKey,String(value));}catch{ /* Session only. */ }
+}
+function inputChanged(mode,captured){
+  inputMode.value=mode;
+  locked.value=captured;
+}
 const modes=computed(()=>place.value.modes);
 const {preferences, update:changeSound}=useSoundPreferences();
 const sound=createStudioSound();
@@ -115,6 +132,17 @@ const command=computed(()=>{
   return {street:raining.value?'等雨停':'看街边夜雨',amp:full.value?'停止合奏':'四轨合奏', lights:'切换灯光', desk:'打开调音台',
     couch:'坐一会儿', box:openBox.value?'翻看排练带':'打开纸箱', door:'离开排练室'}[focus.value];
 });
+const alternate=computed(()=>{
+  if(seated.value||!openBox.value)return '';
+  if(onStage.value&&focus.value==='box')return '合上纸箱';
+  if(atHome.value&&focus.value==='closet')return '躲进去';
+  return '';
+});
+function alternateAction(){
+  if(!alternate.value)return;
+  if(atHome.value)hideInCloset();
+  else {openBox.value=false;refresh();}
+}
 const panelTitle=computed(()=>({
   records:'B-SIDE 唱片行',drinks:'街角售货机',map:title.value+'导览',tapes:'排练带',mix:'调音台',notes:'一里的练习本',riff:'宅录小样 · 八拍',photo:'取景留念',album:'门边的照片墙'
 })[panel.value]);
@@ -126,7 +154,8 @@ function travel(target=onStage.value?'home':'stage'){
   router.replace({path:'/studio',query:target==='stage'?{}:{scene:target}});
 }
 const album=createAlbum(), photo=shallowRef(null), photoSlot=ref(-1);
-const composing=ref(false), zoom=ref(1), snapping=ref(false);
+const composing=ref(false), zoom=ref(1), snapping=ref(false), grid=ref(true);
+let wheelDistance=0;
 let destination=null;
 watch(album.photos,items=>walk?.showPhotos(items));
 function discardPhoto(){
@@ -134,9 +163,30 @@ function discardPhoto(){
   photo.value=null;
 }
 function lens(value){
+  if(!composing.value||!value){
+    grid.value=true;
+    wheelDistance=0;
+  }
   zoom.value=value||1;
   composing.value=!!value;
   walk?.lens(value);
+}
+function compose(){
+  lens(1);
+  canvas.value.focus({preventScroll:true});
+}
+function wheelZoom(e){
+  if(!composing.value||sheet.value?.open||e.ctrlKey||e.metaKey||!e.deltaY)return;
+  e.preventDefault();
+  // A touchpad sends many sub-pixel changes per gesture. Treat a full
+  // wheel notch as one step while accumulating small movements.
+  if(wheelDistance*e.deltaY<0)wheelDistance=0;
+  const distance=e.deltaMode===1?e.deltaY*32:e.deltaMode===2?Math.sign(e.deltaY)*100:e.deltaY;
+  wheelDistance+=Math.max(-80,Math.min(80,distance));
+  if(Math.abs(wheelDistance)<80)return;
+  const next=Math.min(25,Math.max(10,Math.round(zoom.value*10)-Math.sign(wheelDistance)));
+  wheelDistance=0;
+  if(next!==zoom.value*10)lens(next/10);
 }
 function leaveCamera(){
   lens(0);
@@ -406,7 +456,7 @@ function act(id,slot=-1){
     if(openBox.value){show('tapes',slot);return;}
     openBox.value=true;
     refresh();
-    say('点一盘磁带，存下今天的合奏');
+    say(desktop.value?'对准磁带按 F，存下今天的合奏':'点一盘磁带，存下今天的合奏');
   }
   if(id==='closet'&&seated.value!=='nook'){
     openBox.value=!openBox.value;
@@ -445,14 +495,27 @@ function keydown(e){
     step(!e.shiftKey);
     return;
   }
-  if(sheet.value?.open || e.metaKey||e.ctrlKey||e.altKey||e.repeat)return;
+  if(e.metaKey||e.ctrlKey||e.altKey||e.repeat||e.isComposing||e.defaultPrevented)return;
+  if(sheet.value?.open){
+    if(panel.value==='map'&&e.code==='KeyM')sheet.value.close();
+    return;
+  }
+  if(!walk||loading.value){if(e.key==='Escape')exit();return;}
+  if(e.code==='KeyQ'&&desktop.value){e.preventDefault();walk.input.toggle();return;}
+  if(e.key==='Escape'&&walk.input.locked){walk.input.cursor();return;}
   if(composing.value){
-    if(e.key==='Escape')leaveCamera();
+    if(e.key==='Escape'||e.code==='KeyC')leaveCamera();
+    if(e.code==='KeyG')grid.value=!grid.value;
     if(e.code==='Space'&&e.target===canvas.value){e.preventDefault();shoot();}
     return;
   }
-  if(e.key==='Escape')exit();
-  if(e.code==='KeyM' && walk&&!loading.value)show('map');
+  if(e.key==='Escape'){
+    if(looking.value)walk.input.cursor();
+    else exit();
+  }
+  if(e.code==='KeyM')show('map');
+  if(e.code==='KeyG')alternateAction();
+  if(e.code==='KeyC')compose();
 }
 onMounted(()=>{
   previousTitle=document.title;
@@ -495,7 +558,7 @@ async function enter(room,lastRoom){
   try{
     walk??=createWalk({
       canvas:canvas.value,joystick:joystick.value,markers:markers.value,meters:sound.meters,
-      action:act,focus:id=>{focus.value=id;},
+      action:act,inputChanged,sensitivity:()=>sensitivity.value,focus:id=>{focus.value=id;},
       onMove:()=>{moved.value=true;seated.value=walk.player.seated;},
       lost:()=>failed('3D 画面已中断，可重新进入。')
     });
@@ -531,19 +594,20 @@ onBeforeUnmount(()=>{
 </script>
 
 <template>
-  <main id="main" class="studio-view" :data-scene="scene" :data-demo="custom" :data-focus="focus" :data-camera="composing" :data-rain="raining" :data-look="look" :data-ready="!loading&&!error" :data-seated="seated" :data-open-box="openBox">
-    <canvas ref="canvas" tabindex="0" :aria-label="composing?'取景中。方向键转身，R 和 F 抬头与低头，空格拍照，Esc 返回漫游。':'3D '+title+'。按 W A S D 移动，左右方向键转身，R 和 F 抬头与低头，E 互动，M 导览，Esc 离开。'"></canvas>
-    <Viewfinder v-if="composing" :zoom="zoom" :busy="snapping" @zoom="lens" @close="leaveCamera" @shoot="shoot" />
+  <main id="main" class="studio-view" :data-input="inputMode" :data-locked="locked" :data-scene="scene" :data-demo="custom" :data-focus="focus" :data-camera="composing" :data-rain="raining" :data-look="look" :data-ready="!loading&&!error" :data-seated="seated" :data-open-box="openBox">
+    <canvas ref="canvas" tabindex="0" @wheel="wheelZoom" :aria-label="composing?'取景中。方向键调整视角，滚轮变焦，G 切换构图线，空格拍照，C 返回漫游。':'3D '+title+'。W A S D 移动，移动鼠标或用方向键转头，F 互动，Q 切换光标，M 导览，C 取景。'"></canvas>
+    <Viewfinder v-if="composing" v-model:grid="grid" :desktop="desktop" :looking="looking" :zoom="zoom" :busy="snapping" @zoom="lens" @close="leaveCamera" @shoot="shoot" />
     <div v-show="!loading&&!error" ref="markers" class="studio-markers" aria-hidden="true">
       <span v-for="(label,id) in place.labels" :key="id" hidden :data-id="id" :class="{playing:included(id), current:focus===id}"><i></i></span>
     </div>
+    <div v-if="desktop&&!loading&&!error&&!composing&&!panel" class="studio-aim" :class="{target:command&&!seated}" aria-hidden="true"></div>
     <div class="studio-top">
       <h1 v-if="atHome" class="house-brand"><em>一里的家</em><small>BEDROOM</small></h1>
       <h1 v-else-if="outside" class="house-brand"><em>下北泽</em><small>NIGHT WALK</small></h1>
       <h1 v-else><em>STARRY<span>★</span></em><small>B1 排练室</small></h1>
       <div class="studio-tools">
         <button type="button" :disabled="loading||!!error" :aria-label="title+'导览'" @click="show('map')">
-          <svg viewBox="0 0 24 24"><path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/></svg><span>导览</span>
+          <svg viewBox="0 0 24 24"><path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/></svg><span>导览</span><kbd v-if="desktop">M</kbd>
         </button>
         <button v-if="outside" type="button" class="street-train" :disabled="loading||!!error" aria-label="看电车驶过" @click="act('train')">
           <svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 11h14M12 3v8M9 14h.1M15 14h.1M8 18l-3 4m11-4 3 4"/></svg><span>电车</span>
@@ -579,7 +643,7 @@ onBeforeUnmount(()=>{
         <button v-if="onStage" type="button" class="studio-stroll" aria-label="逛下北泽夜街" @click="travel('street')">
           <span>逛下北泽 ↗</span><b>夜街</b>
         </button>
-        <button type="button" class="studio-camera" aria-label="拍下当前画面" @click="shoot">
+        <button type="button" class="studio-camera" aria-label="拍下当前画面" :title="desktop?'拍下当前画面 · 按 C 进入取景':undefined" @click="shoot">
           <svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg>
         </button>
         <button type="button" class="studio-rain" :aria-pressed="raining" :aria-label="raining?'停雨':outside?'夜雨':'窗外下雨'" @click="weather(!raining)">
@@ -589,29 +653,37 @@ onBeforeUnmount(()=>{
       </div>
       <div class="studio-hints" role="status" aria-live="polite">
         <span v-if="note">{{ note }}</span>
-        <span v-else-if="!moved">{{ outside?'沿斑马线向前 · 点唱片箱或售货机':atHome?'拖动看四周 · 点电脑写小样':'拖动看四周 · 点乐器加入合奏' }}</span>
+        <span v-else-if="desktop&&!moved&&looking">移动鼠标转头 · 对准物品按 F</span>
+        <span v-else-if="!desktop&&!moved">{{ outside?'沿斑马线向前 · 点唱片箱或售货机':atHome?'拖动看四周 · 点电脑写小样':'拖动看四周 · 点乐器加入合奏' }}</span>
+      </div>
+      <div v-if="desktop" class="look-tools">
+        <button type="button" @click="walk.input.toggle()" aria-keyshortcuts="Q">
+          <kbd>Q</kbd>{{ looking?'释放鼠标':'恢复转向' }}
+        </button>
+        <button type="button" @click="compose" aria-keyshortcuts="C"><kbd>C</kbd>取景</button>
       </div>
       <div class="studio-move">
         <div aria-hidden="true" class="studio-stick" ref="joystick">
           <svg viewBox="0 0 100 100"><path d="m44 14 6-6 6 6M44 86l6 6 6-6M14 44l-6 6 6 6m72-12 6 6-6 6"/></svg><i></i>
         </div>
         <div class="studio-keys" aria-hidden="true"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>
-        <span>移动</span>
+        <span>移动<small v-if="desktop">Shift 加快</small></span>
       </div>
       <button type="button" class="studio-mix" @click="show('mix')" :aria-label="'调音台，已加入 '+playing.length+' 个声部'">
         <span><svg viewBox="0 0 24 24"><path d="M4 5v14M12 3v18M20 5v14M1 9h6m2 6h6m2-7h6"/></svg>调音台 <b>{{ playing.length }} / 4</b></span>
         <i v-for="t in tracks" :key="t.id" :class="{on:included(t.id)}" :style="{'--channel':t.color, '--level':levels[t.id]/100}"></i>
       </button>
-      <button v-if="!atHome&&openBox&&!seated&&focus==='box'" type="button" class="studio-hide" @click="openBox=false;refresh()">合上纸箱</button>
-      <button v-if="atHome&&openBox&&!seated&&focus==='closet'" type="button" class="studio-hide" @click="hideInCloset">躲进去</button>
-      <button v-if="seated||command" type="button" class="studio-act" @click="act(seated?'couch':focus)">
-        <kbd>E</kbd>{{ seated==='nook'?'走出来':seated?'起身':command }}
+      <button v-if="alternate" type="button" class="studio-hide" @click="alternateAction">
+        <kbd v-if="desktop">G</kbd>{{ alternate }}
+      </button>
+      <button v-if="seated||command" type="button" class="studio-act" aria-keyshortcuts="F" @click="act(seated?'couch':focus)">
+        <kbd v-if="desktop">F</kbd>{{ seated==='nook'?'走出来':seated?'起身':command }}
       </button>
     </div>
     <dialog ref="sheet" :data-panel="panel" class="studio-sheet" aria-labelledby="studio-sheet-title" @close="resume" @click.self="sheet.close()">
       <div>
         <header><h2 id="studio-sheet-title">{{ panelTitle }}</h2><button type="button" aria-label="关闭面板" autofocus @click="sheet.close()">×</button></header>
-        <FloorGuide v-if="panel==='map'" :home="atHome" :outside="outside" :place="place" :position="position" @jump="jump" />
+        <FloorGuide v-if="panel==='map'" :home="atHome" :outside="outside" :place="place" :position="position" :desktop="desktop" :sensitivity="sensitivity" @sensitivity="changeSensitivity" @jump="jump" />
         <StreetDrinks v-else-if="panel==='drinks'" :drink="drink" @pick="pick" />
         <RecordBin v-else-if="panel==='records'" :records="records" :active="listening" :can-play="!preferences.muted&&!!preferences.effects"
           @listen="listen" @take="take" @mixer="show('mix')" />

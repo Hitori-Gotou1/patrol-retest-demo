@@ -6,6 +6,12 @@ export const street = {
     soda: [2.63,.47,1.24,.78,2.05],
     couch: [5,.54,2.94,1.4,1.33],
     train: [-1.07,-6.85,.76,.44,2.3],
+    // The shop displays and the girder are visible under the crosshair
+    // from the guide stops. Stop the ray on their actual surfaces.
+    display: [-4.35,.04,4.55,.06,1.68],
+    sleeves: [-1.75,-2.08,.08,2.86,1.38],
+    counter: [5,.08,3.06,.12,1.56],
+    bridge: [0,-9.2,10,2.52,.52],
     carriage: [0,-8.27,10,.32,2.05],
     return: [0,12.38,2,.35,3.35],
   },
@@ -22,8 +28,8 @@ export const street = {
     train:[-1.07,1.68,-6.85],return:[0,1.24,12.28]},
   // Block sight lines through the two shops, including the train marker.
   walls:[[-4.45,-3.5,5.2,7,6.55],[4.45,-3.5,5.2,7,6.55]],
-  aliases:{carriage:'train'},
-  bottom: {carriage:3.47},seatHeight:1.3,
+  aliases:{display:'records',sleeves:'records',counter:'couch',bridge:'train',carriage:'train'},
+  bottom: {display:.55,sleeves:.84,counter:.68,bridge:2.73,carriage:3.47},seatHeight:1.3,
   stageY:()=>0,
   bounds:[-6.4,6.4,-6.31,12.03],
   obstacles: [
