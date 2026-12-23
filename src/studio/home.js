@@ -6,6 +6,8 @@ import { buildInstruments } from './instruments.js';
 import { batch, createKit } from './kit.js';
 import { home } from './homeLayout.js';
 import { validRiff } from './tapes.js';
+import { buildWall } from './photoWall.js';
+import { wetWindow } from './windowRain.js';
 import { horizon } from './horizon.js';
 import { print } from './prints.js';
 import { boards, carpet, decorate } from './homeDecor.js';
@@ -63,6 +65,7 @@ export function buildRoom(scene){
   }));
   skies[1].opacity=0;
   skies.forEach((mat,i)=>panel(0,1.79,-2.737+i*.008,2.89,1.75,mat));
+  const rain=wetWindow(scene,kit,[0,1.79,-2.716,2.89,1.75,0],(c,w,h)=>horizon(c,w,h,true,true));
   for(const x of [-1.47,0,1.47])box(x,1.79,-2.68,.056,1.84,.086,wood);
   for(const y of [.91,2.67])box(0,y,-2.641,3.1,.067,.345,wood);
   box(0,2.435,-2.68,2.95,.039,.071,wood);
@@ -202,6 +205,7 @@ export function buildRoom(scene){
     c.fillStyle='#ffcf75';c.textAlign='center';c.font='italic bold 86px sans-serif';c.fillText('STARRY ★',288,125);
   })}),Math.PI);
   decorate(kit,score);
+  const wallPhotos=buildWall(scene,kit);
 
   // Light reflected from the window lies in three broken strips across
   // the rug, with two mullion shadows. Kept flush with the flooring.
@@ -263,8 +267,11 @@ export function buildRoom(scene){
     patches.color.copy(key.color);
     patches.opacity=.28-.15*t;
     bloom.color.lerpColors(amber,blue,t);
-    lamp.intensity=1.16+t*.73;
+    lamp.intensity=1.16+t*.73+rain.amount()*.85;
+    bloom.opacity=.27-.19*rain.amount();
+    if(a===1)sky.start=-Infinity;
+    if(b===1)slide.start=-Infinity;
     return a<1||b<1;
   }
-  return {update,animate,setNotes};
+  return {update,animate,setNotes,rain,showPhotos:wallPhotos.show,slotAt:wallPhotos.slotAt};
 }

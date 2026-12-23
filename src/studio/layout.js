@@ -18,11 +18,12 @@ export const items = {
   couch: [-5.03, .52, 1.16, 2.84, .96, Math.PI / 2],
   box: [-3.12, 1.53, .88, .8, .94, .12],
   door: [0, 4.42, 1.6, .18, 2.54, Math.PI],
+  street: [-5.61, .45, .09, 3.22, 1.63, Math.PI/2],
   lights: [0, -4.18, 4.46, .14, 1.35, 0],
 };
 export const labels = {
   ...Object.fromEntries(tracks.map(t => [t.id, t.label])), amp: '音箱', lights: '舞台灯',
-  desk: '调音台', couch: '休息沙发', box: '纸箱', door: '出口'
+  desk: '调音台', couch: '休息沙发', box: '纸箱', street:'街窗', door: '出口'
 };
 export const presets = {
   start: ['全景', 0, 3.66, 0, -.055],
@@ -32,6 +33,7 @@ export const presets = {
   desk: ['调音台', 2.46, .54, -Math.PI / 2, -.26],
   couch: ['休息区', -1.5, 3.26, .82, -.32],
   door: ['后门', 0, .78, Math.PI, .015],
+  street: ['街窗', -2.54, .46, Math.PI/2, .128],
   tapes: ['排练带', -2.64, 3.19, .28, -.47],
 };
 export const obstacles = [
@@ -48,11 +50,11 @@ export const stage = {
   bounds: [-5.43, 5.43, -3.91, 4.12],
   seat: {x:-4.89,z:1.07,yaw:-.86,pitch:-.05},
   stand: [-4.12,1.09],
-  anchors: {desk:[4.83,1.05,.54], lights:[1.73,2.96,-4.13], amp:[-2.87,1,-2.87], box:[-3.075,.55,1.87]},
-  bottom: {lights:2.02},
+  anchors: {street:[-5.59,1.39,1.71],desk:[4.83,1.05,.54], lights:[1.73,2.96,-4.13], amp:[-2.87,1,-2.87], box:[-3.075,.55,1.87]},
+  bottom: {lights:2.02,street:1.26},
   landmarks: {
     start:[2.3,2.7], guitar:[-3.59,-1.87], drums:[0,-3.04], bass:[3.38,-1.91],
-    desk:[4.1,.66], couch:[-4.31,.04], door:[0,2.18], tapes:[-2.9,2.03],
+    desk:[4.1,.66], couch:[-2.02,.15], street:[-4.91,.27], door:[0,2.18], tapes:[-2.9,2.03],
   },
   modes: ['霓虹合奏','琥珀暖场','午夜蓝调']
 };

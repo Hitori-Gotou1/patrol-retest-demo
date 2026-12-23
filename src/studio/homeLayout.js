@@ -7,12 +7,13 @@ const items = {
   couch:[-2.15,-1.29,1.18,2.18,.97],
   closet:[2.36,-.32,1.03,2.58,2.48],
   notebook:[-.75,.64,1.12,.73,.43],
+  board:[-1.19,2.63,1.85,.17,1.36],
   door:[.45,2.71,1.05,.14,2.12],
 };
 
 export const home = {
   items,
-  labels: {window:'窗外',recorder:'录音桌',guitar:'电吉他',couch:'床边',closet:'壁橱',notebook:'练习本',door:'去排练室'},
+  labels: {board:'照片墙',window:'窗外',recorder:'录音桌',guitar:'电吉他',couch:'床边',closet:'壁橱',notebook:'练习本',door:'去排练室'},
   presets: {
     start:['全景',-.135,2.34,.033,-.175],
     recorder:['录音桌',-.15,-.87,.08,-.32],
@@ -20,13 +21,14 @@ export const home = {
     closet:['壁橱',.04,-.33,-Math.PI/2,-.14],
     couch:['床边',-.54,-.38,1.08,-.43],
     notebook:['练习本',-.75,1.40,0,-.95],
+    board:['照片墙',-1.25,-.045,-3.119,.053],
     door:['房门',.46,-.15,Math.PI,-.12],
   },
   anchors: {
-    window:[1.07,1.61,-2.7], recorder:[-.735,.988,-2.18], closet:[1.81,1.16,-.54],
+    board:[-1.19,1.076,2.58],window:[1.07,1.61,-2.7], recorder:[-.735,.988,-2.18], closet:[1.81,1.16,-.54],
     notebook:[-.419,.435,.71], couch:[-1.9,.61,-1], door:[.81,.97,2.59],
   },
-  bottom:{ window:.93 },
+  bottom:{ window:.93,board:.95 },
   obstacles: [
     items.recorder, items.couch, items.guitar, items.closet, items.notebook,
     [-.35,-1.48,.54,.56], [-2.61,1.65,.51,1.74], [2.12,2.43,1.4,.65],
@@ -38,7 +40,7 @@ export const home = {
   nook:{x:2.32,z:-.96,yaw:Math.PI/2,pitch:-.015},
   nookExit:[1.45,-.89],
   landmarks: {
-    start:[-1.88,2.16], recorder:[-.44,-2.11], guitar:[1.66,-1.72], closet:[2.13,-.1],
+    start:[1.89,1.11], board:[-1.22,2.19], recorder:[-.44,-2.11], guitar:[1.66,-1.72], closet:[2.13,-.1],
     couch:[-2.07,-.83], notebook:[-.75,.65], door:[.83,1.93],
   },
   modes:['海边黄昏','星夜宅录'],

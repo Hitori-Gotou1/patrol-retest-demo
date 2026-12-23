@@ -1,12 +1,14 @@
 import * as T from 'three';
 import { reducedMotion } from '../room/preferences.js';
 import { buildTapeBox } from './tapeBox.js';
+import { paintAlley } from './alley.js';
+import { wetWindow } from './windowRain.js';
 import { rigStage } from './stageRig.js';
 import { batch, createKit } from './kit.js';
 import { buildInstruments } from './instruments.js';
 import { buildDesk } from './desk.js';
 import { items, stageY, tracks } from './layout.js';
-import { print, timber, wall, marquee, city, cloth, gig } from './prints.js';
+import { print, timber, wall, marquee, cloth, gig } from './prints.js';
 
 export const looks = [
   { name:'霓虹合奏', colors:['#ff5299','#ffc453','#5acfff','#ff665a'], fill:'#ffe0f7', side:'#ac7bff' },
@@ -131,9 +133,15 @@ export function buildRoom(scene) {
   }
   // Studio window, blinds, and a late train skyline.
   box(-5.68,2.08,.45,.12,1.81,3.33,ink);
-  panel(-5.6,2.08,.45,3.22,1.64,new T.MeshBasicMaterial({map:print(1024,512,city)}),turn);
+  panel(-5.6,2.08,.45,3.22,1.64,new T.MeshBasicMaterial({map:print(1536,768,paintAlley)}),turn);
+  const rain=wetWindow(scene,kit,[-5.591,2.08,.45,3.22,1.64,turn],(c,w,h)=>paintAlley(c,w,h,true));
+  // A low reflection of the shop signs lands on the window seat.
+  const spill=glow('#86b8ff',.16);
+  panel(-5.38,1.99,.45,4.45,2.64,spill,turn);
+  const sill=glow('#ffac76',.39);
+  panel(-5.49,1.286,.65,.36,2.62,sill,0,up);
   for(const z of [-.12,.98]) box(-5.57,2.08,z,.06,1.66,.044,dark);
-  for(let i=0;i<4;i++) box(-5.54,2.89-.084*i,.45,.077,.05,3.24,trim);
+  for(let i=0;i<2;i++) box(-5.54,2.89-.084*i,.45,.077,.05,3.24,trim);
   box(-5.56,1.24,.45,.22,.075,3.37,brass);
   for(const z of [-.79,.11,1.02,1.9]) {
     box(5.72,2.55,z,.15,1.85,.81,ink);
@@ -264,7 +272,9 @@ export function buildRoom(scene) {
       reveal(lidProgress);
       if (t===1) lidMotion=null;
     }
+    spill.opacity=.16+.12*rain.amount();
+    sill.opacity=.39+.22*rain.amount();
     return !!(lighting||lidMotion);
   }
-  return { update, animate, react, labelTapes, slotAt };
+  return { update, animate, react, labelTapes, slotAt, rain };
 }

@@ -1,10 +1,10 @@
 // A view across the rooftops, towards the last local train and the sea.
 // Work on a fixed illustration grid. The same seeds keep the skyline, windows
 // and cloud banks registered when the room changes from sunset to moonlight.
-export function horizon(c, w, h, night) {
+export function horizon(c, w, h, night, rain=false) {
   c.save();
   c.scale(w/1536,h/960);
-  const tone=(sun,moon)=>night?moon:sun;
+  const tone=(sun,moon,wet=moon)=>rain?wet:night?moon:sun;
   let seed=1271;
   const rand=()=> (seed=seed*16807%2147483647)/2147483647;
   const choose=list=>list[Math.floor(rand()*list.length)];
@@ -45,73 +45,136 @@ export function horizon(c, w, h, night) {
     rect(x-r,y-r,r*2,r*2,g);
   }
 
-  const sky=night?['#111038','#283575','#555598','#d4879e']:
-    ['#6158ac','#d57fb3','#ff998b','#ffda99'];
-  const light=tone('#fff5b7','#fff8ef');
-  rect(0,0,1536,472,gradient(0,450,...sky));
   const sx=1002, sy=night?224:310;
-  if(night) {
-    for(let i=0;i<230;i++){
-      const x=rand()*1536,y=rand()*363;
-      rect(x,y,1.2,1.2,'#cde4ffbd');
-      if(i%15===0) {
-        glow(x,y,13,'#9edaff87');
-        rect(x-3,y,7,1,'#caf8ffb2');
-        rect(x,y-4,1,9,'#fffed8c9');
+  const light=tone('#fff5b7','#fff8ef');
+  function rainSky() {
+    rect(0,0,1536,465,gradient(0,443,'#091837','#273c64','#43689d','#88acc2','#efb3ae'));
+    glow(1085,348,320,'#91e9ff85');
+    glow(500,425,230,'#ff8f9761');
+    // Back-lit shelves of cloud. The scalloped bases let shafts of light
+    // through, with the lower cloud banks receding into the sea mist.
+    function bank(y,span,lift,top,base,rim) {
+      const edge=[];
+      let x=-100;
+      while(x<1540) {
+        const length=span*(.35+rand()), dip=length*(.05+rand()*.133);
+        for(let i=0;i<24;i++) {
+          const dx=x+i*length/24;
+          const wave=Math.sin(i/24*Math.PI);
+          const z=y+lift*Math.cos(dx*.0034-.21)+dip*Math.sqrt(wave)
+            +span*.085*Math.sin(dx*.014+lift)+span*.058*Math.sin(dx*.009-y);
+          edge.push(dx,z+4*Math.sin(dx*.039)+2*Math.sin(dx*.125)+rand()*2);
+        }
+        x+=length;
+      }
+      shape([-100,-10,...edge,x,-10],gradient(0,y+40,top,base));
+      line(edge,rim,1.6);
+      for(let i=0;i+26<edge.length;i+=22){
+        const inside=[];
+        for(let k=i;k<i+26;k+=2){
+          const t=(k-i)/24;
+          inside.push(edge[k],edge[k+1]-Math.sin(t*Math.PI)*(8+8*Math.sin(x+k)));
+        }
+        const underside=[];
+        for(let k=i+24;k>=i;k-=2)underside.push(edge[k],edge[k+1]);
+        shape([...inside,...underside],base+'86');
+      }
+      for(let i=0;i<46;i++) {
+        const k=Math.floor(rand()*edge.length/2)*2;
+        const x=edge[k], y=edge[k+1]-rand()*46+14, w=5+rand()*span*.63;
+        shape([x,y,x+w*.5,y-2-rand()*8,x+w,y-4,x+w*.38,y+1],i%3?base+'bb':rim);
       }
     }
+    bank(329,94,37,'#233560','#849dc0','#e5d3d07a');
+    bank(269,158,61,'#182b53','#50799f','#bddeeb59');
+    // Oblique bands of low visibility in the distance, behind the light beam.
+    for(const [x,w] of [[60,270],[493,175],[980,132],[1387,188]]) {
+      c.save();
+      c.translate(x,170);c.transform(1,0,-.38,1,0,0);
+      const mist=c.createLinearGradient(0,0,w,0);
+      mist.addColorStop(0,'#2b477300');mist.addColorStop(.45,'#2b477353');mist.addColorStop(1,'#2b477300');
+      rect(0,0,w,300,mist);
+      for(let i=1;i<14;i++){
+        const a=(Math.sin(3*i)*.4+.5)*w;
+        shape([a,0,a+9,0,a-7,240],'#c2dbf00b');
+      }
+      c.restore();
+    }
+    bank(191,188,70,'#10254f','#335880','#97cde648');
+    bank(107,242,70,'#0e1d40','#1c3457','#73a0cf5c');
+    bank(40,265,62,'#070f24','#152445','#4867947d');
+    glow(502,349,264,'#e0a0cc37');
+    glow(1380,312,317,'#9cc3ff31');
   }
-  glow(sx,sy,520,tone('#ffb744ed','#838afa6a'));
-  glow(sx,sy,210,tone('#ffed8aea','#9bceffa6'));
-  glow(sx,sy,88,tone('#ffffbcdc','#c1eeff83'));
-  oval(sx,sy,night?43:61,night?43:61,light);
 
-  // Side-lit ragged cloud banks with a warm lower rim and detached wisps.
-  seed=1311;
-  function cloud(x,y,length,size,slope) {
-    c.save();
-    c.translate(x,y);
-    c.rotate(slope);
-    const rim=tone('#ffcd90','#c396be');
-    const ink=gradient(-size*1.4,size*.28,...(night?
-      ['#252657','#353b79','#935d94']:['#8464a7','#ce6894','#ffa376']));
-    const top=[],base=[];
-    const wave=rand()*8;
-    for(let i=0;i<=96;i++) {
-      const t=i/96, dx=length*t;
-      const envelope=Math.sin(t*Math.PI);
-      const r=envelope*size;
-      const height=.63+.25*Math.cos(t*12+wave)+.14*Math.sin(t*21)+.12*Math.cos(t*51)+.1*rand();
-      top.push(dx,-r*height);
-      base.unshift(dx,r*(.13+.06*Math.cos(t*19)+.07*rand()));
+  function drySky() {
+    const sky=night?['#111038','#283575','#555598','#d4879e']:
+      ['#6158ac','#d57fb3','#ff998b','#ffda99'];
+    rect(0,0,1536,472,gradient(0,450,...sky));
+    if(night) {
+      for(let i=0;i<230;i++){
+        const x=rand()*1536,y=rand()*363;
+        rect(x,y,1.2,1.2,'#cde4ffbd');
+        if(i%15===0) {
+          glow(x,y,13,'#9edaff87');
+          rect(x-3,y,7,1,'#caf8ffb2');
+          rect(x,y-4,1,9,'#fffed8c9');
+        }
+      }
     }
-    shape([...top,...base],ink);
-    line(base,rim,1+size*.026);
-    for(let i=0;i<38;i++) {
-      const x=length*rand(),y=size*(rand()*.77-.37);
-      const width=length*(.007+rand()*.16);
-      shape([x,y,x+width*.55,y-size*.033,x+width,y-1,x+width*.35,y+1],
-        i%4?tone('#f7939280','#6263a77d'):rim);
+    glow(sx,sy,520,tone('#ffb744ed','#838afa6a'));
+    glow(sx,sy,210,tone('#ffed8aea','#9bceffa6'));
+    glow(sx,sy,88,tone('#ffffbcdc','#c1eeff83'));
+    oval(sx,sy,night?43:61,night?43:61,light);
+
+    // Side-lit ragged cloud banks with a warm lower rim and detached wisps.
+    seed=1311;
+    function cloud(x,y,length,size,slope) {
+      c.save();
+      c.translate(x,y);
+      c.rotate(slope);
+      const rim=tone('#ffcd90','#c396be');
+      const ink=gradient(-size*1.4,size*.28,...(night?
+        ['#252657','#353b79','#935d94']:['#8464a7','#ce6894','#ffa376']));
+      const top=[],base=[];
+      const wave=rand()*8;
+      for(let i=0;i<=96;i++) {
+        const t=i/96, dx=length*t;
+        const envelope=Math.sin(t*Math.PI);
+        const r=envelope*size;
+        const height=.63+.25*Math.cos(t*12+wave)+.14*Math.sin(t*21)+.12*Math.cos(t*51)+.1*rand();
+        top.push(dx,-r*height);
+        base.unshift(dx,r*(.13+.06*Math.cos(t*19)+.07*rand()));
+      }
+      shape([...top,...base],ink);
+      line(base,rim,1+size*.026);
+      for(let i=0;i<38;i++) {
+        const x=length*rand(),y=size*(rand()*.77-.37);
+        const width=length*(.007+rand()*.16);
+        shape([x,y,x+width*.55,y-size*.033,x+width,y-1,x+width*.35,y+1],
+          i%4?tone('#f7939280','#6263a77d'):rim);
+      }
+      c.restore();
     }
-    c.restore();
+    for(const args of [
+      [-180,44,935,128,.22],[-90,138,772,74,.16],[403,228,405,30,.075],
+      [1105,123,730,143,-.19],[1166,174,542,51,-.12],[803,185,211,23,-.05],
+      [-44,240,498,47,.05],[2,295,702,33,.045],[1196,274,580,43,-.075]
+    ]) cloud(...args);
+    for(let i=0;i<90;i++) {
+      const x=rand()*1640-120,y=310+rand()*117;
+      const span=rand()*173;
+      shape([x,y,x+span*.66,y-1-rand()*5,x+span,y-1,x+span*.17,y+2],
+        choose(night?['#6261a093','#ad7aaa6e']:['#fff4abb0','#fb8685ab','#ffca87a1']));
+    }
+    glow(sx,sy,145,tone('#ffef9099','#e4f9ff45'));
+    // Curved wings of the gulls over the bay.
+    for (const [x,y,s] of [[730,269,10],[796,303,7],[823,286,5],[1102,197,8],[1130,184,4]]) {
+      line([x-s,y-s*.45,x-3,y-s*.4,x+1,y,x+s*.55,y-s*.57,x+s,y-s*.62],
+        tone('#77446c','#c3bbec'),1.6);
+    }
   }
-  for(const args of [
-    [-180,44,935,128,.22],[-90,138,772,74,.16],[403,228,405,30,.075],
-    [1105,123,730,143,-.19],[1166,174,542,51,-.12],[803,185,211,23,-.05],
-    [-44,240,498,47,.05],[2,295,702,33,.045],[1196,274,580,43,-.075]
-  ]) cloud(...args);
-  for(let i=0;i<90;i++) {
-    const x=rand()*1640-120,y=310+rand()*117;
-    const span=rand()*173;
-    shape([x,y,x+span*.66,y-1-rand()*5,x+span,y-1,x+span*.17,y+2],
-      choose(night?['#6261a093','#ad7aaa6e']:['#fff4abb0','#fb8685ab','#ffca87a1']));
-  }
-  glow(sx,sy,145,tone('#ffef9099','#e4f9ff45'));
-  // Curved wings of the gulls over the bay.
-  for (const [x,y,s] of [[730,269,10],[796,303,7],[823,286,5],[1102,197,8],[1130,184,4]]) {
-    line([x-s,y-s*.45,x-3,y-s*.4,x+1,y,x+s*.55,y-s*.57,x+s,y-s*.62],
-      tone('#77446c','#c3bbec'),1.6);
-  }
+  if(rain) rainSky(); else drySky();
   function ridge(points,color) {
     const jagged=[];
     for(let i=2;i<points.length;i+=2){
@@ -124,25 +187,26 @@ export function horizon(c, w, h, night) {
     shape([...jagged,points.at(-2),points.at(-1),points[0],points.at(-1)],color);
   }
   ridge([0,261,284,309,388,299,509,368,600,380,688,412,735,399,818,419,856,412,950,449],
-    tone('#b66f89','#645087'));
-  ridge([1097,449,1320,415,1370,420,1455,393,1536,391,1540,449],tone('#cd8088','#7b6197'));
-  const sea=night?['#7567a8','#405998','#253b77','#1d2353']:['#ed9089','#b979aa','#696eb1','#4e5391'];
+    tone('#b66f89','#645087','#537194'));
+  ridge([1097,449,1320,415,1370,420,1455,393,1536,391,1540,449],tone('#cd8088','#7b6197','#6b88a1'));
+  const sea=tone(['#ed9089','#b979aa','#696eb1','#4e5391'],
+    ['#7567a8','#405998','#253b77','#1d2353'],['#7093ad','#325a7e','#1a375c','#0d213a']);
   rect(0,442,1536,530,gradient(442,826,...sea));
-  rect(0,442,1536,2,tone('#ffcb97','#f4abd3'));
-  glow(sx,441,196,tone('#ffe485a0','#cfbfff70'));
+  rect(0,442,1536,2,tone('#ffcb97','#f4abd3','#bfdfdd'));
+  glow(sx,441,196,tone('#ffe485a0','#cfbfff70','#f4f2db52'));
   for(let i=0;i<1550;i++){
     const t=rand(), y=443+t*t*370, x=rand()*1536;
     const a=(3+rand()*53)*(.3+t);
     rect(x,y,a,.6+t*2, i%3?tone('#ffdac333','#86cdf03e'):tone('#71398540','#110d4d42'));
   }
-  for(let i=0;i<610;i++){
+  if(!rain) for(let i=0;i<610;i++){
     const t=rand(), y=442+t*t*340;
     const x=sx+(rand()-rand())*(95+235*t), span=2+rand()*(9+26*t);
     rect(x-span/2,y,span,.8+t*2.4,i%3?light:tone('#ffd765','#66cbff'));
   }
 
   // The distant island, lighthouse gallery and causeway.
-  const far=tone('#965d81','#423966'), glint=tone('#ffce8b','#ffcb88');
+  const far=tone('#965d81','#423966','#233e62'), glint=tone('#ffce8b','#ffcb88');
   ridge([1080,469,1120,427,1196,404,1240,387,1316,400,1375,429,1392,449,1440,457,1536,461,1538,475],far);
   rect(1238,346,6,48,far);
   for(let i=0;i<4;i++)rect(1233-i,345-i*3,16+i*2,2,far);
@@ -157,19 +221,63 @@ export function horizon(c, w, h, night) {
     rect(x,y,2+rand()*5,2,glint);
     rect(x,482+rand()*41,4,1.8,tone('#ffdba885','#f4b29090'));
   }
+  if(rain) {
+    // A partly shrouded lighthouse and warm, broken trails from the port.
+    const beam=c.createLinearGradient(410,0,1242,0);
+    beam.addColorStop(0,'#c1eaff00');
+    beam.addColorStop(.68,'#fff5bb47');
+    beam.addColorStop(1,'#fff2abd9');
+    shape([1241,336,398,316,403,163,1241,329],beam);
+    shape([1240,335,591,292,601,252,1240,331],beam);
+    glow(1240,333,92,'#ffd18570');
+    glow(1240,333,30,'#ffe5a1be');
+    rect(1235,331,12,5,'#fffadf');
+    rect(1218,333,46,1.5,'#ffffde9c');
+    rect(0,407,1536,100,gradient(407,507,'#b1d4ed00','#b1d4ed46','#b1d4ed00'));
+    function reflection(x,y,h,size,ink) {
+      for(let i=0;i<64;i++){
+        const t=rand(),width=(.2+t)*size;
+        const dx=x+width*(rand()-rand())*1.4;
+        const w=.8+width*rand();
+        c.globalAlpha=(1-t)*.8+.12;
+        rect(dx-w*.5,y+t*t*h,w,.9+rand()*2,ink);
+      }
+      c.globalAlpha=1;
+    }
+    for(let x=1084;x<1431;x+=23){
+      const tint=choose(['#ff9865','#ffd270','#ffbe6f','#ffe6bc','#8bdaff']);
+      rect(x-2,463,5,3,tint);
+      glow(x,464,21,tint+'ba');
+      reflection(x,475,67+rand()*134,24,tint);
+    }
+    // Fishing boats under anchor lights; the hulls and masts read as
+    // silhouettes against the bright water even in the distant window.
+    for(const [x,y,s] of [[967,480,.52],[923,498,.33],[1343,577,.91],[1012,545,1.07]]) {
+      reflection(x,y+3,81*s,14*s,'#ffc577');
+      c.save();c.translate(x,y);c.scale(s,s);
+      shape([-37,-8,39,-11,29,1,-26,1],'#14243d');
+      rect(-18,-22,28,15,far);rect(-15,-20,21,6,'#ffd993');
+      rect(-5,-22,2,11,far);rect(-20,-24,33,3,'#112340');
+      rect(-8,-48,2,27,far);
+      line([-7,-42,30,-11],far,1.6);
+      glow(-7,-48,19,'#ffaf79e6');oval(-7,-48,3,2,'#fff2c3');
+      c.restore();
+    }
+  }
   seed=5523;
-  ridge([0,302,136,331,278,353,352,349,526,422,606,438,658,472,752,484,830,503],tone('#925784','#403365'));
-  shape([0,484,538,476,831,502,622,515,951,714,1536,830,1536,960,0,960],tone('#aa6c85','#524677'));
+  ridge([0,302,136,331,278,353,352,349,526,422,606,438,658,472,752,484,830,503],tone('#925784','#403365','#27476a'));
+  shape([0,484,538,476,831,502,622,515,951,714,1536,830,1536,960,0,960],tone('#aa6c85','#524677','#365477'));
 
   // Stepped terraces. The slope of each pitched roof catches the remaining
   // light, while a handful of windows stay lit on both sides of the street.
-  const ink=tone('#392741','#191833');
+  const ink=tone('#392741','#191833','#08172f');
+  const fronts=tone(['#faad87','#dc8581','#f6b991'],['#545181','#514b79','#42436c'],['#355676','#465a83','#45557e']);
+  const walls=tone(['#854d76','#754878','#a66178'],['#282345','#292a57','#38335f'],['#1d2e54','#1d355c','#23365b']);
+  const roofs=tone(['#4b3b6b','#9a4969','#5d517d'],['#393562','#364077','#4b3975'],['#335379','#2d5a79','#324770']);
   function house(x,y,s) {
     const width=s*(1.2+rand()*.65), rise=.34*s;
-    const front=choose(night?['#545181','#514b79','#42436c']:['#faad87','#dc8581','#f6b991']);
-    const side=choose(night?['#282345','#292a57','#38335f']:['#854d76','#754878','#a66178']);
-    const roof=choose(night?['#393562','#364077','#4b3975']:['#4b3b6b','#9a4969','#5d517d']);
-    const shine=tone('#ffbe88','#9488bd');
+    const front=choose(fronts), side=choose(walls), roof=choose(roofs);
+    const shine=tone('#ffbe88','#9488bd','#7ab0d9');
     const right=x+width,edge=right-s*.61;
     rect(x,y,width,s,side);
     rect(x,y,width,s*.074,'#32153e4d');
@@ -180,11 +288,21 @@ export function horizon(c, w, h, night) {
       line([x-2+a,y-a,edge+a,y-a],'#15143a40',.8);
     }
     line([x+.28*s,y-rise,right-.29*s,y-rise,right+3,y+2],shine,.02*s+1);
+    if(rain&&s>45) {
+      const dx=(edge-x)*.5, phase=.5+.5*Math.cos(x);
+      const start=x+dx*(.1+.8*phase);
+      shape([start,y,start+.29*s,y-rise,start+s*(.4+.22*phase),y-rise,start+dx*.2,y],'#9adaff43');
+      line([x+dx,y-.035*s,edge-3,y-.035*s],'#92cddeaf',1.4);
+    }
     line([x-3,y,edge,y,right-.29*s,y-rise],ink,.052*s);
     for(let i=0;i<3;i++) {
       const a=x+.08*s+(edge-x)*i/3;
       for(const t of [.14,.58]) {
         const win=rand()<(night ? .55 : .19)?glint:ink;
+        if (rain&&win===glint&&s>42) {
+          glow(a+.09*s,y+(t+.11)*s,.54*s,'#ff877566');
+          rect(a,y+(t+.2)*s,.18*s,.16*s,gradient(y+(t+.2)*s,y+(t+.36)*s,'#ff99734c','#ff997300'));
+        }
         rect(a,y+s*t,s*.18,s*.2,win);
         rect(a+s*.08,y+s*t,s*.016,s*.2,side);
         rect(a-s*.025,y+s*(t+.20),s*.23,.02*s,ink);
@@ -203,7 +321,7 @@ export function horizon(c, w, h, night) {
   }
   function tree(x,y,s) {
     // Grouped leaf masses pick up a narrow rim of light from the sea.
-    const shadow=tone('#49375a','#201f43');
+    const shadow=tone('#49375a','#201f43','#142440');
     oval(x,y,s*.61,s*.72,shadow);
     for(let i=0;i<11;i++) {
       const a=rand()*Math.PI;
@@ -213,7 +331,7 @@ export function horizon(c, w, h, night) {
       for(let k=0;k<7;k++) {
         const dx=rand()*.75;
         oval(px+dx*r,py-r*(.55+rand()*.38),r*.24,r*.2,
-          k%3?tone('#88475e','#343260'):tone('#b66464','#4d4676'));
+          k%3?tone('#88475e','#343260','#244165'):tone('#b66464','#4d4676','#446889'));
       }
     }
   }
@@ -235,6 +353,7 @@ export function horizon(c, w, h, night) {
   row(520,798,563,.47,34);
   tree(328,524,38);
   tree(709,609,54);
+  if(rain)rect(0,348,1536,213,gradient(348,561,'#98bcd100','#9acdff24','#598ff900'));
   // Diagonal viaduct and the two-tone electric train.
   c.save();
   c.transform(1,.20,0,1,0,449);
@@ -256,6 +375,15 @@ export function horizon(c, w, h, night) {
       rect(wx,29,15,22,ink);
       rect(wx+1,30,12,18,choose(['#ffbe70','#fff2be','#ffda96']));
       rect(wx+2,30,2,18,'#ffffec');
+      if(rain){
+        rect(wx+1,30,12,2,'#fffecc');
+        if((j+x)%3===1) {
+          oval(wx+7,41,3,3,'#895948');
+          oval(wx+7,47,5,4,'#5c4d56');
+        }
+        rect(wx+1,58,12,7,'#ffb86444');
+        glow(wx+8,37,27,'#ff973c9c');
+      }
       if(j%4===0) line([wx-2,64,wx-2,25,wx+17,25,wx+17,64],ink,1.2);
     }
     rect(x,63,204,1.5,'#ffcd81');
@@ -276,6 +404,15 @@ export function horizon(c, w, h, night) {
   }
   rect(0,-10,1536,1.4,ink);
   rect(0,-29,1536,1,ink);
+  if(rain) {
+    const head=c.createLinearGradient(819,0,1006,0);
+    head.addColorStop(0,'#ffffd1da');head.addColorStop(1,'#ffc68900');
+    shape([810,58,1006,47,1006,97,810,64],head);
+    rect(833,80,198,3,head);
+    rect(824,80,540,1,'#8ecce2bc');
+    rect(83,79,735,8,'#ffb55f4d');
+    glow(496,62,235,'#ff823457');
+  }
   glow(821,54,70,tone('#ffb45677','#ffd09a67'));
   for(let x=0;x<1536;x+=24) rect(x,68,2,13,ink);
   rect(0,68,1536,2,ink);
@@ -291,7 +428,7 @@ export function horizon(c, w, h, night) {
   tree(553,959,120);
   tree(1491,963,138);
   rect(0,767,1536,193,gradient(767,960,'#16205500','#10093172'));
-  glow(547,565,450,tone('#f97a564c','#414ec833'));
+  glow(547,565,450,tone('#f97a564c','#414ec833','#06486221'));
   // Overhead cables and insulators in the near foreground.
   function wire(ax,ay,bx,by,dip,width) {
     c.beginPath();

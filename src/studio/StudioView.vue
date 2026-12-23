@@ -1,7 +1,8 @@
 <script setup>
-import { computed, reactive, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, shallowRef, reactive, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useSoundPreferences } from '../composables/useSoundPreferences.js';
+import { createRainSound } from './rainSound.js';
 import { createStudioSound } from './sound.js';
 import { tracks, stage } from './layout.js';
 import { home } from './homeLayout.js';
@@ -11,14 +12,18 @@ import TapeDeck from './TapeDeck.vue';
 import { motionPreference } from '../room/preferences.js';
 import { validRiff } from './tapes.js';
 import RiffPad from './RiffPad.vue';
+import { createAlbum } from './album.js';
+import StudioPhotos from './StudioPhotos.vue';
+import Viewfinder from './Viewfinder.vue';
 import './studio.css';
+import './photography.css';
 
 const router=useRouter(), route=useRoute();
 const atHome=computed(()=>route.query.scene==='home');
 const place=computed(()=>atHome.value?home:stage);
 const title=computed(()=>atHome.value?'一里的家':'排练室');
 const roomState=reactive(new Map());
-const photo=ref(''), custom=ref(false), notes=ref(loadNotes());
+const custom=ref(false), notes=ref(loadNotes());
 const sketches=[
   {title:'海边的电车',text:'咔哒、咔哒。在车窗里跟着自己的倒影练了两站。',notes:[1,3,4,3,2,3,5,4]},
   {title:'壁橱里的回声',text:'门缝里漏进来一点光。空一拍，再把第一句弹给自己听。',notes:[3,2,1,0,3,2,1,4]},
@@ -38,6 +43,22 @@ const note=ref(''), audioOn=ref(false), preparing=ref(false), lighting=ref(0);
 const modes=computed(()=>place.value.modes);
 const {preferences, update:changeSound}=useSoundPreferences();
 const sound=createStudioSound();
+const rainSound=createRainSound(), raining=ref(false);
+const look=computed(()=>atHome.value&&raining.value?1:lighting.value);
+function syncRain(){
+  if(!raining.value || (!audioOn.value&&!preparing.value))return rainSound.stop();
+  rainSound.start(preferences.effects).then(ok=>{
+    if(!ok&&!disposed&&raining.value&&audioOn.value)say('雨声暂不可用，可以继续看雨');
+  });
+}
+function weather(on){
+  raining.value=on;
+  walk?.weather(on);
+  refresh();
+  syncRain();
+  say(on?(!atHome.value&&focus.value!=='street'?'下雨了 · 导览里选「街窗」':audioOn.value?'窗外下雨了':'窗外下雨了 · 开声听雨'):atHome.value?modes.value[lighting.value]:'雨停了');
+}
+
 const levels=ref(Object.fromEntries(tracks.map(t=>[t.id,100])));
 function adjust(id,value) {
   levels.value[id]=value;
@@ -78,14 +99,14 @@ const full=computed(()=>playing.value.length===tracks.length);
 const command=computed(()=>{
   if (isTrack(focus.value)) return (included(focus.value)?'停下':'加入')+trackName(focus.value);
   if (atHome.value) return {
-    window:lighting.value?'看夕阳':'看月夜',recorder:'写八拍小样',closet:openBox.value?'合上壁橱':'拉开壁橱',
+    board:'看照片墙',window:raining.value?'等雨停':lighting.value?'看夕阳':'看月夜',recorder:'写八拍小样',closet:openBox.value?'合上壁橱':'拉开壁橱',
     notebook:'翻练习本',door:'去排练室',couch:'坐在床边'
   }[focus.value];
-  return {amp:full.value?'停止合奏':'四轨合奏', lights:'切换灯光', desk:'打开调音台',
+  return {street:raining.value?'等雨停':'看街边夜雨',amp:full.value?'停止合奏':'四轨合奏', lights:'切换灯光', desk:'打开调音台',
     couch:'坐一会儿', box:openBox.value?'翻看排练带':'打开纸箱', door:'离开排练室'}[focus.value];
 });
 const panelTitle=computed(()=>({
-  map:title.value+'导览',tapes:'排练带',mix:'调音台',notes:'一里的练习本',riff:'宅录小样 · 八拍',photo:'取景留念'
+  map:title.value+'导览',tapes:'排练带',mix:'调音台',notes:'一里的练习本',riff:'宅录小样 · 八拍',photo:'取景留念',album:'门边的照片墙'
 })[panel.value]);
 const trackName=id=>id==='mic'&&custom.value?'宅录小样':stage.labels[id];
 let walk, timer, disposed=false, revision=0, generation=0, previousTitle;
@@ -94,17 +115,64 @@ function travel(){
   if(sheet.value.open)sheet.value.close();
   router.replace({path:'/studio',query:atHome.value?{}:{scene:'home'}});
 }
+const album=createAlbum(), photo=shallowRef(null), photoSlot=ref(-1);
+const composing=ref(false), zoom=ref(1), snapping=ref(false);
+let destination=null;
+watch(album.photos,items=>walk?.showPhotos(items));
 function discardPhoto(){
-  if(photo.value)URL.revokeObjectURL(photo.value);
-  photo.value='';
+  if(photo.value)URL.revokeObjectURL(photo.value.url);
+  photo.value=null;
+}
+function lens(value){
+  zoom.value=value||1;
+  composing.value=!!value;
+  walk?.lens(value);
+}
+function leaveCamera(){
+  lens(0);
+  canvas.value.focus({preventScroll:true});
 }
 async function shoot(){
+  if(snapping.value||loading.value||!walk)return;
+  snapping.value=true;
   const token=generation;
-  const blob=await walk.photo();
-  if(disposed||token!==generation||sheet.value.open)return;
-  if(!blob){say('未能生成照片，请重试');return;}
-  photo.value=URL.createObjectURL(blob);
+  const shot={
+    pose:{...walk.player}, home:atHome.value, zoom:zoom.value, rain:raining.value,
+    look:lighting.value, open:openBox.value,
+    label:raining.value?(atHome.value?'海边雨夜':'下北泽雨夜'):modes.value[lighting.value]
+  };
+  let blob;
+  try { blob=await walk.photo(); }
+  catch { /* Context loss and denied readback should leave the scene usable. */ }
+  finally { snapping.value=false; }
+  if(disposed||token!==generation||sheet.value.open||!walk)return;
+  if(!blob){leaveCamera();say('未能生成照片，请重试');return;}
+  discardPhoto();
+  photo.value={...shot,blob,url:URL.createObjectURL(blob)};
   show('photo');
+  lens(0);
+}
+function visit(target){
+  if(target.home!==atHome.value){
+    destination=target;
+    travel();
+    return;
+  }
+  if(target.wall){
+    jump('board');
+    return;
+  }
+  lighting.value=target.look;
+  raining.value=target.rain;
+  openBox.value=target.open;
+  seated.value=target.pose.seated;
+  moved.value=true;
+  syncRain();
+  lens(target.zoom);
+  walk.restore(target.pose,look.value,target.open,playing.value,target.rain);
+  if(sheet.value.open)sheet.value.close();
+  resume();
+  canvas.value.focus({preventScroll:true});
 }
 const undo=ref([]), redo=ref([]);
 const draftTitle=computed(()=>sketches.find(song=>song.notes.every((n,i)=>notes.value[i]===n))?.title || '我的八拍');
@@ -191,6 +259,7 @@ function exit(){
 function silence(){
   revision++;
   sound.stop();
+  rainSound.stop();
   walk?.request();
   audioOn.value=preparing.value=false;
 }
@@ -203,19 +272,21 @@ async function toggleSound(){
   const token=++revision;
   preparing.value=true;
   sound.setVolume(preferences.effects);
+  syncRain();
   const ok=await sound.start();
   if(disposed||token!==revision)return;
   preparing.value=false;
   audioOn.value=ok;
+  if(!ok)rainSound.stop();
   walk?.request();
-  say(ok?(playing.value.length?'正在合奏 · 120 BPM':'声音已开，点乐器加入合奏'):'声音暂时不可用，可继续静音排练');
+  say(ok?(playing.value.length?'正在合奏 · 120 BPM':raining.value?'正在听雨 · 点乐器加入合奏':'声音已开，点乐器加入合奏'):'声音暂时不可用，可继续静音排练');
 }
 watch(()=>[preferences.effects,preferences.muted],()=>{
   if(!preferences.effects||preferences.muted)silence();
-  else sound.setVolume(preferences.effects);
+  else { sound.setVolume(preferences.effects);rainSound.setVolume(preferences.effects); }
 });
 function refresh(){
-  walk?.update(lighting.value,openBox.value,playing.value);
+  walk?.update(look.value,openBox.value,playing.value);
 }
 function channel(id){
   if(id==='amp')playing.value=full.value?[]:tracks.map(t=>t.id);
@@ -228,6 +299,7 @@ function channel(id){
 }
 function show(id,slot=-1){
   if(id==='tapes')tapeSlot.value=slot;
+  if(id==='album'||id==='photo')photoSlot.value=slot;
   position.value=walk && {...walk.player};
   walk?.pause(true);
   panel.value=id;
@@ -257,7 +329,9 @@ function hideInCloset(){
 function act(id,slot=-1){
   if(!id||loading.value)return;
   if(isTrack(id)||id==='amp')channel(id);
+  if(id==='street'){weather(!raining.value);return;}
   if(id==='lights'||id==='window'){
+    if(atHome.value&&raining.value){weather(false);return;}
     lighting.value=(lighting.value+1)%modes.value.length;
     refresh();say(modes.value[lighting.value]);
   }
@@ -272,6 +346,7 @@ function act(id,slot=-1){
     refresh();
     say(openBox.value?'壁橱里藏着一个练习角':'壁橱收好了');
   }
+  if(id==='board')show('album',slot);
   if(id==='recorder')show('riff');
   if(id==='notebook')show('notes');
   if(id==='desk')show('mix');
@@ -291,6 +366,7 @@ function stopPage(){
 function failed(reason){
   silence();
   if(sheet.value?.open)sheet.value.close();
+  composing.value=false;
   error.value=reason;
   loading.value=false;
   walk?.dispose();
@@ -303,11 +379,17 @@ function keydown(e){
     return;
   }
   if(sheet.value?.open || e.metaKey||e.ctrlKey||e.altKey||e.repeat)return;
+  if(composing.value){
+    if(e.key==='Escape')leaveCamera();
+    if(e.code==='Space'&&e.target===canvas.value){e.preventDefault();shoot();}
+    return;
+  }
   if(e.key==='Escape')exit();
   if(e.code==='KeyM' && walk&&!loading.value)show('map');
 }
 onMounted(()=>{
   previousTitle=document.title;
+  album.load();
 
   window.addEventListener('keydown',keydown);
   window.addEventListener('pagehide',stopPage);
@@ -318,6 +400,9 @@ onMounted(()=>{
 });
 async function enter(isHome,wasHome){
   const token=++generation;
+  const pending=destination;
+  destination=null;
+  if(composing.value)lens(0);
   loading.value=true;
   clearTimeout(timer);
   error.value=note.value='';
@@ -327,7 +412,9 @@ async function enter(isHome,wasHome){
     walk.pause(true);
     roomState.set(wasHome,{pose:{...walk.player},look:lighting.value,open:openBox.value});
   }
-  const saved=roomState.get(isHome);
+  const recall=pending?.home===isHome&&!pending.wall?pending:null;
+  const saved=recall||roomState.get(isHome);
+  if(recall)raining.value=recall.rain;
   lighting.value=saved?.look??0;
   openBox.value=saved?.open??false;
   seated.value=saved?.pose?.seated??false;
@@ -344,10 +431,12 @@ async function enter(isHome,wasHome){
       onMove:()=>{moved.value=true;seated.value=walk.player.seated;},
       lost:()=>failed('3D 画面已中断，可重新进入。')
     });
-    walk.enter(buildRoom,place.value,saved?.pose,lighting.value,openBox.value,playing.value,notes.value);
+    walk.enter(buildRoom,place.value,saved?.pose,look.value,openBox.value,playing.value,notes.value,raining.value);
+    walk.showPhotos(album.photos.value);
     if (document.hidden||sheet.value.open)walk.pause(true);
     loading.value=false;
-    if(!isHome&&custom.value&&included('mic'))say(audioOn.value?'小样已带到舞台':'小样已带到舞台 · 点「开声」试听');
+    if(pending?.home===isHome)visit(pending);
+    else if(!isHome&&custom.value&&included('mic'))say(audioOn.value?'小样已带到舞台':'小样已带到舞台 · 点「开声」试听');
     canvas.value.focus({preventScroll:true});
   } catch(err){
     console.warn('3D studio',err);
@@ -356,6 +445,7 @@ async function enter(isHome,wasHome){
 }
 onBeforeUnmount(()=>{
   disposed=true;
+  album.dispose();
   discardPhoto();
   document.title=previousTitle;
   window.removeEventListener('keydown',keydown);
@@ -365,13 +455,15 @@ onBeforeUnmount(()=>{
   document.removeEventListener('visibilitychange',hide);
   clearTimeout(timer);
   sound.dispose();
+  rainSound.dispose();
   walk?.dispose();
 });
 </script>
 
 <template>
-  <main id="main" class="studio-view" :data-scene="atHome?'home':'stage'" :data-demo="custom" :data-focus="focus" :data-look="lighting" :data-ready="!loading&&!error" :data-seated="seated" :data-open-box="openBox">
-    <canvas ref="canvas" tabindex="0" :aria-label="'3D '+title+'。按 W A S D 移动，左右方向键转身，R 和 F 抬头与低头，E 互动，M 导览，Esc 离开。'"></canvas>
+  <main id="main" class="studio-view" :data-scene="atHome?'home':'stage'" :data-demo="custom" :data-focus="focus" :data-camera="composing" :data-rain="raining" :data-look="look" :data-ready="!loading&&!error" :data-seated="seated" :data-open-box="openBox">
+    <canvas ref="canvas" tabindex="0" :aria-label="composing?'取景中。方向键转身，R 和 F 抬头与低头，空格拍照，Esc 返回漫游。':'3D '+title+'。按 W A S D 移动，左右方向键转身，R 和 F 抬头与低头，E 互动，M 导览，Esc 离开。'"></canvas>
+    <Viewfinder v-if="composing" :zoom="zoom" :busy="snapping" @zoom="lens" @close="leaveCamera" @shoot="shoot" />
     <div v-show="!loading&&!error" ref="markers" class="studio-markers" aria-hidden="true">
       <span v-for="(label,id) in place.labels" :key="id" hidden :data-id="id" :class="{playing:included(id), current:focus===id}"><i></i></span>
     </div>
@@ -382,7 +474,7 @@ onBeforeUnmount(()=>{
         <button type="button" :disabled="loading||!!error" :aria-label="title+'导览'" @click="show('map')">
           <svg viewBox="0 0 24 24"><path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/></svg><span>导览</span>
         </button>
-        <button type="button" :disabled="loading||!!error" :aria-label="'切换灯光，当前'+modes[lighting]" @click="act('lights')">
+        <button type="button" :disabled="loading||!!error" :aria-label="atHome&&raining?'停雨，恢复原窗景':'切换灯光，当前'+modes[lighting]" @click="act('lights')">
           <svg viewBox="0 0 24 24"><path d="M8 16c0-3-3-3-3-8a7 7 0 0 1 14 0c0 5-3 5-3 8zM9 19h6m-5 3h4M12 15v-5l2-2m-2 2-2-2"/></svg><span>{{ atHome?'昼夜':'灯光' }}</span>
         </button>
         <button type="button" :disabled="loading" class="studio-audio" :aria-pressed="audioOn" @click="toggleSound">
@@ -411,6 +503,10 @@ onBeforeUnmount(()=>{
         <button type="button" class="studio-camera" aria-label="拍下当前画面" @click="shoot">
           <svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg>
         </button>
+        <button type="button" class="studio-rain" :aria-pressed="raining" :aria-label="raining?'停雨':'窗外下雨'" @click="weather(!raining)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15a4.5 4.5 0 0 1 .8-9 6.7 6.7 0 0 1 12.5 2A4 4 0 0 1 20 15M9 13l-2 4m7-4-4 8m8-6-3 6"/></svg>
+          <span>{{ raining?'停雨':'夜雨' }}</span>
+        </button>
       </div>
       <div class="studio-hints" role="status" aria-live="polite">
         <span v-if="note">{{ note }}</span>
@@ -437,11 +533,8 @@ onBeforeUnmount(()=>{
       <div>
         <header><h2 id="studio-sheet-title">{{ panelTitle }}</h2><button type="button" aria-label="关闭面板" autofocus @click="sheet.close()">×</button></header>
         <FloorGuide v-if="panel==='map'" :home="atHome" :place="place" :position="position" @jump="jump" />
-        <template v-else-if="panel==='photo'">
-          <img class="snapshot" :src="photo" alt="当前场景的无界面照片">
-          <a class="studio-download" :href="photo" :download="title+'.png'">保存照片 ↓</a>
-          <p>也可以长按照片保存。</p>
-        </template>
+        <StudioPhotos v-else-if="panel==='photo'||panel==='album'" :album="album" :shot="photo" :slot="photoSlot"
+          @compose="visit" @wall="visit({wall:true,home:true})" />
         <PracticeBook v-else-if="panel==='notes'" :pages="sketches" :draft="draftTitle"
           @choose="edit($event);show('riff')" @resume="show('riff')" />
         <RiffPad v-else-if="panel==='riff'" :can-undo="!!undo.length" :can-redo="!!redo.length" :name="draftTitle" @step="step"
@@ -475,6 +568,7 @@ onBeforeUnmount(()=>{
             <button v-if="preferences.muted" type="button" @click="changeSound({muted:false})">解除全站静音</button>
             <button v-else type="button" :disabled="!preferences.effects" :aria-pressed="audioOn" @click="toggleSound">{{ preparing?'取消准备':audioOn?'静音':'开声试听' }}</button>
           </div>
+          <p v-if="raining" class="rain-caption">雨声跟随开声，仅在现场播放。<button type="button" @click="weather(false)">停雨</button></p>
           <label>全站互动音量 <input type="range" min="0" max=".5" step=".01" :value="preferences.effects" @input="changeSound({effects:+$event.target.value})">{{ Math.round(preferences.effects*200) }}%</label>
           <p v-if="preferences.muted || !preferences.effects">当前已静音，可调整上方设置。离开排练室会停止合奏。</p>
         </template>
