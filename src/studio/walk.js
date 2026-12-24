@@ -40,7 +40,7 @@ function release(scene) {
   }
 }
 
-export function createWalk({canvas, joystick, markers, focus, action, lost, onMove, meters, inputChanged, sensitivity}) {
+export function createWalk({canvas, joystick, markers, focus, action, lost, onMove, onPosition, meters, inputChanged, sensitivity}) {
   const context=canvas.getContext('webgl2',{alpha:false, antialias:true, powerPreference:'high-performance'});
   if (!context) throw new Error('WebGL 2 unavailable');
   const renderer=new T.WebGLRenderer({canvas,context});
@@ -129,6 +129,7 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
       return;
     }
     previousView={...player};
+    onPosition?.(player);
     canvasTarget=aim(width/2,height/2);
     // On desktop, only assist just outside a small target, in CSS pixels.
     // A ray stopped by a wall (null) must not search behind it.
@@ -232,7 +233,7 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
       previous=0;
       // Share a single nonblocking repaint budget. A window outside the
       // camera frustum, or a reduced-motion view, costs no idle frames.
-      const rain=!reduced && room.rain.visible();
+      const rain=!reduced && room.rain.visible(camera);
       const lit=audio && Math.cos(player.yaw)>-Math.sin(camera.fov*Math.PI/360);
       if (!beatTimer && (rain||lit||room.moving?.())){
         fence=context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE,0);
@@ -381,6 +382,7 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
       draw();
     },
     depart(){const ok=room.depart?.(reduced);if(ok)request();return ok;},
+    record(index,clock=null){room.record?.(index,clock);request();},
     drink(index){room.drink?.(index);request();},
     weather(on){room.rain.set(on);request();},
     teleport(name) {

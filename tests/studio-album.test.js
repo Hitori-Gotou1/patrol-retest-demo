@@ -76,3 +76,15 @@ test('leaving before initial load never creates new URL handles', async t => {
   assert.equal(await first,null);
   assert.equal(album.photos.value.length,0);
 });
+
+test('street photos remember the selected disc but never resume playback',async t=>{
+  const album=privateAlbum(t);
+  const input={...photo(),home:false,street:true,look:0,
+    pose:{x:-4.35,z:-.6,yaw:0,pitch:-.04,seated:false}};
+  const selected=await album.pin({...input,disc:2,listening:2});
+  assert.equal(selected.disc,2);
+  assert.ok(!('listening' in selected));
+  for(const disc of [undefined,-1,3,'1']){
+    assert.equal((await album.pin({...input,disc})).disc,0);
+  }
+});

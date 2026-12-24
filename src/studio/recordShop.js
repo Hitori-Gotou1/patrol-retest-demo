@@ -1,5 +1,21 @@
 import * as T from 'three';
 import { print } from './prints.js';
+import { records } from './recordCatalog.js';
+
+// The same sleeve is seen in the crate, on the wall and above the stylus.
+// Keep just the source images between visits, never the GPU resources.
+let pending, covers=[];
+export async function prepare(){
+  pending??=Promise.all(records.map(async record=>{
+    try{
+      const image=new Image();
+      image.src=record.cover;
+      await image.decode();
+      return image;
+    }catch{ return null; }
+  }));
+  covers=await pending;
+}
 
 // Keep all the lettering, LP jackets and lit interiors on one sheet so
 // the opaque prints batch together, including those around the corner.
@@ -117,7 +133,7 @@ function shopPrints({panel}){
     });
   });
   const mat=new T.MeshBasicMaterial({map});
-  return (id,x,y,z,w,h,ry=0,rx=0)=>{
+  const art=(id,x,y,z,w,h,ry=0,rx=0)=>{
     const obj=panel(x,y,z,w,h,mat,ry,rx);
     if(id==='vinyl')obj.geometry=new T.CircleGeometry(w/2,48);
     const [u,v,a,b]=cuts[id],uv=obj.geometry.attributes.uv;
@@ -125,61 +141,229 @@ function shopPrints({panel}){
       uv.setXY(i,(u+2+uv.getX(i)*(a-4))/2048,1-(v+b-2-uv.getY(i)*(b-4))/1024);
     return obj;
   };
+  const jackets=records.map((_,i)=>new T.MeshBasicMaterial({
+    side:T.DoubleSide,
+    map:print(640,640,c=>{
+      if(covers[i]){
+        try{ c.drawImage(covers[i],0,0);return; }
+        catch{ /* Draw the corresponding atlas jacket below. */ }
+      }
+      c.drawImage(map.image,i*256,512,256,256,0,0,640,640);
+    })
+  }));
+  return {art,jackets};
 }
 
-export function buildRecordShop(kit){
+// Sign glass, the warm planks, a pair of fabric monitors and the entrance mat.
+function fixtures({panel}){
+  const cuts={};
+  const map=print(1536,1024,c=>{
+    const dark='#21172c',cream='#fff1c5',pink='#ff8195';
+    const rect=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h);};
+    const disc=(x,y,r,color)=>{c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle=color;c.fill();};
+    function label(text,x,y,size,w,color=cream){
+      c.font='900 '+size+'px sans-serif';c.textAlign='center';c.fillStyle=color;
+      c.fillText(text,x,y,w);
+    }
+    function cell(id,x,y,w,h,fill,draw){
+      cuts[id]=[x,y,w,h];
+      c.save();c.translate(x,y);c.beginPath();c.rect(0,0,w,h);c.clip();
+      rect(0,0,w,h,fill);draw(w,h);c.restore();
+    }
+    cell('floor',0,0,1024,800,'#552638',(w,h)=>{
+      let n=386;
+      const rand=()=> (n=n*16807%2147483647)/2147483647;
+      for(let y=0;y<h;y+=40){
+        for(let x=-310*rand();x<w;x+=342){
+          rect(x,y,340,38,'hsl('+(13+rand()*7)+' 48% '+(41+rand()*11)+'%)');
+          rect(x,y,340,2,'#ffd08c5e');
+          for(let j=0;j<48;j++)rect(x+210*rand(),y+40*rand(),130*rand(),1,
+            j%3?'#ffd38924':'#56213f52');
+          for(const corner of [x+6,x+334])for(const line of [y+5,y+31])disc(corner,line,1.4,'#371729a8');
+        }
+      }
+      const edge=c.createRadialGradient(530,430,115,530,430,556);
+      edge.addColorStop(0,'#ffc2660c');edge.addColorStop(.8,'#48152651');edge.addColorStop(1,'#210e248a');
+      rect(0,0,w,h,edge);
+      for(const x of [330,520,710]){
+        const g=c.createRadialGradient(x,190,0,x,190,214);
+        g.addColorStop(0,'#ffac5eba');g.addColorStop(1,'#ffa26200');
+        rect(0,0,w,h,g);
+      }
+    });
+    cell('staff',0,800,1536,224,'#2d162c',(w,h)=>{
+      c.shadowColor='#ff3f76';c.shadowBlur=23;
+      for(const pad of [9,19]){
+        c.strokeStyle=pad===9?'#f46c8b':'#ffc591';c.lineWidth=4;
+        c.strokeRect(pad,pad,w-2*pad,h-2*pad);
+      }
+      label('B-SIDE',335,153,124,505);
+      rect(613,48,4,128,pink);
+      label('STAFF PICKS',1055,132,107,789,pink);
+      label('★   今  月  の  お  す  す  め   ★',1055,178,34,715);
+    });
+    cell('monitor',1024,0,256,464,'#2b1929',(w,h)=>{
+      for(const [x,y,r] of [[128,100,53],[128,298,111]]){
+        for(const [size,color] of [[1,'#b37150'],[.94,dark],[.85,'#875148'],[.81,'#171629'],[.71,'#463040'],[.3,'#151322']])
+          disc(x,y,r*size,color);
+      }
+      rect(90,425,76,22,'#ffc984');label('STEREO',128,442,18,65,dark);
+      for(let j=2;j<w;j+=5)rect(j,0,2,h,'#ffbc8940');
+      for(let j=2;j<h;j+=6)rect(0,j,w,2,'#ffd9a724');
+    });
+    cell('ticket',1280,0,256,464,'#fff3be',()=>{
+      rect(7,6,242,452,'#fcdaa0');
+      label('B-SIDE',128,65,55,220,dark);
+      label('LISTENING BOOTH',128,98,22,219,dark);
+      for(let x=18;x<240;x+=16)rect(x,126,10,3,dark);
+      for(const [j,song] of records.entries()){
+        label('0'+(j+1)+'    '+song.title,128,179+60*j,28,210,dark);
+      }
+      for(let x=18;x<240;x+=16)rect(x,340,10,3,dark);
+      for(let j=0;j<44;j++)rect(24+j*4.7,379,j%3===0?4:2,46,dark);
+    });
+    cell('mat',1024,464,512,224,'#562337',(w,h)=>{
+      rect(12,14,488,196,'#c34a50');rect(16,18,480,188,'#772638');
+      label('B-SIDE',256,133,112,436);label('S H I M O K I T A Z A W A',256,185,23,390);
+      for(let i=0;i<h;i+=5)rect(0,i,w,2,'#2b17263b');
+    });
+    for(const [i,text] of ['LISTENING','EXIT  ↗'].entries()){
+      cell(i?'exit':'listening',1024+256*i,688,256,112,dark,()=>{
+        c.shadowBlur=12;c.shadowColor=i?'#27c2b2':'#ff2063';
+        c.strokeStyle=i?'#98f3cd':pink;c.lineWidth=4;c.strokeRect(7,7,242,98);
+        label(text,128,i?77:73,i?61:45,215,i?'#c2fff1':cream);
+      });
+    }
+  });
+  const mat=new T.MeshBasicMaterial({map});
+  return (key,x,y,z,w,h,ry=0,rx=0)=>{
+    const plane=panel(x,y,z,w,h,mat,ry,rx);
+    const [u,v,a,b]=cuts[key],uv=plane.geometry.attributes.uv;
+    for(let i=0;i<uv.count;i++)
+      uv.setXY(i,(u+2+uv.getX(i)*(a-4))/1536,1-(v+b-2-uv.getY(i)*(b-4))/1024);
+  };
+}
+
+export function buildRecordShop(kit,scene){
   const {fixed,box,panel,mesh,rod,lit,glow,shadow,turn,up}=kit;
-  const art=shopPrints(kit), x=-4.35;
+  const {art,jackets}=shopPrints(kit), fixture=fixtures(kit), x=-4.35;
   const ink='#191629',blue='#393966',metal='#746780',trim='#58475b';
   const wood='#974848',cherry='#66273a',brass='#db8555';
   const bulb=lit('#fff3be'),pink=lit('#ff6987'),gold=lit('#ffbe72');
   const halo=glow('#ff993b',.4),rose=glow('#ff2663',.42);
 
-  // A little light box behind the storefront, with real shelf depth.
+  // The shop and pavement use the same space. Leave the threshold low
+  // enough to walk across it from the street without a camera jump.
   box(x,4.55,-2,5,3.94,4,blue);
   box(x,6.54,-2,5.1,.12,4.16,ink);
-  box(x,.065,-2,4.98,.13,4,wood);
-  box(x,1.35,-3.92,4.99,2.45,.15,ink);
-  art('back',x,1.355,-3.83,4.8,2.45);
+  box(x,.007,-2,4.98,.02,4,wood);
+  fixture('floor',x,.02,-2,4.974,4,0,up);
+  fixture('mat',-5.09,.024,-.432,1.21,.58,0,up);
+  box(-5.09,.022,0,1.42,.034,.054,brass);
+  box(x,1.29,-3.92,4.99,2.58,.15,ink);
+  art('back',x,1.303,-3.83,4.8,2.55);
   for(const s of [-1,1]){
-    box(x+2.41*s,1.3,-2,.18,2.6,4,cherry);
-    art('back',x+2.305*s,1.35,-1.96,3.82,2.44,-s*turn);
-    for(const y of [.7,1.26,1.82]){
-      box(x+2.14*s,y,-2,.32,.07,3.53,wood);
-      for(let i=0;i<7;i++)art((i+Math.round(y*8))%8,x+2.05*s,y+.245,-3.49+i*.49,.42,.42,-s*turn);
+    box(x+2.41*s,1.29,-2,.18,2.58,4,cherry);
+    art('back',x+2.305*s,1.3,-1.96,3.82,2.53,-s*turn);
+  }
+  // The feature wall. Individual walnut cases, flanking loudspeakers and
+  // a low row of eight open compartments full of records.
+  box(x,.528,-3.64,4.61,1,.436,cherry);
+  for(let i=0;i<8;i++){
+    const a=x+(i-3.5)*.55;
+    for(const y of [.319,.769])art('spines',a,y,-3.407,.517,.393);
+    box(a-.275,.55,-3.398,.027,.901,.053,brass);
+    box(a,.544,-3.373,.103,.035,.012,bulb);
+  }
+  for(const y of [.086,.544,1.019])box(x,y,-3.604,4.64,.052,.493,wood);
+  box(x,.977,-3.381,4.439,.018,.025,gold);
+  for(const s of [-1,1]){
+    const a=x+1.756*s;
+    box(a,1.612,-3.635,.62,1.119,.413,wood);
+    fixture('monitor',a,1.61,-3.422,.583,1.076);
+  }
+  for(let i=0;i<3;i++){
+    const a=x+(i-1)*.87;
+    box(a,1.46,-3.63,.851,.857,.331,ink);
+    box(a,1.46,-3.444,.809,.809,.048,brass);
+    panel(a,1.46,-3.41,.78,.78,jackets[i]);
+    box(a,1.054,-3.377,.801,.018,.035,bulb);
+    box(a,1.882,-3.41,.842,.025,.109,wood);
+  }
+  box(x,2.128,-3.671,2.773,.423,.239,ink);
+  fixture('staff',x,2.128,-3.543,2.733,.398);
+  panel(x,2.129,-3.518,3.319,.639,rose);
+  // Right-hand catalogue shelves. Narrow dividers and lip rails hold
+  // the jackets in place. Centre the lower bins between the uprights.
+  box(-2.223,.365,-1.996,.386,.694,3.55,cherry);
+  for(let j=0;j<6;j++){
+    const z=-3.365+.541*j;
+    art('spines',-2.428,.389,z,.516,.471,-turn);
+    box(-2.438,.37,z-.27,.04,.558,.023,brass);
+  }
+  for(const [row,y] of [.711,1.242,1.773].entries()){
+    box(-2.259,y,-1.99,.432,.063,3.514,wood);
+    box(-2.461,y+.029,-1.99,.04,.023,3.5,gold);
+    for(let i=0;i<7;i++){
+      const z=-3.451+i*.488;
+      box(-2.211,y+.251,z,.137,.442,.45,ink);
+      art((i+2*row+3)%8,-2.312,y+.256,z,.436,.436,-turn,-.109);
     }
   }
-  for(const [j,y] of [.49,1.04,1.61].entries()){
-    box(x,y,-3.66,4.61,.084,.36,wood);
-    box(x,y-.04,-3.5,4.55,.025,.038,gold);
-    for(let i=0;i<9;i++)art((i+3*j)%8,x+(i-4)*.489,y+.258,-3.57,.43,.43,0,-.14);
+  // Listening station above the turntable. The current sleeve stays separate
+  // from the static batch so changing records only swaps one material.
+  box(-6.643,1.57,-1.9,.024,.796,.792,ink);
+  box(-6.613,1.57,-1.9,.032,.748,.748,brass);
+  const sleeve=panel(-6.58,1.57,-1.9,.72,.72,jackets[0],turn,0,scene);
+  box(-6.58,1.197,-1.9,.128,.029,.817,wood);
+  box(-6.61,2.106,-1.9,.08,.242,.731,ink);
+  fixture('listening',-6.558,2.106,-1.9,.706,.221,turn);
+  panel(-6.553,2.106,-1.9,.981,.384,rose,turn);
+  fixture('ticket',-6.642,1.526,-2.508,.291,.51,turn);
+  for(const z of [-1.275,-2.49]){
+    box(-6.511,2.309,z,.303,.061,.084,metal);
+    rod(-6.371,2.255,z,.074,.129,ink);
+    rod(-6.371,2.184,z,.064,.024,bulb);
+    panel(-6.274,2.17,z,.488,.448,halo,turn);
   }
-  for(const z of [-3.1,-1.31,-.4]){
-    box(x,2.53,z,4.45,.11,.18,ink);
-    box(x,2.47,z,4.29,.048,.14,bulb);
-    panel(x,2.41,z+.11,5.3,.75,halo);
+  // A set of over-ear headphones hangs on the left peg.
+  rod(-6.54,1.767,-1.277,.026,.21,brass).rotation.z=turn;
+  mesh(fixed,new T.TorusGeometry(.135,.017,7,24,Math.PI),ink,-6.485,1.636,-1.277).rotation.y=turn;
+  for(const s of [-1,1]){
+    const z=-1.277+s*.135;
+    box(-6.485,1.58,z,.034,.127,.024,metal);
+    rod(-6.485,1.481,z,.094,.072,ink).rotation.x=turn;
+    rod(-6.485,1.481,z+.04*s,.07,.014,brass).rotation.x=turn;
   }
-  for(const a of [x-2.36,x-.3,x+.58,x+2.36])box(a,1.32,-.006,.105,2.64,.124,ink);
-  // A high counter on the left, with the cash register and turntable.
-  box(-5.49,.555,-1,1.83,.86,.69,cherry);
-  box(-5.49,1.01,-1,1.91,.085,.75,brass);
-  art('spines',-5.49,.72,-.633,1.77,.44);
-  box(-5.95,1.104,-1,.49,.102,.38,ink);
-  box(-5.95,1.23,-1.03,.37,.21,.16,trim).rotation.x=-.15;
-  box(-5.95,1.25,-.934,.3,.088,.031,bulb);
-  box(-5.04,1.1,-1,.56,.09,.41,trim);
-  rod(-5.07,1.156,-1,.184,.028,ink);
-  rod(-5.07,1.176,-1,.047,.022,pink);
-  box(-4.85,1.19,-.96,.02,.02,.24,bulb,-.35);
-  for(const a of [-4.55,-3.91])rod(a,2.34,-.059,.009,.48,ink);
-  box(-4.23,2.057,-.06,.747,.315,.065,ink);
-  art('open',-4.23,2.057,-.02,.71,.28);
-  box(-3.05,.55,-.8,1.48,.86,.54,wood);
-  for(let j=0;j<2;j++){
-    const y=.63+j*.49;
-    box(-3.05,y,-.47,1.54,.07,.24,cherry);
-    for(let i=0;i<3;i++)art((i+3*j+6)%8,-3.53+.48*i,y+.245,-.436,.43,.43,0,-.12);
+  // Track lighting over the aisles, with a line of downlights aimed
+  // towards the display and striped ceiling boards behind them.
+  for(let i=0;i<14;i++)box(x,2.572,-.18-.274*i,4.65,.027,.248,i%2?wood:cherry);
+  for(const z of [-2.911,-1.089]){
+    box(x,2.524,z,4.516,.066,.069,ink);
+    for(const i of [-2,-1,0,1,2]){
+      const a=x+.87*i;
+      rod(a,2.414,z,.093,.175,ink);
+      rod(a,2.325,z,.089,.034,bulb);
+      panel(a,2.298,z+.101,.622,.582,halo);
+      panel(a,2.298,z-.101,.622,.582,halo,Math.PI);
+    }
   }
+  for(const a of [x-2.36,-5.81,-4.37,x+2.36])box(a,1.307,-.006,.095,2.614,.124,ink);
+  for(const a of [-5.41,-4.77])rod(a,2.398,-.059,.009,.388,ink);
+  box(-5.09,2.18,-.059,.747,.315,.065,ink);
+  art('open',-5.09,2.18,-.02,.71,.28);
+  fixture('exit',-5.09,2.18,-.095,.71,.28,Math.PI);
+  // Double-fronted display by the shop window.
+  box(-3.05,.804,-.78,1.565,1.556,.353,cherry);
+  for(let j=0;j<3;j++){
+    const y=.082+j*.503;
+    box(-3.05,y,-.78,1.58,.051,.71,wood);
+    for(const s of [-1,1]){
+      box(-3.05,y+.028,-.78+s*.336,1.54,.022,.023,brass);
+      for(let i=0;i<3;i++)art((i+3*j+(s>0?2:5))%8,-3.538+.488*i,y+.249,-.78+s*.267,.425,.425,s>0?0:Math.PI,-.092);
+    }
+  }
+  box(-3.05,1.59,-.78,1.58,.052,.71,brass);
   // Striped valance, enamel box and a round LP that breaks the silhouette.
   box(x,3.18,.089,4.97,1,.22,ink);
   art('name',x,3.18,.204,4.91,.948);
@@ -211,22 +395,22 @@ export function buildRecordShop(kit){
     const a=bx+.464*(i-1);
     box(a,.944,.419,.39,.347,.526,trim);
     for(let j=0;j<8;j++)box(a,.953+j*.004,.71-j*.079,.39,.346,.024,j%2?wood:brass).rotation.x=-.14;
-    art(i,a,.986,.74,.388,.388,0,-.14);
+    panel(a,.986,.74,.388,.388,jackets[i],0,-.14);
     box(a+.09,1.156,.129,.16,.067,.03,i===1?pink:gold);
   }
   box(bx,.726,.88,1.421,.145,.043,cherry);
   art('new',bx,.726,.908,.334,.134);
   for(const a of [-.54,.54])box(bx+a,.75,.908,.15,.024,.015,bulb);
   // Chalk sandwich board and a potted plant beside the left window.
-  shadow(-5.8,0,.456,1.95,1.34);
-  for(const s of [1,-1])box(-5.578,.46,.43+s*.127,.58,.934,.051,brass).rotation.x=-s*.283;
-  art('sale',-5.578,.477,.59,.511,.787,0,-.283);
-  mesh(fixed,new T.CylinderGeometry(.213,.139,.378,12),wood,-6.112,.192,.407);
-  rod(-6.112,.374,.407,.231,.064,cherry);
+  shadow(-6.274,0,.456,1.372,1.31);
+  for(const s of [1,-1])box(-6.09,.46,.43+s*.127,.58,.934,.051,brass).rotation.x=-s*.283;
+  art('sale',-6.09,.477,.59,.511,.787,0,-.283);
+  mesh(fixed,new T.CylinderGeometry(.213,.139,.378,12),wood,-6.48,.192,.407);
+  rod(-6.48,.374,.407,.231,.064,cherry);
   for(let i=0;i<23;i++){
     const t=i*2.4,r=.06+i*.008;
     const leaf=mesh(fixed,new T.OctahedronGeometry(1),i%2?'#267277':'#45a789',
-      -6.112+r*Math.sin(t),.597+.112*Math.cos(i),.406+r*Math.cos(t));
+      -6.48+r*Math.sin(t),.597+.112*Math.cos(i),.406+r*Math.cos(t));
     leaf.scale.set(.081,.291,.043);leaf.rotation.set(.19+r*3,t,0,'YXZ');
   }
   // Upstairs apartment and metal balcony.
@@ -263,4 +447,5 @@ export function buildRecordShop(kit){
   box(-1.83,5.26,-2.71,.1,1.361,1.432,ink);
   art('pane1',-1.77,5.26,-2.71,1.349,1.27,turn);
   for(let i=0;i<8;i++)box(-1.718,5.26,-2.12-i*.17,.037,1.318,.029,ink);
+  return index=>{sleeve.material=jackets[index]??jackets[0];};
 }

@@ -266,6 +266,8 @@ export function createStudioSound() {
       if(audition!==session)return;
       if(audio.state!=='running'){stopPreview();return false;}
       const player=playOnce(audio,gain,recordSide(pattern));
+      session.start=audio.currentTime;
+      session.duration=player.buffer.duration;
       player.onended=()=>{
         if(audition!==session)return;
         stopPreview();
@@ -277,6 +279,10 @@ export function createStudioSound() {
       stopPreview();return false;
     }
   }
+  function previewProgress(){
+    if(!audition?.duration)return 0;
+    return Math.min(1,(audition.audio.currentTime-audition.start)/audition.duration);
+  }
   function endCue(){
     if(!effect)return;
     effect.stop();effect.disconnect();effect=null;
@@ -286,5 +292,5 @@ export function createStudioSound() {
     endCue();
     effect=playOnce(context,master,streetCue(name));
   }
-  return { start, stopPreview, preview, cue, endCue, setTracks, setLevel, setVolume, setMelody, meters, getStem, stop, dispose };
+  return { start, stopPreview, preview, previewProgress, cue, endCue, setTracks, setLevel, setVolume, setMelody, meters, getStem, stop, dispose };
 }
