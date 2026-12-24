@@ -31,6 +31,7 @@ function release(scene) {
   const materials = new Set();
   scene.traverse(obj => {
     if(obj.isReflector)obj.getRenderTarget().dispose();
+    if(obj.isInstancedMesh)obj.dispose();
     obj.geometry?.dispose();
     if (obj.material) materials.add(obj.material);
   });
@@ -59,7 +60,7 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
   const raycaster=new T.Raycaster(), cursor=new T.Vector2(), projected=new T.Vector3();
   // Drop to the movement resolution during a sweep, then draw one sharp
   // stationary frame. No inertia, perpetual animation or delayed aiming.
-  let previousView, turnTimer=0;
+  let previousView, turnTimer=0, slide=null;
   function finishTurn(){
     clearTimeout(turnTimer);
     turnTimer=0;
@@ -71,6 +72,7 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     request();
   },turn(dx,dy){
     if(!(dx||dy)||drag)return;
+    slide=null;
     const gain=.0026*sensitivity()/100/camera.zoom;
     player.yaw-=dx*gain;
     player.pitch=clamp(player.pitch-dy*gain*.82,-1.32,1.17);
@@ -113,11 +115,20 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     return pick(raycaster);
   }
   function positionCamera(){
-    camera.position.set(player.x,(player.seated?(layout.seatHeight??1.04):1.51)+layout.stageY(player.z),player.z);
+    const seatHeight=layout.seats&&player.z===layout.seat.z ? 1.3 : layout.seatHeight??1.04;
+    camera.position.set(player.x,(player.seated?seatHeight:1.51)+layout.stageY(player.z),player.z);
     camera.rotation.set(player.pitch,player.yaw,0,'YXZ');
   }
-  function draw(){
+  function draw(now){
     positionCamera();
+    // Only the camera slides between neighbouring stools. The player already
+    // owns the destination pose, so saves and input can finish immediately.
+    if(slide){
+      const t=reduced||!Number.isFinite(now)?1:T.MathUtils.smootherstep(now-slide.start,0,slide.duration);
+      if(t===1)slide=null;
+      else camera.position.x+=slide.dx*(1-t);
+      previousView=null;
+    }
     renderer.render(scene,camera);
     projectTargets();
   }
@@ -152,6 +163,7 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     focus(canvasTarget);
   }
   function lens(value){
+    slide=null;
     composing=value>0;
     camera.zoom=composing?value:1;
     camera.updateProjectionMatrix();
@@ -209,7 +221,9 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     const side=key('KeyD')-key('KeyA')+stickX;
     const turn=key('ArrowLeft')-key('ArrowRight'), tilt=key('ArrowUp')-key('ArrowDown');
     const walking=!!(forward||side||turn||tilt);
-    const active=walking||!!drag?.moved||!!turnTimer;
+    if(walking||drag?.moved)slide=null;
+    const sliding=!!slide;
+    const active=walking||!!drag?.moved||!!turnTimer||sliding;
     if (walking) {
       player.yaw+=turn*dt*1.85;
       player.pitch=clamp(player.pitch+tilt*dt*1.22,-1.32,1.17);
@@ -227,8 +241,8 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     const wet=room.rain.advance(now,reduced);
     const animating=room.animate(reduced?Infinity:now);
     room.react?.(audio);
-    draw();
-    if(walking||animating||wet) request();
+    draw(now);
+    if(walking||animating||wet||sliding) request();
     else {
       previous=0;
       // Share a single nonblocking repaint budget. A window outside the
@@ -243,7 +257,9 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
   }
   function stand(){
     if (!player.seated) return;
-    [player.x,player.z]=player.seated==='nook'?layout.nookExit:layout.stand;
+    slide=null;
+    if(layout.seats)player.z=layout.stand[1];
+    else [player.x,player.z]=player.seated==='nook'?layout.nookExit:layout.stand;
     player.seated=false;
   }
   function sit(where=true){
@@ -268,7 +284,7 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     if(e.code==='KeyF'){
       e.preventDefault();
       if(e.repeat)return;
-      if(player.seated){action('couch');return;}
+      if(player.seated){action('stand');return;}
       // A key can land between the last pointer event and the next frame.
       // Resolve both the visible command and the exact cassette/photo slot
       // with the current camera, never the last projected marker's ray.
@@ -358,6 +374,7 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     drag=null; tapped=''; held.clear();releaseStick();previous=0;
   }
   function pause(value) {
+    if(value)slide=null;
     paused=value;
     input.pause(value);
     cancelBeat();
@@ -383,7 +400,19 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     },
     depart(){const ok=room.depart?.(reduced);if(ok)request();return ok;},
     record(index,clock=null){room.record?.(index,clock);request();},
-    drink(index){room.drink?.(index);request();},
+    meal(index,seat,drink,sitDown=false){
+      if(sitDown){
+        const target=layout.seats[seat];
+        const dx=player.x-target.x;
+        const facing=Math.cos(player.yaw-target.yaw)>.96&&Math.abs(player.pitch-target.pitch)<.25;
+        slide=player.seated&&!reduced&&dx&&facing
+          ? {dx,start:performance.now(),duration:Math.abs(dx)>1?680:460} : null;
+        Object.assign(player,target,{seated:true});
+        resetInput();
+      }
+      room.meal(index,seat,drink,sitDown&&!reduced);
+      request();
+    },
     weather(on){room.rain.set(on);request();},
     teleport(name) {
       setPose(name);

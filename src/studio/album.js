@@ -28,13 +28,16 @@ function snapshot(record) {
       typeof label !== 'string' || !label.trim() || label.length > 80 ||
       !(blob instanceof Blob) || blob.type !== 'image/png' || !blob.size ||
       blob.size > 12 * 1024 * 1024) return null;
+  const stool=outside&&[0,1,2].includes(record.stool)?record.stool:1;
+  const meal=outside&&[0,1,2].includes(record.meal)?record.meal:null;
   if (seated) {
-    const seat = seated === 'nook' ? open && layout.nook : layout.seat;
+    const seat = seated === 'nook' ? open && layout.nook :
+      outside&&meal!==null&&z!==street.seat.z ? layout.seats[stool] : layout.seat;
     if (!seat || x !== seat.x || z !== seat.z) return null;
   }
   const drink=outside&&[0,1,2].includes(record.drink)?record.drink:-1;
   const disc=outside&&[0,1,2].includes(record.disc)?record.disc:0;
-  return {home:atHome,street:outside,drink,disc,look,rain,open,zoom,pose:{x,z,yaw,pitch,seated},label,blob};
+  return {home:atHome,street:outside,drink,disc,meal,stool,look,rain,open,zoom,pose:{x,z,yaw,pitch,seated},label,blob};
 }
 
 function openAlbum() {

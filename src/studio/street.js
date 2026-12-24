@@ -8,6 +8,8 @@ import { buildRecordShop } from './recordShop.js';
 import { insideShop } from './streetLayout.js';
 import { buildTurntable } from './turntable.js';
 import { createShutters } from './shutters.js';
+import { buildBowls } from './sobaBowls.js';
+import { buildSteam } from './sobaSteam.js';
 import { buildSobaShop } from './sobaShop.js';
 import { buildRailway } from './railway.js';
 import { buildRoad } from './pavement.js';
@@ -199,7 +201,7 @@ function drizzle(scene,road){
   for(let i=0;i<1650;i++){
     const x=Math.random()*14-7,z=Math.random()*21-7,y=Math.random()*8;
     // Cull whole drops, including their slant, under the shop roof.
-    if(z<.65&&x< -1.85)continue;
+    if((z<.65&&x< -1.85)||(z<1.04&&x>1.56))continue;
     particles.push(x,y,z,x,y+.16,z);
   }
   const geometry=new T.BufferGeometry();
@@ -257,6 +259,7 @@ export function buildRoom(scene){
   const updateSleeve=buildRecordShop(kit,scene);
   const deck=buildTurntable(kit,scene);
   buildSobaShop(kit);
+  const bowls=buildBowls(kit,scene), steam=buildSteam(scene);
   buildVenueFront(kit);
   const drink=buildDrink(kit,scene);
   const train=buildRailway(kit,scene);
@@ -285,7 +288,12 @@ export function buildRoom(scene){
       deck.set(index,0);
       road.invalidate();
     },
-    drink(index){drink.set(index);road.invalidate();},
+    meal(index,seat,flavour,fresh){
+      bowls.set(index,seat);
+      drink.set(flavour,seat);
+      steam.serve(seat,fresh);
+      road.invalidate();
+    },
     depart(reduced){
       if(start!==null)return false;
       if(reduced){
@@ -299,6 +307,7 @@ export function buildRoom(scene){
       return true;
     },
     animate(now){
+      steam.advance(now);
       if(playhead){
         // In reduced motion just show the needle down, then at rest.
         spinning=Number.isFinite(now);
@@ -311,6 +320,6 @@ export function buildRoom(scene){
       if(t===1)start=null;
       return false;
     },
-    moving:()=>start!==null||spinning,
+    moving:()=>start!==null||spinning||steam.active(),
   };
 }
