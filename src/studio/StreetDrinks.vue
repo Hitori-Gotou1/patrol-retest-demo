@@ -1,9 +1,10 @@
 <script setup>
 import { ref } from 'vue';
+import { dishes, seats } from './sobaMenu.js';
 import { drinks, drawLabel } from './streetDrinks.js';
 
-const props=defineProps({drink:{type:Number,default:-1}});
-const emit=defineEmits(['pick']);
+const props=defineProps({order:Object,drink:{type:Number,default:-1}});
+const emit=defineEmits(['pick','back']);
 const selected=ref(props.drink);
 const vCan={
   mounted(canvas,{value}){
@@ -16,6 +17,10 @@ const vCan={
 
 <template>
   <div class="soda-rack">
+    <div v-if="order" class="soda-order">
+      <button type="button" @click="emit('back')">‹ 返回食券</button>
+      <span>{{ seats[order.seat] }} · {{ dishes[order.dish].name }}</span>
+    </div>
     <div class="soda-options" role="group" aria-label="选择汽水口味">
       <button v-for="(item,i) in drinks" :key="item.label" type="button" class="soda-select"
         :aria-pressed="selected===i" @click="selected=i">
@@ -27,15 +32,25 @@ const vCan={
       </button>
     </div>
     <div class="soda-footer">
-      <span aria-live="polite">{{ drinks[selected]?'已选 · '+drinks[selected].name:'挑一罐冰汽水' }}</span>
+      <button v-if="order&&drink>=0" type="button" class="soda-clear" @click="emit('pick',-1)">只要荞麦面</button>
+      <span v-else aria-live="polite">{{ drinks[selected]?'已选 · '+drinks[selected].name:'挑一罐冰汽水' }}</span>
       <button type="button" class="soda-take" :disabled="!drinks[selected]" @click="emit('pick',selected)">
-        带去面摊 <span aria-hidden="true">→</span>
+        {{ order?'一起上桌':'带去面摊' }} <span aria-hidden="true">→</span>
       </button>
     </div>
   </div>
 </template>
 
 <style scoped>
+.soda-order{display:flex;align-items:center;justify-content:space-between;gap:5px;color:#ffddaa;margin-bottom:9px;font-size:13px}
+.soda-footer .soda-clear{padding-inline:7px;font-size:13px;color:#ffddaa}
+.soda-order button{padding-inline:9px;background:transparent;font-size:13px}
+@media(max-height:480px) and (min-width:520px){
+  .soda-rack:has(.soda-order){display:grid;grid-template-columns:1.4fr 1fr;gap:6px 12px;margin-top:2px}
+  .soda-rack:has(.soda-order) .soda-options{grid-area:1/1/span 2/2;padding:0}
+  .soda-rack:has(.soda-order) .soda-can{height:26dvh}
+  .soda-order,.soda-rack:has(.soda-order) .soda-footer{flex-direction:column;justify-content:center;gap:6px;margin:0}
+}
 .soda-rack {
   --tin:linear-gradient(90deg,#929bb5,#fff 25%,#e5e2e9 47%,#8e8aa1 82%,#e5f8ff);
   margin-top:10px;

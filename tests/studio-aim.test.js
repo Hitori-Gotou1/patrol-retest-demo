@@ -58,3 +58,17 @@ test('both sides of the shop doorway, three jackets and deck are separate target
   assert.notEqual(aim(counter,street.anchors.train),'train');
   assert.notEqual(aim(counter,street.anchors.return),'return');
 });
+
+test('stool and bowl are picked together from the soba guide stop',()=>{
+  const {pick}=createTargets(street);
+  const ray=new Raycaster();
+  const [,x,z]=street.presets.couch;
+  ray.ray.origin.set(x,1.51,z);
+  for(const id of ['cornerSeat','couch','lanternSeat']){
+    const [cx]=street.anchors[id];
+    for(const pos of [street.anchors[id],[cx,1.09,.22],[cx,1.52,.04]]){
+      ray.ray.direction.fromArray(pos).sub(ray.ray.origin).normalize();
+      assert.equal(pick(ray),id);
+    }
+  }
+});

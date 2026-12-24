@@ -110,3 +110,26 @@
   }
   .studio-view:not([data-input=touch]) .finder-base .shutter {width:46px;height:46px}
 }
+
+.prints figure.souvenir{padding:0}
+.prints .ticket-toggle{color:#ffddaa;border-color:#cc916e;background:#442537;font-weight:700}
+.prints .ticket-toggle[aria-pressed=true]{color:#321c27;background:#ffedcb}
+@media(max-width:799px) and (min-height:611px),(max-width:524px){
+  .prints:has(.ticket-toggle) .view-album{grid-column:1/-1}
+  .prints:has(.ticket-toggle) .snapshot{max-height:min(55dvh,calc(92dvh - 311px))}
+  .prints:has(.ticket-toggle) .souvenir .snapshot{max-height:min(63dvh,calc(92dvh - 277px))}
+}
+@media(max-height:510px) and (min-width:525px){
+  .prints.reviewing:has(.ticket-toggle){grid-template-columns:minmax(0,1fr) 224px}
+  .prints:has(.ticket-toggle) .print-tools{grid-template-columns:1fr 1fr}
+  .prints:has(.ticket-toggle) .print-tools :is(button,a){font-size:12px}
+  .prints:has(.ticket-toggle) .view-album{grid-column:1/-1}
+  .prints:has(.ticket-toggle) .snapshot{max-height:calc(93dvh - 116px)}
+}
+@media(max-width:524px) and (max-height:660px){
+  .studio-sheet > div:has(.ticket-toggle){padding:5px 10px 8px}
+  .prints.reviewing:has(.ticket-toggle){margin-top:4px}
+  .prints:has(.ticket-toggle) .print-tools{margin-top:7px;gap:5px}
+  .prints:has(.ticket-toggle) figcaption{height:26px}
+  .prints:has(.ticket-toggle) .print-warning{margin:0;line-height:1.4}
+}

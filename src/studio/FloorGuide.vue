@@ -7,7 +7,7 @@ const props=defineProps({
 });
 defineEmits(['jump','sensitivity']);
 const hint=computed(()=>{
-  if(props.outside)return props.desktop?'走进 B-SIDE，对准封套按 F 选碟。试听台前按 F 试听，G 换碟。':'从 OPEN 门牌下走进唱片行，点墙上的封套挑唱片，再到左手边试听。';
+  if(props.outside)return props.desktop?'唱片店按 F 选碟，试听台按 G 换碟。面摊按 F 入座，G 点单。':'进唱片行点封套选碟。去面摊点红凳入座，点「选面换座」搭配汽水。';
   if(props.home)return props.desktop?'对准窗户按 F 切换昼夜。拍好的照片能挂在门边。':'点窗切换昼夜，点雨云看雨。相机拍好的照片能挂在门边。';
   return props.desktop?'对准音箱按 F 开合奏，对准招牌按 F 换灯光。':'点音箱开合奏，点招牌换灯光。沙发后面的街窗可以看雨。';
 });

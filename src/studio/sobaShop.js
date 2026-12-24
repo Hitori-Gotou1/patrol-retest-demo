@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { print } from './prints.js';
 import { drinks } from './streetDrinks.js';
+import { dishes, seatX } from './sobaMenu.js';
 
 const displayCans=[
   ...drinks.map(({label,color})=>[label,color]),['抹茶','#35895f'],
@@ -41,12 +42,14 @@ function shopPrint(c) {
   }
   // The menu board is read up close from the bar seats.
   fill(0,576,1024,288,'#7a3026');
-  ['かけそば','月見そば','山菜そば','きつね','天ぷら','かき揚げ','冷やし','麦茶'].forEach((name,i)=>{
+  const menu=[{jp:'かけそば',price:420},dishes[0],{jp:'山菜そば',price:570},
+    dishes[2],dishes[1],{jp:'かき揚げ',price:620},{jp:'冷やし',price:550},{jp:'麦茶',price:150}];
+  menu.forEach(({jp,price},i)=>{
     const x=128*i;
     fill(x+6,578,116,282,fade(576,288,'#ffa563','#ffebae','#ffdaa1'));
     disc(x+64,589,4,ink);
-    [...name].forEach((ch,j)=>text(ch,x+64,642+47*j,43,ink,88));
-    text('¥'+[420,520,570,530,720,620,550,150][i],x+64,844,34,'#a32e30',103,'sans-serif');
+    [...jp].forEach((ch,j)=>text(ch,x+64,642+47*j,43,ink,88));
+    text('¥'+price,x+64,844,34,'#a32e30',103,'sans-serif');
   });
   fill(1024,576,512,288,fade(576,288,'#9b1536','#ff5339','#ff9251','#ff4c30','#ac1a35'));
   for(let y=582;y<864;y+=13){
@@ -84,15 +87,114 @@ function shopPrint(c) {
     c.save();c.translate(1280,1232);c.rotate(i*Math.PI*.25);fill(-2,-228,4,225,'#868294');c.restore();
   }
   disc(1280,1232,33,'#9095ac');
-  fill(0,1172,512,364,fade(1172,364,'#ea5d2b','#ffb852','#ffe598','#ec8241','#86363a'));
+  fill(0,1172,512,364,fade(1172,364,'#a33939','#fca760','#ffc06b','#ad513a','#58223a'));
   for(let y=1173;y<1536;y+=27)fill(0,y,512,2,'#9634344a');
   for(let x=0;x<512;x+=64)fill(x,1173,2,363,'#98313a46');
   fill(512,1172,512,364,fade(1172,364,'#393556','#685071','#cc7777'));
   for(let i=0;i<75;i++)fill(512+i*73%495,1173,5,363,'#2c275125');
 }
 
+// Small prints seen from the stools. One draw covers all three trays, wood,
+// condiment labels, folded cloths, pot reflections and chopstick sleeves.
+function counterPrints({mesh,fixed}){
+  const cuts={};
+  const map=print(1536,1024,c=>{
+    const paper='#ffefc4',red='#b43736',navy='#312039';
+    const fill=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h);};
+    function text(s,x,y,size,color,w){
+      c.font='900 '+size+'px serif';c.fillStyle=color;c.textAlign='center';c.fillText(s,x,y,w);
+    }
+    function cell(id,x,y,w,h,bg,draw){
+      cuts[id]=[x,y,w,h];
+      c.save();c.translate(x,y);c.beginPath();c.rect(0,0,w,h);c.clip();
+      fill(0,0,w,h,bg);draw(w,h);c.restore();
+    }
+    // A warm pool of light on each run of cedar, interrupted by fine knots.
+    cell('counter',0,0,1536,432,'#bf6537',(w,h)=>{
+      for(const x of [254,700,1153]){
+        const g=c.createRadialGradient(x,240,30,x,240,360);
+        g.addColorStop(0,'#ffd38a');g.addColorStop(1,'#f0994a00');fill(0,0,w,h,g);
+      }
+      let seed=68;
+      const rnd=()=> (seed=seed*16807%2147483647)/2147483647;
+      for(let i=0;i<820;i++){
+        const x=rnd()*1840-304,y=rnd()*h,len=88+270*rnd();
+        c.beginPath();c.moveTo(x,y);
+        c.bezierCurveTo(x+len*.5,y+5-rnd()*10,x+len*.8,y-9+rnd()*18,x+len,y+3);
+        c.lineWidth=.35+rnd()*1.35;c.strokeStyle=i%3?'#671b282b':'#ffe39654';c.stroke();
+      }
+      for(const y of [84,205,331]){
+        fill(0,y,w,2,'#823d2c8f');fill(0,y+2,w,1.5,'#ffda9e7b');
+      }
+      fill(0,h-6,w,3,'#ffdd9d');
+    });
+    // Indigo seigaiha pattern on dark lacquer. The shallow inset makes the
+    // dishes read separately from the cedar bar under the amber lamps.
+    cell('tray',0,432,768,592,'#311d2d',(w,h)=>{
+      for(let row=0;row<26;row++)for(let j=-1;j<=10;j++){
+        const x=j*80+(row%2)*40,y=26*row;
+        for(const r of [40,33,26,19,12]){
+          c.beginPath();c.arc(x,y,r,Math.PI,2*Math.PI);
+          c.fillStyle='#302034';c.fill();c.strokeStyle='#614052';c.lineWidth=2;c.stroke();
+        }
+      }
+      const g=c.createLinearGradient(0,0,w,h);
+      g.addColorStop(0,'#271830a8');g.addColorStop(.6,'#0f0b18a8');g.addColorStop(1,'#c973461e');
+      fill(0,0,w,h,g);
+      for(const n of [6,18,28]){
+        c.strokeStyle=n===6?'#ca4837':n===18?'#f09e55':'#b8674f';
+        c.lineWidth=n===6?12:2;c.strokeRect(n,n,w-2*n,h-2*n);
+      }
+    });
+    cell('sleeve',768,432,512,112,paper,(w,h)=>{
+      for(const x of [0,26,37])fill(x,0,x?4:18,h,red);
+      fill(w-22,0,10,h,red);
+      text('夜鳴きそば',253,80,71,navy,321);text('★',449,79,56,red,54);
+    });
+    cell('cloth',1280,432,256,448,'#ebe0c4',(w,h)=>{
+      for(let k=0;k<w;k+=4)fill(k,0,1,h,'#78433822');
+      for(let y=0;y<h;y+=6)fill(0,y,w,1,'#98584320');
+      for(const y of [21,42,h-49,h-28])fill(0,y,w,8,'#576996');
+      c.beginPath();c.arc(128,218,66,0,Math.PI*2);c.fillStyle=red;c.fill();
+      text('夜',128,251,94,paper,110);
+    });
+    cell('steel',768,544,512,192,navy,(w,h)=>{
+      const g=c.createLinearGradient(0,0,w,0);
+      for(const [t,color] of [[0,'#573b51'],[.32,'#493543'],[.356,'#f7aaa0'],[.39,'#8b625b'],
+        [.43,'#6b555d'],[.54,'#afa198'],[.566,'#ffe3b7'],[.59,'#a38c86'],[.68,'#563341'],[1,'#573b51']])
+        g.addColorStop(t,color);
+      fill(0,0,w,h,g);
+      for(let i=0;i<h;i+=3)fill(0,i,w,1,'#ffe3b821');
+      fill(0,0,w,6,'#ffdebc');fill(0,h-12,w,5,'#3b2534');
+    });
+    for(const [i,name] of ['七味','醤油','つゆ','生姜'].entries()){
+      cell(name,768+128*i,736,128,288,i%2?'#f4c972':paper,(w,h)=>{
+        const ink=i%2?navy:red;
+        for(const y of [12,273])fill(0,y,w,4,ink);
+        text('★',64,57,36,ink,76);
+        text(name[0],64,142,85,ink,93);text(name[1],64,235,85,ink,93);
+      });
+    }
+    for(let i=0;i<3;i++){
+      cell('seat'+i,1280+85*i,880,85,144,navy,(w,h)=>{
+        fill(0,6,w,h-12,red);text('0'+(i+1),42,96,62,paper,72);
+      });
+    }
+  });
+  const material=new T.MeshBasicMaterial({map});
+  return (id,x,y,z,w,h,rx=0,geometry=new T.PlaneGeometry(w,h))=>{
+    const [u,v,a,b]=cuts[id],uv=geometry.attributes.uv;
+    for(let i=0;i<uv.count;i++)
+      uv.setXY(i,(u+2+(a-4)*uv.getX(i))/1536,1-(v+b-2-(b-4)*uv.getY(i))/1024);
+    const o=mesh(fixed,geometry,material,x,y,z);
+    o.rotation.x=rx;
+    return o;
+  };
+}
+
 export function buildSobaShop(kit){
-  const {fixed,box,rod,cable,mesh,panel,shadow,lit,glow,turn}=kit;
+  const {fixed,box,rod,cable,mesh,panel,shadow,lit,glow,turn,up}=kit;
+  const surface=counterPrints(kit);
   const ink='#241c32',wall='#554660',edge='#978699',timber='#813d34',red='#b02d3f';
   const amber=lit('#ee8537'),ivory=lit('#ffedbf'),cedar=lit('#b65a30');
   const blue=lit('#2a638f'),cold=lit('#a5faff'),wine=lit('#d84636');
@@ -139,24 +241,59 @@ export function buildSobaShop(kit){
     box(5,y,-1.806,3.13,.047,.32,cedar);
     box(5,y-.027,-1.65,3.12,.02,.023,timber);
   }
-  box(5,.55,-1.61,3.1,.9,.72,timber);
+  // Panelling and iron drawer pulls below the kitchen worktop.
+  box(5,.55,-1.61,3.1,.9,.72,ink);
+  for(let i=0;i<6;i++){
+    const x=3.735+.509*i;
+    box(x,.532,-1.233,.487,.832,.029,timber);
+    box(x,.803,-1.21,.429,.217,.018,cedar);
+    box(x,.822,-1.18,.192,.028,.046,ink);
+    box(x,.839,-1.18,.192,.006,.046,edge);
+  }
   box(5,1,-1.57,3.1,.052,.8,edge);
-  for(let i=0;i<15;i++){
-    const x=3.66+.192*i;
-    if(i%5===1 || i===12){
-      for(let j=0;j<5;j++)rod(x,1.444+j*.028,-1.817,.082,.021,ivory);
+  box(5,1.024,-1.166,3.1,.009,.013,ivory);
+  // Different sizes and lip colours break up the long line of dishes.
+  const stack=(x,y,z,r,count)=>{
+    for(let i=0;i<count;i++){
+      const cy=y+i*.029;
+      mesh(fixed,new T.CylinderGeometry(r,.65*r,.061,16),ivory,x,cy+.031,z);
+      rod(x,cy+.051,z,r,.009,i%3===2?wine:wall);
+    }
+  };
+  for(const i of [1,4,8,9,13])stack(3.66+.192*i,1.424,-1.807,.084,i%3+4);
+  for(const i of [0,2,3,5,6,7,10,11,12,14]){
+    const x=3.66+.192*i,h=.14+.019*(i%4);
+    rod(x,1.424+h/2,-1.798,.058,h,i%3===1?timber:ink);
+    rod(x,1.49+h,-1.798,.026,.141,ink);
+    rod(x,1.54+h,-1.798,.031,.031,wine);
+    surface(['つゆ','醤油','生姜','七味'][i%4],x,1.507,-1.739,.075,.12);
+  }
+  // Stockpots, a ladle and two noodle baskets sit on a long black hob.
+  box(5,1.055,-1.489,2.02,.055,.521,ink);
+  for(const x of [4.311,5.584]){
+    const h=x<5?.256:.187;
+    surface('steel',x,1.083+h/2,-1.482,0,0,0,new T.CylinderGeometry(.209,.195,h,28)).rotation.y=Math.PI;
+    rod(x,1.083+h,-1.482,.217,.012,edge);
+    rod(x,1.091+h,-1.482,.204,.01,ink);
+    for(const d of [-1,1])box(x+d*.232,1.04+h,-1.482,.095,.026,.044,ink);
+    if(x<5){
+      rod(x,1.103+h,-1.482,.215,.019,edge);
+      rod(x,1.129+h,-1.482,.047,.035,ink);
     }else{
-      rod(x,1.52,-1.798,.055,.196,i%3?ink:timber);
-      rod(x,1.529,-1.798,.056,.101,i%2?ivory:amber);
-      rod(x,1.655,-1.798,.026,.096,ink);
-      rod(x,1.702,-1.798,.032,.031,wine);
+      rod(x+.109,1.34,-1.457,.015,.31,edge).rotation.z=-.482;
+      rod(x+.164,1.445,-1.457,.021,.104,red).rotation.z=-.482;
     }
   }
-  for(const x of [4.07,4.68,5.39,5.9]){
-    rod(x,1.137,-1.51,.2,.217,wall);
-    rod(x,1.245,-1.51,.211,.024,edge);
-    rod(x,1.274,-1.51,.049,.049,ink);
-    for(const d of [-1,1])box(x+d*.218,1.179,-1.51,.087,.032,.04,ink);
+  for(const x of [4.794,5.111]){
+    rod(x,1.19,-1.494,.119,.212,wall);
+    for(let i=0;i<6;i++)rod(x,1.106+i*.036,-1.494,.121,.009,edge);
+    rod(x,1.301,-1.494,.125,.012,ivory);
+    rod(x,1.309,-1.494,.115,.008,ink);
+    rod(x+.127,1.332,-1.494,.014,.274,cedar).rotation.z=-.207;
+  }
+  for(const x of [3.711,6.231]){
+    stack(x,1.027,-1.45,.135,6);
+    stack(x+(x<5?.185:-.185),1.027,-1.3,.087,3);
   }
   for(const x of [3.8,5.03,6.19]){
     rod(x,2.562,-.94,.008,.39,ink);
@@ -188,48 +325,65 @@ export function buildSobaShop(kit){
     for(const s of [-1,1])box(x+.18*s,2.559,.392,.047,.117,.034,wine);
   }
   for(const x of [3.316,6.631])lamp(x,2.138,.683);
-  panel(4.93,1.72,.165,3.93,2.48,warm);
-  panel(4.93,1.72,-.205,3.4,2.5,warm);
-  // Timber bar, red lacquer stools and the house special, tsukimi soba.
+  panel(4.93,1.82,-.784,3.44,1.96,glow('#ff6d28',.18));
+  // Lacquer trays on the cedar bar. Keep the right-hand side of each
+  // tray clear for a drink and the middle clear for the separate bowls.
   box(5,.41,.026,3.06,.82,.613,timber);
   for(let i=0;i<21;i++)box(3.542+i*.145,.436,.349,.074,.763,.04,cedar);
   box(5,.16,.372,3.05,.095,.04,ink);
   box(5,.857,.133,3.184,.086,.873,cedar);
-  box(5,.902,.133,3.184,.02,.873,amber);
-  box(5,.89,.57,3.186,.021,.008,timber);
-  for(const x of [3.93,4.85,5.80]){
+  box(5,.901,.133,3.184,.02,.873,timber);
+  surface('counter',5,.912,.133,3.184,.873,up);
+  box(5,.904,.57,3.186,.005,.008,amber);
+  box(5,.83,.57,3.186,.012,.008,timber);
+  for(const [index,x] of seatX.entries()){
     rod(x,.065,.93,.176,.073,ink);
     rod(x,.27,.93,.046,.434,wall);
     rod(x,.48,.93,.21,.058,ink);
     rod(x,.534,.93,.208,.079,red);
+    rod(x,.52,.93,.21,.006,amber);
+    mesh(fixed,new T.TorusGeometry(.178,.004,5,24),wine,x,.574,.93).rotation.x=turn;
     mesh(fixed,new T.TorusGeometry(.13,.011,5,16),edge,x,.211,.93).rotation.x=turn;
     shadow(x,.002,.93,.6,.59);
-    box(x,.921,.249,.642,.015,.434,ink);
-    mesh(fixed,new T.CylinderGeometry(.16,.08,.128,24),ivory,x,.995,.239);
-    rod(x,1.058,.239,.161,.012,wine);
-    rod(x,1.066,.239,.149,.007,timber);
-    // Noodle curls, sliced scallions, nori and an egg.
-    for(let j=0;j<5;j++){
-      const noodle=mesh(fixed,new T.TorusGeometry(.068,.006,4,16,Math.PI*1.39),amber,
-        x+Math.cos(j*6.88)*.038,1.074+j*.001,.24+Math.sin(j*6.88)*.041);
-      noodle.rotation.set(turn,-.068,j*2.54);
+    shadow(x,.905,.246,.978,.738);
+    box(x,.922,.254,.728,.018,.555,ink);
+    surface('tray',x,.932,.254,.726,.553,up);
+    for(const d of [-1,1]){
+      box(x,.938,.254+d*.277,.737,.016,.009,red);
+      box(x+d*.364,.938,.254,.009,.016,.553,red);
+      box(x,.946,.254+d*.277,.724,.002,.004,wine);
+      box(x+d*.364,.946,.254,.004,.002,.553,wine);
     }
-    const egg=mesh(fixed,new T.SphereGeometry(.061,12,8),ivory,x-.031,1.081,.229);
-    egg.scale.set(1.1,.25,.92);
-    mesh(fixed,new T.SphereGeometry(.034,12,8),amber,x-.036,1.092,.235).scale.y=.75;
-    for(let j=0;j<7;j++)rod(x+.068+.032*Math.sin(j*3.6),1.083,.22+.031*Math.cos(j*2.31),.012,.014,'#639547');
-    box(x+.031,1.099,.143,.091,.076,.009,ink,-.41).rotation.x=-.21;
-    for(const d of [-1,1])box(x,.941,.425+d*.01,.32,.008,.008,ivory);
-    if(x===4.85)continue; // Leave room for the can from the machine.
-    rod(x+.235,.993,.215,.055,.126,edge);
-    rod(x+.235,1.056,.215,.047,.004,timber);
+    // A folded tenugui and a vermilion chopstick rest.
+    box(x-.255,.938,.21,.104,.011,.203,ivory);
+    box(x-.255,.946,.21,.099,.005,.196,ivory);
+    surface('cloth',x-.255,.949,.21,.099,.196,up);
+    box(x-.139,.94,.465,.034,.015,.06,wine);
+    for(const d of [-1,1]){
+      box(x-.139,.948,.465+d*.026,.034,.007,.008,amber);
+      box(x-.018,.954,.465+d*.011,.398,.01,.01,ivory);
+      box(x-.018,.953,.465+d*.011+.004,.398,.003,.003,amber);
+    }
+    box(x+.077,.954,.465,.211,.016,.046,ivory);
+    surface('sleeve',x+.077,.963,.465,.211,.046,up);
+    surface('seat'+index,x,.865,.574,.057,.065);
   }
-  for(const x of [4.389,5.336,6.198]){
-    rod(x,1.012,.009,.048,.201,ink);
-    rod(x,1.122,.009,.052,.033,wine);
-    rod(x,.986,.009,.049,.071,ivory);
-    rod(x+.131,1.014,.026,.066,.202,timber);
-    for(let i=0;i<7;i++)box(x+.09+.013*i,1.18,.026,.009,.24,.011,ivory).rotation.z=(i-3)*.042;
+  // Short labelled jars, bamboo holders and the chopsticks behind each set.
+  for(const [n,x] of [4.39,5.332,6.254].entries()){
+    const seasoning=n===1?'七味':'醤油';
+    shadow(x,.906,-.065,.39,.202);
+    rod(x-.074,.997,-.07,.05,.17,ink);
+    rod(x-.074,1.087,-.07,.054,.03,wine);
+    rod(x-.074,1.11,-.07,.027,.017,red);
+    box(x-.107,1.093,-.07,.084,.011,.025,red);
+    surface(seasoning,x-.074,.994,-.018,.053,.109);
+    rod(x+.065,1.007,-.066,.06,.19,timber);
+    rod(x+.065,1.104,-.066,.063,.009,amber);
+    rod(x+.065,1.11,-.066,.055,.005,ink);
+    for(let i=0;i<8;i++){
+      const stick=box(x+.023+.012*i,1.17,-.077+.022*(i%2),.009,.199+.009*(i%3),.011,i%3?ivory:amber);
+      stick.rotation.z=(3.5-i)*.056;
+    }
   }
 
   // Soda dispenser. The window is recessed so the cans and keys have

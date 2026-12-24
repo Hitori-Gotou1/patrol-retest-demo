@@ -91,3 +91,39 @@ test('album distinguishes the new location from both legacy rooms and restores a
   assert.equal(await album.pin({...drink,home:true}),null);
   assert.equal(await album.pin({...drink,street:false}),null);
 });
+
+test('the three serving trays agree with menu choices, including direct seating',async()=>{
+  const {dishAt,seatX}=await import('../src/studio/sobaMenu.js');
+  for(let seat=0;seat<3;seat++){
+    assert.equal(street.seats[seat].x,seatX[seat]);
+    const p={x:seatX[seat],z:street.stand[1]};
+    move(p,0,.5,street);
+    assert.ok(p.z>street.stand[1]);
+    for(let index=0;index<3;index++){
+      const trays=seatX.map((_,i)=>dishAt(index,seat,i));
+      assert.equal(trays[seat],index);
+      assert.equal(new Set(trays).size,3);
+      for(const [s,other] of trays.entries()){
+        assert.deepEqual(seatX.map((_,i)=>dishAt(other,s,i)),trays);
+      }
+    }
+  }
+});
+
+test('a seated photo restores the dish and stool with the right can',async t=>{
+  const album=createAlbum();
+  t.after(()=>album.dispose());
+  const photo={street:true,home:false,open:false,look:0,rain:true,drink:1,zoom:1,
+    label:'夜街小雨',blob:new Blob(['PNG'],{type:'image/png'})};
+  for(let stool=0;stool<3;stool++){
+    const pose={...street.seats[stool],seated:true}, meal=(stool+1)%3;
+    const shot=await album.pin({...photo,stool,meal,pose});
+    assert.equal(shot.meal,meal);
+    assert.equal(shot.stool,stool);
+    assert.equal(shot.drink,1);
+    assert.equal(await album.pin({...photo,pose,meal,stool:(stool+1)%3}),null);
+  }
+  const legacy=await album.pin({...photo,pose:{...street.seat,seated:true}});
+  assert.equal(legacy.stool,1);
+  assert.equal(legacy.meal,null);
+});

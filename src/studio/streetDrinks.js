@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { seatX } from './sobaMenu.js';
 import { batch } from './kit.js';
 import { print } from './prints.js';
 
@@ -76,11 +77,12 @@ export function buildDrink(kit,scene) {
   rod(0,.184,.014,.006,.001,steel,can);
   // Batch in local space. Swapping labels then needs only a UV offset.
   batch(can);
-  can.position.set(5.086,.929,.245);
+
   can.visible=false;
   scene.add(can);
   return {
-    set(index) {
+    set(index,seat) {
+      can.position.set(seatX[seat]+.257,.932,.217);
       can.visible=!!drinks[index];
       if(can.visible)map.offset.x=index/drinks.length;
     }

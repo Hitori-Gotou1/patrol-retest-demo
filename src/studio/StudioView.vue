@@ -12,6 +12,7 @@ import TapeDeck from './TapeDeck.vue';
 import { motionPreference } from '../room/preferences.js';
 import { validRiff } from './tapes.js';
 import RiffPad from './RiffPad.vue';
+import { dishes, dishAt, seats, stools } from './sobaMenu.js';
 import { street, insideShop } from './streetLayout.js';
 import RecordBin from './RecordBin.vue';
 import { records } from './recordCatalog.js';
@@ -21,6 +22,7 @@ import Viewfinder from './Viewfinder.vue';
 import './studio.css';
 import './photography.css';
 
+const SobaMenu=defineAsyncComponent(()=>import('./SobaMenu.vue'));
 const StreetDrinks=defineAsyncComponent(()=>import('./StreetDrinks.vue'));
 const router=useRouter(), route=useRoute();
 const scene=computed(()=>['home','street'].includes(route.query.scene)?route.query.scene:'stage');
@@ -28,6 +30,8 @@ const atHome=computed(()=>scene.value==='home');
 const outside=computed(()=>scene.value==='street');
 const inShop=ref(false);
 const listening=ref(-1), drink=ref(-1), disc=ref(0), binIndex=ref(0);
+const meal=ref(0), stool=ref(1);
+const draftOrder=ref(null);
 const jackets=new Map([['night',0],['shelf',1],['last',2],['binNight',0],['binSea',1],['binLast',2]]);
 const onStage=computed(()=>scene.value==='stage');
 const place=computed(()=>atHome.value?home:outside.value?street:stage);
@@ -133,10 +137,11 @@ const full=computed(()=>playing.value.length===tracks.length);
 const command=computed(()=>{
   if (isTrack(focus.value)) return (included(focus.value)?'停下':'加入')+trackName(focus.value);
   if(outside.value&&jackets.has(focus.value))return '翻看 · '+records[jackets.get(focus.value)].title;
+  if(outside.value&&stools.includes(focus.value))return '坐到'+seats[stools.indexOf(focus.value)];
   if (outside.value)return {
     entry:inShop.value?'回到街上':'进店选碟',
     turntable:!canListen.value?'去调音台开声':(listening.value===disc.value?'停止':'试听')+' · '+records[disc.value].title,
-    records:'翻唱片箱',soda:'选一罐汽水',couch:'坐在面摊前',train:'看电车驶过',return:'回排练室'
+    records:'翻唱片箱',soda:'选一罐汽水',train:'看电车驶过',return:'回排练室'
   }[focus.value];
   if (atHome.value) return {
     board:'看照片墙',window:raining.value?'等雨停':lighting.value?'看夕阳':'看月夜',recorder:'写八拍小样',closet:openBox.value?'合上壁橱':'拉开壁橱',
@@ -145,7 +150,9 @@ const command=computed(()=>{
   return {street:raining.value?'等雨停':'看街边夜雨',amp:full.value?'停止合奏':'四轨合奏', lights:'切换灯光', desk:'打开调音台',
     couch:'坐一会儿', box:openBox.value?'翻看排练带':'打开纸箱', door:'离开排练室'}[focus.value];
 });
+const atStall=computed(()=>outside.value&&(seated.value||stools.includes(focus.value)));
 const alternate=computed(()=>{
+  if(atStall.value)return '选面换座';
   if(outside.value&&!seated.value){
     if(focus.value==='turntable')return '换下一张';
     if(!inShop.value&&(focus.value==='records'||jackets.has(focus.value)))return '进店选碟';
@@ -157,6 +164,10 @@ const alternate=computed(()=>{
 });
 function alternateAction(){
   if(!alternate.value)return;
+  if(atStall.value){
+    openMenu(seated.value?stool.value:stools.indexOf(focus.value));
+    return;
+  }
   if(outside.value){
     if(focus.value==='turntable')setDisc((disc.value+1)%records.length);
     else jump('shelf');
@@ -166,7 +177,7 @@ function alternateAction(){
   else {openBox.value=false;refresh();}
 }
 const panelTitle=computed(()=>({
-  records:'B-SIDE 唱片行',drinks:'街角售货机',map:title.value+'导览',tapes:'排练带',mix:'调音台',notes:'一里的练习本',riff:'宅录小样 · 八拍',photo:'取景留念',album:'门边的照片墙'
+  records:'B-SIDE 唱片行',drinks:'街角售货机',soba:'夜鸣荞麦面',map:title.value+'导览',tapes:'排练带',mix:'调音台',notes:'一里的练习本',riff:'宅录小样 · 八拍',photo:'取景留念',album:'门边的照片墙'
 })[panel.value]);
 const trackName=id=>id==='mic'&&custom.value?'宅录小样':stage.labels[id];
 let walk, timer, disposed=false, revision=0, generation=0, previousTitle;
@@ -220,7 +231,8 @@ async function shoot(){
   const token=generation;
   const streetLabel=inShop.value?'B-SIDE · '+records[disc.value].title:raining.value?'夜街小雨':'下北泽夜街';
   const shot={
-    pose:{...walk.player}, home:atHome.value, street:outside.value, drink:drink.value, disc:disc.value, zoom:zoom.value, rain:raining.value,
+    pose:{...walk.player}, home:atHome.value, street:outside.value, drink:drink.value, disc:disc.value,
+    meal:meal.value, stool:stool.value, zoom:zoom.value, rain:raining.value,
     look:lighting.value, open:openBox.value,
     label:outside.value?streetLabel:raining.value?(atHome.value?'海边雨夜':'下北泽雨夜'):modes.value[lighting.value]
   };
@@ -248,7 +260,9 @@ function visit(target){
   if(outside.value){
     setDisc(target.disc);
     drink.value=target.drink;
-    walk.drink(drink.value);
+    meal.value=target.meal??0;
+    stool.value=target.stool??1;
+    walk.meal(meal.value,stool.value,drink.value);
   }
   lighting.value=target.look;
   raining.value=target.rain;
@@ -293,14 +307,31 @@ function take(index){
   edit(records[index].notes);
   show('riff');
 }
+function trayAt(seat){
+  return dishAt(meal.value,stool.value,seat);
+}
+function openMenu(seat){
+  draftOrder.value={dish:trayAt(seat),seat};
+  show('soba');
+}
+function addDrink(dish,seat){
+  draftOrder.value={dish,seat};
+  show('drinks');
+}
+function serve(dish,seat){
+  meal.value=dish;
+  stool.value=seat;
+  walk.meal(dish,seat,drink.value,true);
+  seated.value=moved.value=true;
+  if(sheet.value.open)sheet.value.close();
+  resume();
+  say(seats[seat]+' · '+dishes[dish].name);
+}
 function pick(index){
   drink.value=index;
-  walk.drink(index);
-  if(audioOn.value)sound.cue('soda');
-  if(!seated.value)seated.value=walk.sit();
-  moved.value=true;
-  sheet.value.close();resume();
-  say('汽水放在吧台了 · 移动就能起身');
+  if(index>=0&&audioOn.value)sound.cue('soda');
+  const order=draftOrder.value;
+  serve(order?.dish??meal.value,order?.seat??stool.value);
 }
 const undo=ref([]), redo=ref([]);
 const draftTitle=computed(()=>[...sketches,...records].find(song=>song.notes.every((n,i)=>notes.value[i]===n))?.title || '我的八拍');
@@ -441,6 +472,7 @@ function resume(){
   // A native close event may arrive after the next panel has opened.
   if(sheet.value?.open||!panel.value)return;
   if(panel.value==='records')stopRecord();
+  draftOrder.value=null;
   discardPhoto();
   panel.value='';
   if(!document.hidden&&!loading.value)walk?.pause(false);
@@ -459,6 +491,13 @@ function hideInCloset(){
 }
 function act(id,slot=-1){
   if(!id||loading.value)return;
+  if(id==='stand')id='couch';
+  else if(outside.value&&stools.includes(id)){
+    const seat=stools.indexOf(id);
+    if(seated.value)openMenu(seat);
+    else serve(trayAt(seat),seat);
+    return;
+  }
   if(id==='return'){travel('stage');return;}
   if(id==='entry'){jump(inShop.value?'records':'shelf');return;}
   if(id==='turntable'){
@@ -507,7 +546,7 @@ function act(id,slot=-1){
   if(id==='desk')show('mix');
   if(id==='couch') {
     seated.value=walk.sit();
-    say(seated.value?(outside.value?'夜里的荞麦面 · 移动即可起身':'坐下来听一会儿，移动即可起身'):'已起身');
+    say(seated.value?'坐下来听一会儿，移动即可起身':'已起身');
   }
   if(id==='door') { if (atHome.value) travel(); else exit(); }
 }
@@ -605,7 +644,7 @@ async function enter(room,lastRoom){
       lost:()=>failed('3D 画面已中断，可重新进入。')
     });
     walk.enter(buildRoom,place.value,saved?.pose,look.value,openBox.value,playing.value,notes.value,raining.value);
-    if(outside.value){walk.drink(drink.value);walk.record(disc.value);}
+    if(outside.value){walk.meal(meal.value,stool.value,drink.value);walk.record(disc.value);}
     walk.showPhotos(album.photos.value);
     if (document.hidden||sheet.value.open)walk.pause(true);
     loading.value=false;
@@ -636,7 +675,7 @@ onBeforeUnmount(()=>{
 </script>
 
 <template>
-  <main id="main" class="studio-view" :data-input="inputMode" :data-locked="locked" :data-scene="scene" :data-shop="inShop" :data-disc="disc" :data-listening="listening" :data-demo="custom" :data-focus="focus" :data-camera="composing" :data-rain="raining" :data-look="look" :data-ready="!loading&&!error" :data-seated="seated" :data-open-box="openBox">
+  <main id="main" class="studio-view" :data-input="inputMode" :data-locked="locked" :data-scene="scene" :data-shop="inShop" :data-meal="meal" :data-stool="stool" :data-disc="disc" :data-listening="listening" :data-demo="custom" :data-focus="focus" :data-camera="composing" :data-rain="raining" :data-look="look" :data-ready="!loading&&!error" :data-seated="seated" :data-open-box="openBox">
     <canvas ref="canvas" tabindex="0" @wheel="wheelZoom" :aria-label="composing?'取景中。方向键调整视角，滚轮变焦，G 切换构图线，空格拍照，C 返回漫游。':'3D '+title+'。W A S D 移动，移动鼠标或用方向键转头，F 互动，Q 切换光标，M 导览，C 取景。'"></canvas>
     <Viewfinder v-if="composing" v-model:grid="grid" :desktop="desktop" :looking="looking" :zoom="zoom" :busy="snapping" @zoom="lens" @close="leaveCamera" @shoot="shoot" />
     <div v-show="!loading&&!error" ref="markers" class="studio-markers" aria-hidden="true">
@@ -716,10 +755,10 @@ onBeforeUnmount(()=>{
         <span><svg viewBox="0 0 24 24"><path d="M4 5v14M12 3v18M20 5v14M1 9h6m2 6h6m2-7h6"/></svg>调音台 <b>{{ playing.length }} / 4</b></span>
         <i v-for="t in tracks" :key="t.id" :class="{on:included(t.id)}" :style="{'--channel':t.color, '--level':levels[t.id]/100}"></i>
       </button>
-      <button v-if="alternate" type="button" class="studio-hide" @click="alternateAction">
+      <button v-if="alternate" type="button" class="studio-hide" aria-keyshortcuts="G" @click="alternateAction">
         <kbd v-if="desktop">G</kbd>{{ alternate }}
       </button>
-      <button v-if="seated||command" type="button" class="studio-act" aria-keyshortcuts="F" @click="act(seated?'couch':focus)">
+      <button v-if="seated||command" type="button" class="studio-act" aria-keyshortcuts="F" @click="act(seated?'stand':focus)">
         <kbd v-if="desktop">F</kbd>{{ seated==='nook'?'走出来':seated?'起身':command }}
       </button>
     </div>
@@ -727,7 +766,10 @@ onBeforeUnmount(()=>{
       <div>
         <header><h2 id="studio-sheet-title">{{ panelTitle }}</h2><button type="button" aria-label="关闭面板" autofocus @click="sheet.close()">×</button></header>
         <FloorGuide v-if="panel==='map'" :home="atHome" :outside="outside" :place="place" :position="position" :desktop="desktop" :sensitivity="sensitivity" @sensitivity="changeSensitivity" @jump="jump" />
-        <StreetDrinks v-else-if="panel==='drinks'" :drink="drink" @pick="pick" />
+        <SobaMenu v-else-if="panel==='soba'" :dish="draftOrder.dish" :seat="draftOrder.seat" :drink="drink"
+          @order="serve" @drinks="addDrink" />
+        <StreetDrinks v-else-if="panel==='drinks'" :drink="drink" :order="draftOrder"
+          @back="show('soba')" @pick="pick" />
         <RecordBin v-else-if="panel==='records'" :records="records" :initial="binIndex" :active="listening" :can-play="canListen"
           @listen="listen" @mount="placeRecord" @take="take" @mixer="show('mix')" />
         <StudioPhotos v-else-if="panel==='photo'||panel==='album'" :album="album" :shot="photo" :slot="photoSlot"

@@ -1,5 +1,6 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch, onBeforeUnmount } from 'vue';
+import { dishes } from './sobaMenu.js';
 
 const props=defineProps({album:Object,shot:Object,slot:Number});
 const emit=defineEmits(['compose','wall']);
@@ -11,6 +12,32 @@ const confirm=ref(false), notice=ref('');
 const clips=computed(()=>Array.from({length:6},(_,i)=>photos.value.find(item=>item.slot===i)));
 const current=computed(()=>showingShot.value?props.shot:clips.value[selected.value]);
 const mounted=computed(()=>photos.value.find(item=>item.stamp===saved.value));
+const ticket=ref(''), printing=ref(false);
+const canPrint=computed(()=>current.value?.street&&current.value.pose.seated&&dishes[current.value.meal]);
+let revision=0;
+function clearTicket(){
+  revision++;
+  if(ticket.value)URL.revokeObjectURL(ticket.value);
+  ticket.value='';
+  printing.value=false;
+}
+watch(current,clearTicket);
+onBeforeUnmount(clearTicket);
+async function toggleTicket(){
+  if(ticket.value)return clearTicket();
+  const shot=current.value, token=++revision;
+  printing.value=true;
+  notice.value='';
+  try{
+    const {printSobaTicket}=await import('./sobaTicket.js');
+    const blob=await printSobaTicket(shot);
+    if(token===revision)ticket.value=URL.createObjectURL(blob);
+  }catch{
+    if(token===revision)notice.value='纪念券生成失败，仍可保存原图。';
+  }finally{
+    if(token===revision)printing.value=false;
+  }
+}
 function choose(slot,draft=false){
   notice.value='';
   confirm.value=false;
@@ -33,9 +60,9 @@ async function takeDown(){
 <template>
   <section class="prints" :class="{reviewing:current}">
     <template v-if="current">
-      <figure>
-        <img class="snapshot" :src="current.url" :alt="current.label+'的无界面照片'">
-        <figcaption><b>{{ current.label }}</b><span>{{ current.street?'夜街':current.home?'一里的家':'STARRY' }} · {{ current.zoom.toFixed(1) }}×</span></figcaption>
+      <figure :class="{souvenir:ticket}">
+        <img class="snapshot" :src="ticket||current.url" :alt="ticket?dishes[current.meal].name+'的夜食纪念券':current.label+'的无界面照片'">
+        <figcaption v-if="!ticket"><b>{{ current.label }}</b><span>{{ current.street?'夜街':current.home?'一里的家':'STARRY' }} · {{ current.zoom.toFixed(1) }}×</span></figcaption>
       </figure>
       <div class="print-tools">
         <template v-if="confirm">
@@ -44,7 +71,12 @@ async function takeDown(){
           <button type="button" class="remove-print" :disabled="busy" @click="takeDown">确认取下</button>
         </template>
         <template v-else>
-          <a class="studio-download" :href="current.url" :download="current.label+'.png'">保存照片 ↓</a>
+          <a class="studio-download" :href="ticket||current.url" :download="(ticket?'夜食纪念券-'+dishes[current.meal].name:current.label)+'.png'">
+            {{ ticket?'保存纪念券':'保存照片' }} ↓
+          </a>
+          <button v-if="canPrint" class="ticket-toggle" type="button" :disabled="printing" :aria-pressed="!!ticket" @click="toggleTicket">
+            {{ printing?'正在印制…':ticket?'返回原图':'印夜食纪念券' }}
+          </button>
           <button type="button" class="reframe" @click="emit('compose',current)">{{ showingShot?'重新取景':'回到机位' }}</button>
           <template v-if="showingShot">
             <button v-if="mounted" class="pin-print" type="button" @click="emit('wall')">去照片墙 ↗</button>
@@ -52,7 +84,7 @@ async function takeDown(){
           </template>
           <button v-else type="button" class="remove-print" @click="confirm=true">从墙上取下</button>
           <button type="button" class="view-album" @click="choose(-1)">相册 · {{ photos.length }}/6</button>
-          <p role="status">{{ notice || (showingShot?(mounted?'已挂在房门旁 · 0'+(mounted.slot+1):photos.length===6?'墙已挂满，可去相册取下一张':'可长按保存，或挂到一里的房间。'):'回到拍照时的位置、光线和天气。') }}</p>
+          <p role="status">{{ notice || (ticket?'纪念券可单独保存，照片墙保留原图。':showingShot?(mounted?'已挂在房门旁 · 0'+(mounted.slot+1):photos.length===6?'墙已挂满，可去相册取下一张':'可长按保存，或挂到一里的房间。'):'回到拍照时的位置、光线和天气。') }}</p>
         </template>
       </div>
     </template>
