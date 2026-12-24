@@ -1,13 +1,11 @@
 <script setup>
 import { computed, ref } from 'vue';
 
-const props=defineProps({records:Array,active:Number,canPlay:Boolean});
-const emit=defineEmits(['listen','take','mixer']);
-const selected=ref(props.active>=0?props.active:0);
+const props=defineProps({records:Array,initial:Number,active:Number,canPlay:Boolean});
+const emit=defineEmits(['listen','take','mixer','mount']);
+const selected=ref(props.initial);
 const record=computed(()=>props.records[selected.value]);
 const playing=computed(()=>selected.value===props.active);
-const titles=['NIGHT WALK','SEA BREEZE','LAST TRAIN'];
-const sky=['#372056','#17669b','#942e5e'];
 const pitch=['·','G','A','B','D','E'];
 function choose(i){
   if(i===selected.value)return;
@@ -25,85 +23,7 @@ function choose(i){
         </div>
       </div>
       <div class="record-sleeve">
-        <svg viewBox="0 0 300 300">
-          <defs>
-            <linearGradient id="bs-sky" x2="0" y2="1">
-              <stop :stop-color="sky[selected]"/><stop offset=".85" :stop-color="selected===1?'#7ce2da':'#ff8564'"/>
-              <stop offset="1" stop-color="#ffd18b"/>
-            </linearGradient>
-          </defs>
-          <rect width="300" height="300" fill="#17132e"/>
-          <rect width="300" height="180" fill="url(#bs-sky)"/>
-          <g fill="#ffefbe">
-            <circle v-for="n in 24" :key="n" :cx="n*53%287" :cy="n*139%117" :r="n%3?1:1.6"/>
-          </g>
-          <!-- Down the lane, passing lights mirrored in three broken pools. -->
-          <g v-if="selected===0">
-            <circle cx="174" cy="96" r="63" fill="#ff8294"/>
-            <path d="M102 153V83h30v30h19v-9h13v30h14v-8h19V89h31v64" fill="#503366"/>
-            <path d="M111 108h16m59 26h22m-90 6h34m-8-18h13m50-15h14" stroke="#ffc785" stroke-width="4" stroke-dasharray="4 3"/>
-            <path fill="#211837" d="M18 28l86 49v24l32 21v19l25 11h18l40-25V96l30-18V63l51-36v201H0Z"/>
-            <path fill="#ff6288" d="M30 87l75 28v15l-75-14Zm270-12-61 33v12l61-21Z"/>
-            <path fill="#ffd18f" d="M28 126l74 10v31l-74 14Zm272-17-57 19v43l57 19Zm-79 31-20 6v13l20 4Zm-110 0 22 6v14l-22 4Z"/>
-            <path stroke="#23162e" stroke-width="5" d="M54 124v59m22-55v51m181-58v57m24-65v77"/>
-            <path fill="#473360" d="M159 157h23l118 60v20H28v-18Z"/>
-            <path fill="#f57699" d="M146 169l-77 60H34Zm34 4 21 55h27Z"/>
-            <path fill="#ffe894" d="M129 175l-66 32-9 9Zm69-2 58 47h23Z"/>
-            <path v-for="n in 10" :key="n" :d="'M36 '+(170+n*6)+'h240'" stroke="#26193c" :stroke-width="n%3+1" stroke-dasharray="17 3 39 15"/>
-            <path stroke="#201738" fill="none" stroke-width="3" d="M12-5Q169 110 306 21M42-8Q162 87 296 44M226 48v114M212 59h28"/>
-            <rect x="99" y="61" width="23" height="70" fill="#e73969" stroke="#ffcd81" stroke-width="2"/>
-            <text x="110" y="93" font-size="18" text-anchor="middle" fill="#fff2c6">夜<tspan x="110" dy="21">街</tspan></text>
-          </g>
-          <!-- A bicycle left at the sea wall. -->
-          <g v-else-if="selected===1">
-            <circle cx="111" cy="121" r="49" fill="#fff0bd"/>
-            <path fill="#ffcea1" d="M54 113h87l-24 4H42Zm78 17h38l55-9h61l-40 8-28 1-14 5h-82Z"/>
-            <path fill="#326789" d="M30 117l52 22 17 3 26 11h83l58-26 34-4v48H30"/>
-            <path fill="#148699" d="M0 149h300v74H0z"/>
-            <path fill="#90e7c4" d="M0 149h300v4H0Zm0 42 144-9-104 15 215-7-88 11-130 4Z"/>
-            <path v-for="i in 13" :key="i" :d="'M'+(79+17*Math.sin(i*5))+' '+(147+i*5)+'h'+(i%2?59:39)" stroke="#ffe8a8" stroke-width="3"/>
-            <path stroke="#1a3760" stroke-width="2.6" fill="none" d="M172 91q12-3 17 5 2-12 11-14m-1-15q7-3 10 3 2-7 8-9"/>
-            <path stroke="#17132e" stroke-width="4" d="M22 178h288M22 197h288M60 177v54m91-54v54m112-54v54"/>
-            <g fill="none" stroke="#17132e" stroke-width="4">
-              <circle cx="184" cy="208" r="20"/><circle cx="240" cy="208" r="20"/>
-              <path d="M184 208h25l19-24h-29Zm56 0-16-37h15m-30 37-13-33m-9 0h16"/>
-            </g>
-            <path fill="#17132e" d="M0 226h300v13H0Z"/>
-          </g>
-          <!-- Last local pulling away, seen from below the viaduct. -->
-          <g v-else>
-            <circle cx="211" cy="90" r="65" fill="#ffbc5c"/>
-            <path fill="#832b56" d="M0 115l47-17 68 31 94-46 91 42v104H0"/>
-            <g fill="none" stroke="#251634" stroke-width="3">
-              <path d="M48 106V32m-9 17h42M231 123V29m-43 21h63M38 33l266 36M53 61l252-19M113 75l19-14 17 10-15 9"/>
-            </g>
-            <path fill="#f1bc86" d="M0 114 188 75l44 12v87L0 218Z"/>
-            <path fill="#402740" d="M0 160l180-33v40L0 205Z"/>
-            <path fill="#ec4555" d="M0 167l184-36v11L0 180Z"/>
-            <path fill="#271838" d="M0 119 181 83v39L0 156Z"/>
-            <g transform="matrix(1 -.2 0 1 30 118)" fill="#ffdd87">
-              <rect v-for="i in 6" :key="i" :x="i*25-22" width="20" height="29"/>
-              <path stroke="#cd7654" stroke-width="3" d="M0 10h150M39 0v28m75-28v28"/>
-            </g>
-            <path fill="#19152c" d="M169 90q0-13 13-13h70q15 0 15 13v78h-98ZM0 199l174-34 126-4v71H0Z"/>
-            <path stroke="#f64d5b" stroke-width="9" d="M169 141h98"/>
-            <path fill="#794264" d="M178 96h36v33h-36Zm44 0h36v33h-36Z"/>
-            <path fill="#17122e" d="M178 129l35-14v14Zm44 0 36-18v18Z"/>
-            <g fill="#ffebad">
-              <circle cx="186" cy="155" r="6"/><circle cx="251" cy="155" r="6"/>
-              <text x="218" y="91" font-size="13" text-anchor="middle">下北沢</text>
-            </g>
-            <path stroke="#e0565a" stroke-width="3" d="M32 224l272-55M88 227l213-46"/>
-          </g>
-          <rect y="232" width="300" height="68" fill="#17132e"/>
-          <text x="45" y="270" font-size="31" font-weight="900" letter-spacing="2" fill="#fff4d4">{{ record.title }}</text>
-          <text x="47" y="289" font-size="12" letter-spacing="2" fill="#f9dfbd">B-SIDE / {{ titles[selected] }}</text>
-          <rect x="7" y="0" width="26" height="300" fill="#ffecc7"/>
-          <text x="15" y="-15" transform="rotate(90)" font-size="13" font-weight="900" letter-spacing="2" fill="#1b1632">下北沢・レコード</text>
-          <rect x="7" y="161" width="26" height="139" :fill="record.color"/>
-          <text x="20" y="187" font-size="17" text-anchor="middle" font-weight="900" fill="#18152c">0{{ selected+1 }}</text>
-          <path stroke="#312038" stroke-width="14" stroke-dasharray="2 2 3 1 4 3 1 1" d="M20 229v61"/>
-        </svg>
+        <img :src="record.cover" alt="" draggable="false">
       </div>
     </div>
     <div class="record-tools">
@@ -127,6 +47,10 @@ function choose(i){
         <button v-else type="button" class="record-mixer" @click="emit('mixer')">去调音台开声</button>
         <button type="button" class="record-take" @click="emit('take',selected)">用这张写八拍 ↗</button>
       </div>
+      <button type="button" class="record-mount" @click="emit('mount',selected)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="13" r="8"/><circle cx="10" cy="13" r="2"/><path d="M21 3v10l-5 5M5 13q0-2 2-4"/></svg>
+        放到唱机上 <span>↗</span>
+      </button>
     </div>
   </section>
 </template>
@@ -147,7 +71,7 @@ function choose(i){
   transform:rotate(-3deg);border:1px solid #ffd09c90;border-radius:2px;
   box-shadow:2px 2px #ac8673,5px 3px 7px #10081161
 }
-.record-sleeve svg{display:block;height:100%;width:100%}
+.record-sleeve img{display:block;height:100%;width:100%}
 .record-sleeve::after{
   content:"";position:absolute;inset:0;pointer-events:none;
   background:radial-gradient(#24082232 .45px,transparent .75px) 0 0 / 2px 2px,linear-gradient(112deg,#fff1ce1e,transparent 42%);
@@ -194,6 +118,8 @@ function choose(i){
 .record-notes span.rest::before{opacity:.24}
 .record-actions{grid-template-columns:1fr 1.24fr}
 .record-bin .record-actions button{padding:0 4px;font-weight:700}
+.record-bin .record-mount{border-color:var(--label);color:var(--label);font-weight:700;gap:10px}
+.record-bin .record-mount span{font-weight:500}
 .record-bin .record-take{background:#ffefd0;color:#2f1c2e}
 .record-bin .record-listen[aria-pressed=true]{color:var(--label);border-color:var(--label)}
 @keyframes bs-pull{from{transform:translateX(-79%)}}
@@ -224,6 +150,9 @@ function choose(i){
   .record-bin{grid-template-columns:1fr 1.15fr;gap:11px;margin:4px 0 0}
   .record-print{width:min(93%,92dvh)}
   .record-score{row-gap:1px}
+  .record-tools{gap:6px}
+  .record-notes span{padding:15px 0 2px}
+  .record-bin .record-mount{min-height:40px}
   .record-options,.record-actions{gap:3px}
 }
 </style>

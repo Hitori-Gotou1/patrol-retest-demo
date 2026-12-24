@@ -5,9 +5,14 @@ import { print } from './prints.js';
 import { buildVenueFront } from './venueFront.js';
 import { buildDrink } from './streetDrinks.js';
 import { buildRecordShop } from './recordShop.js';
+import { insideShop } from './streetLayout.js';
+import { buildTurntable } from './turntable.js';
+import { createShutters } from './shutters.js';
 import { buildSobaShop } from './sobaShop.js';
 import { buildRailway } from './railway.js';
 import { buildRoad } from './pavement.js';
+
+export { prepare } from './recordShop.js';
 
 // A continuous skyline behind the modelled block, including the vanishing
 // point under the tracks. The lane, viaduct and roofs occlude it naturally.
@@ -94,22 +99,14 @@ function district(kit){
       c.fillRect(i*80+40*(j%2),j*24,78,22);
     }
   })});
-  const shutters=new T.MeshLambertMaterial({map:print(512,512,(c,w,h)=>{
-    c.fillStyle='#42365b';c.fillRect(0,0,w,h);
-    for(let i=0;i<h;i+=12){
-      c.fillStyle='#26223f';c.fillRect(0,i,w,2);
-      c.fillStyle='#74648b';c.fillRect(0,i+2,w,2);
-    }
-    c.font='italic 900 71px sans-serif';c.fillStyle='#e0c0e3';c.fillText('live in town',40,270);
-    c.font='700 24px monospace';c.fillText('★  SHIMOKITA  /  TOKYO  ★',76,318);
-  })});
+  const shutters=createShutters(kit);
   // Three recessed side bays face each other across the crossing.
   for(const side of [-1,1]){
     const angle=-side*turn;
     for(let i=0;i<3;i++){
       const z=2+i*4.24;
       box(side*7.15,3.73,z,.64,7.46,4.25,wall);
-      panel(side*6.816,1.42,z,3.57,2.81,shutters,angle);
+      shutters(side,i);
       for(const y of [3.8,5.82]){
         for(let j=0;j<3;j++){
           const at=z-1.03+j*1.03;
@@ -201,6 +198,8 @@ function drizzle(scene,road){
   const particles=[];
   for(let i=0;i<1650;i++){
     const x=Math.random()*14-7,z=Math.random()*21-7,y=Math.random()*8;
+    // Cull whole drops, including their slant, under the shop roof.
+    if(z<.65&&x< -1.85)continue;
     particles.push(x,y,z,x,y+.16,z);
   }
   const geometry=new T.BufferGeometry();
@@ -224,6 +223,9 @@ function drizzle(scene,road){
     `
   }));
   scene.add(lines);
+  // Stop idle rain redraws when the whole storefront is out of sight.
+  const front=new T.Box3(new T.Vector3(-6.8,0,0),new T.Vector3(-1.85,2.58,0));
+  const frustum=new T.Frustum(), view=new T.Matrix4();
   let target=0,from=0,start=-Infinity;
   return {
     set(on){
@@ -239,7 +241,11 @@ function drizzle(scene,road){
       road.update(wet,uniforms.clock.value);
       return t<1;
     },
-    visible:()=>lines.visible
+    visible(camera){
+      if(!lines.visible||!insideShop(camera.position))return lines.visible;
+      view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+      return frustum.setFromProjectionMatrix(view).intersectsBox(front);
+    }
   };
 }
 
@@ -248,7 +254,8 @@ export function buildRoom(scene){
   scene.background=new T.Color('#17173f');
   scene.fog=new T.FogExp2('#7963a3',.029);
   district(kit);
-  buildRecordShop(kit);
+  const updateSleeve=buildRecordShop(kit,scene);
+  const deck=buildTurntable(kit,scene);
   buildSobaShop(kit);
   buildVenueFront(kit);
   const drink=buildDrink(kit,scene);
@@ -261,14 +268,23 @@ export function buildRoom(scene){
   const warm=new T.DirectionalLight('#ffdebe',1.56);
   warm.position.set(-4,6,4);
   scene.add(moon,warm);
-  for(const [x,y,z,color] of [[-3.6,2.52,1.43,'#ff638f'],[4.71,2.3,1.46,'#ff8837'],[2.64,1.63,1.38,'#78edff']]){
+  for(const [x,y,z,color] of [[-4.58,2.22,-1.94,'#ffbc75'],[-3.6,2.52,1.43,'#ff638f'],[4.71,2.3,1.46,'#ff8837'],[2.64,1.63,1.38,'#78edff']]){
     const lamp=new T.PointLight(color,3.4,4.8,1.6);
     lamp.position.set(x,y,z);
     scene.add(lamp);
   }
   let start=null, parked=0;
+  let disc=0,playhead=null,spinning=false;
   return {
     rain, update(){},
+    record(index,clock){
+      disc=index;
+      playhead=clock;
+      spinning=false;
+      updateSleeve(index);
+      deck.set(index,0);
+      road.invalidate();
+    },
     drink(index){drink.set(index);road.invalidate();},
     depart(reduced){
       if(start!==null)return false;
@@ -283,6 +299,11 @@ export function buildRoom(scene){
       return true;
     },
     animate(now){
+      if(playhead){
+        // In reduced motion just show the needle down, then at rest.
+        spinning=Number.isFinite(now);
+        deck.set(disc,spinning?playhead():.5);
+      }
       if(start===null)return false;
       const t=T.MathUtils.smoothstep(now-start,0,6200);
       train.set(t);
@@ -290,6 +311,6 @@ export function buildRoom(scene){
       if(t===1)start=null;
       return false;
     },
-    moving:()=>start!==null,
+    moving:()=>start!==null||spinning,
   };
 }

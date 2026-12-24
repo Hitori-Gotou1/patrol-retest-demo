@@ -36,6 +36,32 @@ test('the crossing connects the two stores, lane, counter exit and venue on foot
   assert.ok(p.x>-1.65);
 });
 
+test('B-SIDE can be entered and left through the doorway without a guide jump',()=>{
+  const p={x:-5.09,z:5.65};
+  function walkTo(x,z){
+    move(p,x-p.x,z-p.z,street);
+    assert.ok(Math.hypot(p.x-x,p.z-z)<1e-6,'blocked walking to '+[x,z]);
+  }
+  walkTo(-5.09,-.6);
+  walkTo(-4.35,-.6);
+  walkTo(-4.82,-1.9);
+  walkTo(-5.09,-1.9);
+  walkTo(-5.09,5.65);
+
+  // The new opening must not make the front windows or furniture walkable.
+  const window={x:-2.35,z:2};
+  move(window,0,-4,street);
+  assert.ok(window.z>0);
+  const aisle={x:-4.35,z:-1.9};
+  move(aisle,-3,0,street);
+  assert.ok(aisle.x>=-5.51&&aisle.x<-5.39);
+  move(aisle,6,0,street);
+  assert.ok(aisle.x<=-2.71&&aisle.x>-2.83);
+  const rear={x:-4.35,z:-.6};
+  move(rear,0,-8,street);
+  assert.ok(rear.z>=-3.17&&rear.z<-3.05);
+});
+
 test('eight-beat auditions use the exact stage samples and leave rests silent',()=>{
   const side=recordSide([5,0,4,3,2,3,2,1]);
   const {notes,rate}=renderPart('mic');

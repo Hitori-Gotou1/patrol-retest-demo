@@ -35,3 +35,26 @@ test('shop walls block the train while the alley display still opens the bin',()
   ray.ray.direction.set(-1,0,0);
   assert.equal(pick(ray),'records');
 });
+
+test('both sides of the shop doorway, three jackets and deck are separate targets',()=>{
+  const {pick}=createTargets(street);
+  const ray=new Raycaster();
+  function aim(from,to){
+    ray.ray.origin.fromArray(from);
+    ray.ray.direction.fromArray(to).sub(ray.ray.origin).normalize();
+    return pick(ray);
+  }
+  const counter=[-4.35,1.51,-.6], outside=[-4.2,1.51,5.65];
+  for(const id of ['night','shelf','last','turntable','entry']){
+    assert.equal(aim(counter,street.anchors[id]),id);
+  }
+  assert.equal(aim(outside,street.anchors.entry),'entry');
+  for(const id of ['binNight','binSea','binLast']){
+    const [x,z]=street.items[id];
+    assert.equal(aim(outside,[x,.986,z]),id);
+  }
+  assert.equal(aim(outside,street.anchors.records),'records');
+  assert.equal(aim(outside,street.anchors.shelf),'records','the display intercepts the indoor jacket');
+  assert.notEqual(aim(counter,street.anchors.train),'train');
+  assert.notEqual(aim(counter,street.anchors.return),'return');
+});

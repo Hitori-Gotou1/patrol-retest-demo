@@ -33,7 +33,8 @@ function snapshot(record) {
     if (!seat || x !== seat.x || z !== seat.z) return null;
   }
   const drink=outside&&[0,1,2].includes(record.drink)?record.drink:-1;
-  return {home:atHome,street:outside,drink,look,rain,open,zoom,pose:{x,z,yaw,pitch,seated},label,blob};
+  const disc=outside&&[0,1,2].includes(record.disc)?record.disc:0;
+  return {home:atHome,street:outside,drink,disc,look,rain,open,zoom,pose:{x,z,yaw,pitch,seated},label,blob};
 }
 
 function openAlbum() {

@@ -12,8 +12,9 @@ import TapeDeck from './TapeDeck.vue';
 import { motionPreference } from '../room/preferences.js';
 import { validRiff } from './tapes.js';
 import RiffPad from './RiffPad.vue';
-import { street } from './streetLayout.js';
+import { street, insideShop } from './streetLayout.js';
 import RecordBin from './RecordBin.vue';
+import { records } from './recordCatalog.js';
 import { createAlbum,photoScene } from './album.js';
 import StudioPhotos from './StudioPhotos.vue';
 import Viewfinder from './Viewfinder.vue';
@@ -25,6 +26,9 @@ const router=useRouter(), route=useRoute();
 const scene=computed(()=>['home','street'].includes(route.query.scene)?route.query.scene:'stage');
 const atHome=computed(()=>scene.value==='home');
 const outside=computed(()=>scene.value==='street');
+const inShop=ref(false);
+const listening=ref(-1), drink=ref(-1), disc=ref(0), binIndex=ref(0);
+const jackets=new Map([['night',0],['shelf',1],['last',2],['binNight',0],['binSea',1],['binLast',2]]);
 const onStage=computed(()=>scene.value==='stage');
 const place=computed(()=>atHome.value?home:outside.value?street:stage);
 const title=computed(()=>atHome.value?'一里的家':outside.value?'下北泽':'排练室');
@@ -65,12 +69,18 @@ function inputChanged(mode,captured){
 }
 const modes=computed(()=>place.value.modes);
 const {preferences, update:changeSound}=useSoundPreferences();
+const canListen=computed(()=>!preferences.muted&&!!preferences.effects);
 const sound=createStudioSound();
 const rainSound=createRainSound(), raining=ref(false);
+const rainLevel=computed(()=>preferences.effects*(inShop.value ? .28 : 1));
+watch(inShop,inside=>{
+  rainSound.setVolume(rainLevel.value);
+  if(!inside)stopRecord();
+});
 const look=computed(()=>atHome.value&&raining.value?1:lighting.value);
 function syncRain(){
   if(!raining.value || (!audioOn.value&&!preparing.value))return rainSound.stop();
-  rainSound.start(preferences.effects).then(ok=>{
+  rainSound.start(rainLevel.value).then(ok=>{
     if(!ok&&!disposed&&raining.value&&audioOn.value)say('雨声暂不可用，可以继续看雨');
   });
 }
@@ -122,7 +132,10 @@ const included=id=>playing.value.includes(id);
 const full=computed(()=>playing.value.length===tracks.length);
 const command=computed(()=>{
   if (isTrack(focus.value)) return (included(focus.value)?'停下':'加入')+trackName(focus.value);
+  if(outside.value&&jackets.has(focus.value))return '翻看 · '+records[jackets.get(focus.value)].title;
   if (outside.value)return {
+    entry:inShop.value?'回到街上':'进店选碟',
+    turntable:!canListen.value?'去调音台开声':(listening.value===disc.value?'停止':'试听')+' · '+records[disc.value].title,
     records:'翻唱片箱',soda:'选一罐汽水',couch:'坐在面摊前',train:'看电车驶过',return:'回排练室'
   }[focus.value];
   if (atHome.value) return {
@@ -133,6 +146,10 @@ const command=computed(()=>{
     couch:'坐一会儿', box:openBox.value?'翻看排练带':'打开纸箱', door:'离开排练室'}[focus.value];
 });
 const alternate=computed(()=>{
+  if(outside.value&&!seated.value){
+    if(focus.value==='turntable')return '换下一张';
+    if(!inShop.value&&(focus.value==='records'||jackets.has(focus.value)))return '进店选碟';
+  }
   if(seated.value||!openBox.value)return '';
   if(onStage.value&&focus.value==='box')return '合上纸箱';
   if(atHome.value&&focus.value==='closet')return '躲进去';
@@ -140,6 +157,11 @@ const alternate=computed(()=>{
 });
 function alternateAction(){
   if(!alternate.value)return;
+  if(outside.value){
+    if(focus.value==='turntable')setDisc((disc.value+1)%records.length);
+    else jump('shelf');
+    return;
+  }
   if(atHome.value)hideInCloset();
   else {openBox.value=false;refresh();}
 }
@@ -196,10 +218,11 @@ async function shoot(){
   if(snapping.value||loading.value||!walk)return;
   snapping.value=true;
   const token=generation;
+  const streetLabel=inShop.value?'B-SIDE · '+records[disc.value].title:raining.value?'夜街小雨':'下北泽夜街';
   const shot={
-    pose:{...walk.player}, home:atHome.value, street:outside.value, drink:drink.value, zoom:zoom.value, rain:raining.value,
+    pose:{...walk.player}, home:atHome.value, street:outside.value, drink:drink.value, disc:disc.value, zoom:zoom.value, rain:raining.value,
     look:lighting.value, open:openBox.value,
-    label:outside.value?(raining.value?'夜街小雨':'下北泽夜街'):raining.value?(atHome.value?'海边雨夜':'下北泽雨夜'):modes.value[lighting.value]
+    label:outside.value?streetLabel:raining.value?(atHome.value?'海边雨夜':'下北泽雨夜'):modes.value[lighting.value]
   };
   let blob;
   try { blob=await walk.photo(); }
@@ -223,6 +246,7 @@ function visit(target){
     return;
   }
   if(outside.value){
+    setDisc(target.disc);
     drink.value=target.drink;
     walk.drink(drink.value);
   }
@@ -238,25 +262,29 @@ function visit(target){
   resume();
   canvas.value.focus({preventScroll:true});
 }
-const records=[
-  {title:'街灯还亮着',color:'#f48ba4',notes:[3,3,0,4,5,4,2,3]},
-  {title:'海风来信',color:'#70dfda',notes:[1,2,4,0,3,5,4,2]},
-  {title:'最后一班车',color:'#ffb54f',notes:[5,0,4,3,2,3,2,1]},
-];
-const listening=ref(-1), drink=ref(-1);
+function setDisc(index){
+  stopRecord();
+  disc.value=index;
+  walk.record(index);
+}
+function placeRecord(index){
+  setDisc(index);
+  jump('turntable');
+}
 function stopRecord(){
+  if(listening.value===-1)return;
+  if(!panel.value)walk?.record(disc.value);
   listening.value=-1;
   sound.stopPreview();
 }
 async function listen(index){
   const stop=index===listening.value||index<0;
   stopRecord();
-  if(stop||preferences.muted||!preferences.effects)return;
+  if(stop||!canListen.value)return;
   listening.value=index;
   sound.setVolume(preferences.effects);
-  const result=await sound.preview(records[index].notes,()=>{
-    listening.value=-1;
-  });
+  const result=await sound.preview(records[index].notes,stopRecord);
+  if(result&&!panel.value&&listening.value===index)walk.record(index,sound.previewProgress);
   if(result===false&&listening.value===index){
     stopRecord();say('试听暂不可用，可带回旋律继续编辑');
   }
@@ -384,7 +412,7 @@ async function toggleSound(){
 }
 watch(()=>[preferences.effects,preferences.muted],()=>{
   if(!preferences.effects||preferences.muted)silence();
-  else { sound.setVolume(preferences.effects);rainSound.setVolume(preferences.effects); }
+  else { sound.setVolume(preferences.effects);rainSound.setVolume(rainLevel.value); }
 });
 function refresh(){
   walk?.update(look.value,openBox.value,playing.value);
@@ -399,7 +427,7 @@ function channel(id){
   say(message+(!audioOn.value&&playing.value.length?' · 点「开声」试听':''));
 }
 function show(id,slot=-1){
-  if(panel.value==='records')stopRecord();
+  stopRecord();
   if(id==='tapes')tapeSlot.value=slot;
   if(id==='album'||id==='photo')photoSlot.value=slot;
   position.value=walk && {...walk.player};
@@ -432,7 +460,17 @@ function hideInCloset(){
 function act(id,slot=-1){
   if(!id||loading.value)return;
   if(id==='return'){travel('stage');return;}
-  if(id==='records'){show('records');return;}
+  if(id==='entry'){jump(inShop.value?'records':'shelf');return;}
+  if(id==='turntable'){
+    if(!canListen.value)show('mix');
+    else listen(disc.value);
+    return;
+  }
+  if(id==='records'||jackets.has(id)){
+    binIndex.value=id==='records'?disc.value:jackets.get(id);
+    show('records');
+    return;
+  }
   if(id==='soda'){show('drinks');return;}
   if(id==='train'){
     if(focus.value!=='train'){
@@ -529,7 +567,7 @@ onMounted(()=>{
   watch(scene,enter,{immediate:true,flush:'pre'});
 });
 async function enter(room,lastRoom){
-  if(lastRoom==='street')sound.endCue();
+  if(lastRoom==='street'){stopRecord();sound.endCue();inShop.value=false;}
   const token=++generation;
   const pending=destination;
   destination=null;
@@ -551,7 +589,10 @@ async function enter(room,lastRoom){
   seated.value=saved?.pose?.seated??false;
   const loadingRoom=room==='home'?import('./home.js'):room==='street'?import('./street.js'):import('./room.js');
   let modules;
-  try { modules=await Promise.all([import('./walk.js'),loadingRoom,nextTick()]); }
+  try {
+    modules=await Promise.all([import('./walk.js'),loadingRoom,nextTick()]);
+    await modules[1].prepare?.();
+  }
   catch{if(!disposed&&token===generation)failed('场景资源未载入，请检查网络后重试。');return;}
   if(disposed||token!==generation)return;
   const [{createWalk},{buildRoom}]=modules;
@@ -559,11 +600,12 @@ async function enter(room,lastRoom){
     walk??=createWalk({
       canvas:canvas.value,joystick:joystick.value,markers:markers.value,meters:sound.meters,
       action:act,inputChanged,sensitivity:()=>sensitivity.value,focus:id=>{focus.value=id;},
+      onPosition:pose=>{inShop.value=outside.value&&insideShop(pose);},
       onMove:()=>{moved.value=true;seated.value=walk.player.seated;},
       lost:()=>failed('3D 画面已中断，可重新进入。')
     });
     walk.enter(buildRoom,place.value,saved?.pose,look.value,openBox.value,playing.value,notes.value,raining.value);
-    if(outside.value)walk.drink(drink.value);
+    if(outside.value){walk.drink(drink.value);walk.record(disc.value);}
     walk.showPhotos(album.photos.value);
     if (document.hidden||sheet.value.open)walk.pause(true);
     loading.value=false;
@@ -594,7 +636,7 @@ onBeforeUnmount(()=>{
 </script>
 
 <template>
-  <main id="main" class="studio-view" :data-input="inputMode" :data-locked="locked" :data-scene="scene" :data-demo="custom" :data-focus="focus" :data-camera="composing" :data-rain="raining" :data-look="look" :data-ready="!loading&&!error" :data-seated="seated" :data-open-box="openBox">
+  <main id="main" class="studio-view" :data-input="inputMode" :data-locked="locked" :data-scene="scene" :data-shop="inShop" :data-disc="disc" :data-listening="listening" :data-demo="custom" :data-focus="focus" :data-camera="composing" :data-rain="raining" :data-look="look" :data-ready="!loading&&!error" :data-seated="seated" :data-open-box="openBox">
     <canvas ref="canvas" tabindex="0" @wheel="wheelZoom" :aria-label="composing?'取景中。方向键调整视角，滚轮变焦，G 切换构图线，空格拍照，C 返回漫游。':'3D '+title+'。W A S D 移动，移动鼠标或用方向键转头，F 互动，Q 切换光标，M 导览，C 取景。'"></canvas>
     <Viewfinder v-if="composing" v-model:grid="grid" :desktop="desktop" :looking="looking" :zoom="zoom" :busy="snapping" @zoom="lens" @close="leaveCamera" @shoot="shoot" />
     <div v-show="!loading&&!error" ref="markers" class="studio-markers" aria-hidden="true">
@@ -603,6 +645,7 @@ onBeforeUnmount(()=>{
     <div v-if="desktop&&!loading&&!error&&!composing&&!panel" class="studio-aim" :class="{target:command&&!seated}" aria-hidden="true"></div>
     <div class="studio-top">
       <h1 v-if="atHome" class="house-brand"><em>一里的家</em><small>BEDROOM</small></h1>
+      <h1 v-else-if="inShop" class="house-brand"><em>B-SIDE</em><small>下北泽唱片行</small></h1>
       <h1 v-else-if="outside" class="house-brand"><em>下北泽</em><small>NIGHT WALK</small></h1>
       <h1 v-else><em>STARRY<span>★</span></em><small>B1 排练室</small></h1>
       <div class="studio-tools">
@@ -685,8 +728,8 @@ onBeforeUnmount(()=>{
         <header><h2 id="studio-sheet-title">{{ panelTitle }}</h2><button type="button" aria-label="关闭面板" autofocus @click="sheet.close()">×</button></header>
         <FloorGuide v-if="panel==='map'" :home="atHome" :outside="outside" :place="place" :position="position" :desktop="desktop" :sensitivity="sensitivity" @sensitivity="changeSensitivity" @jump="jump" />
         <StreetDrinks v-else-if="panel==='drinks'" :drink="drink" @pick="pick" />
-        <RecordBin v-else-if="panel==='records'" :records="records" :active="listening" :can-play="!preferences.muted&&!!preferences.effects"
-          @listen="listen" @take="take" @mixer="show('mix')" />
+        <RecordBin v-else-if="panel==='records'" :records="records" :initial="binIndex" :active="listening" :can-play="canListen"
+          @listen="listen" @mount="placeRecord" @take="take" @mixer="show('mix')" />
         <StudioPhotos v-else-if="panel==='photo'||panel==='album'" :album="album" :shot="photo" :slot="photoSlot"
           @compose="visit" @wall="visit({wall:true,home:true})" />
         <PracticeBook v-else-if="panel==='notes'" :pages="sketches" :draft="draftTitle"

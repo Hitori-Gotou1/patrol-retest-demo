@@ -203,6 +203,11 @@ body:has(.studio-view) { overflow:hidden; }
   .studio-view .studio-shortcuts {top:max(57px,calc(env(safe-area-inset-top) + 49px));}
   .studio-view .studio-travel {font-size:12px;padding-inline:6px;}
   .studio-shortcuts .studio-travel svg {display:none;}
+  /* Leave the display wall and the cover by the turntable unobstructed. */
+  .studio-view[data-shop=true] .studio-shortcuts {display:grid;grid-template-columns:44px 44px;}
+  .studio-view[data-shop=true] .studio-travel {grid-column:1/-1;}
+  .studio-view[data-shop=true] .studio-rain {padding:0;}
+  .studio-view[data-shop=true] .studio-rain span {display:none;}
   .studio-sheet[data-panel="riff"] {width:min(680px,96vw);max-height:97dvh;}
   .studio-sheet[data-panel="riff"] > div {padding:4px 12px 9px;}
   .studio-sheet[data-panel="riff"] header {margin-bottom:4px;}
