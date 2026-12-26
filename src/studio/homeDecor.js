@@ -179,6 +179,8 @@ export function decorate(kit,score) {
   mesh(pencil,new T.ConeGeometry(.013,.041,8),wood,0,0,-.142).rotation.x=up;
   mesh(pencil,new T.ConeGeometry(.003,.01,8),ink,0,0,-.161).rotation.x=up;
   const mug=tx-.391;
+  shadow(mug,.403,.46,.256,.236);
+  shadow(tx,.403,tz,.894,.588);
   rod(mug,.485,.46,.072,.154,peach);
   rod(mug,.564,.46,.061,.004,brown);
   mesh(fixed,new T.TorusGeometry(.046,.012,7,18),peach,mug-.071,.484,.46);

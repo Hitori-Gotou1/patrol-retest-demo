@@ -63,6 +63,7 @@ export function createLookInput({canvas,listen,turn,changed}){
   notify();
   return {
     get desktop(){return mode!=='touch';},
+    get pointing(){return mode==='cursor'&&!locked();},
     get locked(){return locked();},
     capture,
     touch(){if(mode!=='touch')select('touch');},

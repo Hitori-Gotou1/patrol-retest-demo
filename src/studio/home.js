@@ -3,7 +3,7 @@ import { reducedMotion } from '../room/preferences.js';
 import { buildRecordDesk } from './recordDesk.js';
 import { buildBed } from './bed.js';
 import { buildInstruments } from './instruments.js';
-import { batch, createKit } from './kit.js';
+import { createKit } from './kit.js';
 import { home } from './homeLayout.js';
 import { validRiff } from './tapes.js';
 import { buildWall } from './photoWall.js';
@@ -207,28 +207,42 @@ export function buildRoom(scene){
   decorate(kit,score);
   const wallPhotos=buildWall(scene,kit);
 
-  // Light reflected from the window lies in three broken strips across
-  // the rug, with two mullion shadows. Kept flush with the flooring.
-  const rayMask=print(96,512,(c,w,h)=>{
+  // Soften the window frame's shadow as it crosses the rug. The mask
+  // lives on the floor, so furniture still occludes it from any angle.
+  const rayMask=print(384,512,(c,w,h)=>{
     const gradient=c.createLinearGradient(0,0,0,h);
     gradient.addColorStop(0,'#ffffff00');
-    gradient.addColorStop(.1,'white');
-    gradient.addColorStop(.55,'#ffffffaf');
+    gradient.addColorStop(.19,'white');
+    gradient.addColorStop(.65,'#ffffffad');
     gradient.addColorStop(1,'#ffffff00');
     c.fillStyle=gradient;
     c.fillRect(0,0,w,h);
+    c.globalCompositeOperation='destination-in';
+    const edge=c.createLinearGradient(0,0,w,0);
+    for(const [pos,a] of [[0,0],[.06,.72],[.17,1],[.47,1],[.5,.13],[.53,1],[.85,1],[.97,.55],[1,0]])
+      edge.addColorStop(pos,'rgba(255,255,255,'+a+')');
+    c.fillStyle=edge;
+    c.fillRect(0,0,w,h);
+    c.globalCompositeOperation='destination-out';
+    c.fillStyle='#00000073';
+    c.fillRect(0,329,w,9);
   });
   const patches=new T.MeshBasicMaterial({map:rayMask,color:'#ffb661',transparent:true,opacity:.29,
     blending:T.AdditiveBlending,depthWrite:false});
-  for(const x of [-1.03,-.055,.92]){
-    const rect=new T.PlaneGeometry(.897,3.6);
-    const p=rect.attributes.position;
-    for(let i=0;i<p.count;i++)p.setX(i,p.getX(i)+p.getY(i)*.34);
-    mesh(fixed,rect,patches,x,.017,.22).rotation.x=up;
-  }
+  const rect=new T.PlaneGeometry(3.09,4.32);
+  const p=rect.attributes.position;
+  for(let i=0;i<p.count;i++)p.setX(i,p.getX(i)+p.getY(i)*.34);
+  mesh(fixed,rect,patches,-.17,.017,.28).rotation.x=up;
+  // The desk lamp casts a small amber pool even during the rain.
+  const deskLight=glow('#ff9848',.28);
+  panel(.452,.744,-2.123,.421,.565,deskLight,0,up);
+  shadow(.51,.74,-2.06,.292,.29);
+  for(const dx of [-.143,.143])for(const dz of [-.135,.135])
+    shadow(-.35+dx,.004,-1.48+dz,.17,.15);
+  shadow(1.93,.006,-.29,.92,3.42);
   const bloom=glow('#ff8c4a',.27);
   panel(0,1.862,-2.261,5.5,4.7,bloom);
-  batch(fixed);
+  kit.bake();
   scene.add(fixed);
   const hemi=new T.HemisphereLight('#fff4ff','#ffcab1',1.63);
   const key=new T.DirectionalLight('#ffd2a5',2.24);
@@ -265,7 +279,8 @@ export function buildRoom(scene){
     fill.intensity=1.23-t*.99;
     hemi.intensity=1.63-t*.73;
     patches.color.copy(key.color);
-    patches.opacity=.28-.15*t;
+    patches.opacity=(.34-.23*t)*(1-.78*rain.amount());
+    deskLight.opacity=.28+.28*t;
     bloom.color.lerpColors(amber,blue,t);
     lamp.intensity=1.16+t*.73+rain.amount()*.85;
     bloom.opacity=.27-.19*rain.amount();

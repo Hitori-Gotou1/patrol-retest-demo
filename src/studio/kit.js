@@ -4,19 +4,43 @@ import { print, wash } from './prints.js';
 
 // Most of the room is stationary. Bake local transforms once so that every
 // knob and fret doesn't cost a draw call, including on low-power phones.
-export function batch(root) {
+export function batch(root, palette) {
   root.updateMatrixWorld(true);
   const batches = new Map();
+  const cells = new Map();
+  const centre = new T.Vector3();
   root.traverse(mesh => {
     if (!mesh.isMesh) return;
-    const geometry = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
-    geometry.applyMatrix4(mesh.matrixWorld);
-    if (!batches.has(mesh.material)) batches.set(mesh.material, []);
-    batches.get(mesh.material).push(geometry);
+    // Several knobs share one source geometry. Transform a private copy and
+    // keep the index so the GPU can reuse vertices along curves and edges.
+    const geometry = new T.BufferGeometry().copy(mesh.geometry).applyMatrix4(mesh.matrixWorld);
+    let material = mesh.material;
+    if (palette?.has(material)) {
+      // Only the kit's plain, immutable paint can be baked. Keep nearby
+      // colours together, but let the frustum cull distant shop interiors.
+      geometry.computeBoundingBox();
+      geometry.boundingBox.getCenter(centre);
+      const cell = Math.floor(centre.x / 5) + ',' + Math.floor(centre.z / 5);
+      if (!cells.has(cell)) cells.set(cell, new T.MeshLambertMaterial({vertexColors:true}));
+      const rgb = new Float32Array(geometry.attributes.position.count * 3);
+      for (let i=0; i<rgb.length; i+=3) material.color.toArray(rgb,i);
+      geometry.deleteAttribute('uv');
+      geometry.setAttribute('color', new T.BufferAttribute(rgb,3));
+      material = cells.get(cell);
+    }
+    if (!batches.has(material)) batches.set(material, []);
+    batches.get(material).push(geometry);
   });
   root.clear();
   batches.forEach((list, material) => {
-    const geometry = mergeGeometries(list);
+    // mergeGeometries requires a uniform indexing scheme. Only triangle
+    // soups sharing a batch with indexed geometry need sequential indices.
+    if (list.some(g => g.index)) {
+      for (const g of list) {
+        if (!g.index) g.setIndex(Array.from({length:g.attributes.position.count}, (_,i)=>i));
+      }
+    }
+    const geometry = list.length === 1 ? list[0] : mergeGeometries(list);
     root.add(new T.Mesh(geometry, material));
   });
 }
@@ -24,6 +48,7 @@ export function batch(root) {
 export function createKit() {
   const fixed = new T.Group();
   const palette = new Map();
+  const bake = () => batch(fixed, new Set(palette.values()));
   const paint = ink => {
     if (typeof ink !== 'string') return ink;
     if (!palette.has(ink)) palette.set(ink, new T.MeshLambertMaterial({color:ink}));
@@ -61,5 +86,5 @@ export function createKit() {
   });
   const contact=new T.MeshBasicMaterial({map:aura,transparent:true,color:0x03010b,opacity:.87,depthWrite:false});
   const shadow=(x,y,z,w,d)=>panel(x,y+.008,z,w,d,contact,0,up);
-  return { fixed, paint, lit, mesh, box, rod, panel, cable, up, turn, glow, shadow };
+  return { fixed, bake, paint, lit, mesh, box, rod, panel, cable, up, turn, glow, shadow };
 }

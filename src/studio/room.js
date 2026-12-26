@@ -4,7 +4,7 @@ import { buildTapeBox } from './tapeBox.js';
 import { paintAlley } from './alley.js';
 import { wetWindow } from './windowRain.js';
 import { rigStage } from './stageRig.js';
-import { batch, createKit } from './kit.js';
+import { createKit } from './kit.js';
 import { buildInstruments } from './instruments.js';
 import { buildDesk } from './desk.js';
 import { items, stageY, tracks } from './layout.js';
@@ -60,34 +60,7 @@ export function buildRoom(scene) {
   }
   for(const h of [3.67,3.93]) box(0,h,-1.58,10,.045,.06,trim);
   for(let i=-16;i<=16;i++) box(i*.3,3.8,-1.58,.04,.39,.037,trim).rotation.z=i%2?.84:-.84;
-  const lamps=[];
-  const beamMap = print(64,128,(c,w,h)=>{
-    const g=c.createLinearGradient(0,0,0,h);
-    g.addColorStop(0,'#fffffffa');g.addColorStop(.5,'#ffffff53');g.addColorStop(1,'#ffffff00');
-    c.fillStyle=g;c.fillRect(0,0,w,h);
-  });
-  for(const [i,x] of [-2.95,-.99,.99,2.95].entries()){
-    const color=looks[0].colors[i];
-    const lamp=lit(color), halo=glow(color,.69), pool=glow(color,.52);
-    const shaft = new T.MeshBasicMaterial({map:beamMap, color, transparent:true, opacity:.16,
-      depthWrite:false, blending:T.AdditiveBlending, side:T.DoubleSide, forceSinglePass:true});
-    lamps.push([lamp,halo,pool,shaft]);
-    rod(x,3.6,-1.58,.077,.24,ink);
-    rod(x,3.445,-1.58,.198,.3,dark);
-    rod(x,3.31,-1.58,.204,.035,trim);
-    rod(x,3.268,-1.58,.165,.057,lamp);
-    rod(x,3.235,-1.58,.121,.02,bulb);
-    panel(x,3.25,-1.365,1.29,1.2,halo);
-    const cone=mesh(fixed,new T.CylinderGeometry(.13,1.02,3.33,20,1,true),shaft,x*.83,1.68,-1.97);
-    cone.rotation.z=-x*.105;
-    cone.rotation.x=.24;
-    panel(x,1.62,-4.084,3.9,4.91,pool);
-    panel(x,.187,-2.63,3.36,2.63,pool,0,up);
-    const reflection=glow(color,.24);
-    lamps[i].push(reflection);
-    panel(x,.024,-.12,2.2,5.3,reflection);
-  }
-  const react=rigStage(kit,lamps);
+  const {react,lights}=rigStage(kit,looks[0].colors);
   const sideGlow=glow('#a579ff',.44);
   for (const side of [-1,1]) {
     const rot=-side*turn;
@@ -112,10 +85,16 @@ export function buildRoom(scene) {
     box(0,1.07,0,.91,2.14,.81,ink,0,stand);
     box(0,1.07,.408,.86,2.08,.03,trim,0,stand);
     box(0,1.07,.429,.81,2.03,.024,dark,0,stand);
+    for(const x of [-.36,.36])for(const y of [.069,1.71,2.044])
+      rod(x,y,.45,.017,.034,brass,stand).rotation.x=turn;
+    for(const x of [-.413,.413])box(x,1.07,.416,.018,2.05,.026,trim,0,stand);
     for(const y of [.49,1.3]){
       for(const [r,d,color] of [[.373,.451,ink],[.35,.467,trim],[.31,.48,ink],[.112,.499,trim]]){
         rod(0,y,d,r,.028,color,stand).rotation.x=turn;
       }
+      const {lamp,halo}=lights[side<0?0:3];
+      mesh(stand,new T.RingGeometry(.342,.347,48),lamp,0,y,.483);
+      panel(0,y,.516,.3,.3,halo,0,0,stand);
     }
     box(0,1.88,.45,.67,.21,.04,ink,0,stand);
     box(0,1.88,.475,.47,.067,.04,trim,0,stand);
@@ -220,7 +199,7 @@ export function buildRoom(scene) {
   cable([[.86,.186,-1.52],[1.4,.18,-1.47],[1.57,.18,-1.92],[2.42,.18,-1.76],[3.26,.18,-2.38],[3.5,.18,-3.24]]);
   cable([[4.97,.37,-.59],[4.19,.023,-.86],[3.63,.022,-.67],[3.5,.022,-.18],[3.96,.022,-.25],[4,.022,-.63],[3,.022,-1.06],[3,.19,-1.22],[3.17,.18,-2.16]]);
   const {reveal,labelTapes,slotAt}=buildTapeBox(scene,kit);
-  batch(fixed);
+  kit.bake();
   scene.add(fixed);
   const hemi=new T.HemisphereLight(0xffe0f7,0xb3819c,1.45);
   const key=new T.DirectionalLight(0xfff1d4,2.07);
@@ -246,7 +225,9 @@ export function buildRoom(scene) {
       const mode=looks[look];
       const colors=[];
       function fade(color,to) { colors.push({color,from:color.clone(),to:new T.Color(to)}); }
-      lamps.forEach((list,i)=>list.forEach(m=>fade(m.color,mode.colors[i])));
+      lights.forEach(({lamp,halo,pool,reflection,spill},i)=>{
+        for (const mat of [lamp,halo,pool,reflection,spill]) fade(mat.color,mode.colors[i]);
+      });
       fade(hemi.color,mode.fill);
       fade(rim.color,mode.side);
       fade(sideGlow.color,mode.side);

@@ -13,10 +13,11 @@ def tour(browser):
     p.set_default_timeout(45000)
     p.add_init_script("""{
       window.draws=0;
-      const draw = WebGL2RenderingContext.prototype.drawArrays;
-      WebGL2RenderingContext.prototype.drawArrays = function(...args) {
-        draws++; return draw.apply(this,args);
-      };
+      const gl = WebGL2RenderingContext.prototype;
+      for(const key of ['drawArrays','drawElements']){
+        const draw = gl[key];
+        gl[key] = function(...args) { draws++; return draw.apply(this,args); };
+      }
     }""")
     l = p.locator
     view = l('.studio-view')
