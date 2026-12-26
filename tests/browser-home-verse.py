@@ -45,6 +45,9 @@ def settled(page, scene):
         && !document.documentElement.classList.contains('scene-jump')""", arg=scene, timeout=10000)
     nav = page.get_by_role("navigation", name="主导航")
     expect(nav.locator('[aria-current="location"]')).to_have_attribute("href", re.compile("#" + scene + "$"))
+    if page.viewport_size["width"] == 320:
+        assert nav.evaluate("""n => n.scrollWidth <= n.clientWidth &&
+            [...n.querySelectorAll('a')].every(a => a.offsetWidth >= 44 && a.offsetHeight >= 44)""")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
@@ -123,8 +126,13 @@ def film(page, portrait, landscape):
         else:
             assert actions["y"] >= frame["y"] + frame["height"]
         assert page.evaluate("qa.made.slice(0,-1).every(url=>qa.freed.includes(url))")
-    player.evaluate("v=>v.play()")
-    page.wait_for_function("document.querySelector('#video-player').currentTime > .2")
+        # Metadata alone doesn't establish that the browser can decode the clip.
+        player.press("Space")
+        page.wait_for_function("""() => {
+            const v = document.querySelector('#video-player');
+            const quality = v.getVideoPlaybackQuality();
+            return !v.paused && v.currentTime > .2 && quality.totalVideoFrames - quality.droppedVideoFrames > 1;
+        }""")
     loc(".media-tabs button").first.click()
     assert player.evaluate("v=>v.paused")
     loc(".media-tabs button").last.click()
@@ -160,6 +168,13 @@ def gallery(page):
     assert samples.first.get_attribute("data-photo-id") == first
     restore = loc(".gallery-suggestion button")
     expect(restore).to_have_text(f"移除关键词，查看 {total} 张")
+    if page.viewport_size["width"] == 320:
+        query.blur()
+        loc(".gallery-filter-chips").evaluate("el => el.scrollIntoView({block:'center', behavior:'instant'})")
+        assert loc(".gallery-filter-toggle").evaluate("""el => {
+            const r = el.getBoundingClientRect();
+            return el.contains(document.elementFromPoint(r.right - 12, r.bottom - 8));
+        }""")
     restore.press("Enter")
     expect(count).to_be_focused()
     expect(count).to_have_text(baseline)
@@ -309,8 +324,12 @@ def preferences(browser):
             expect(status).to_contain_text("静音扫弦")
             assert page.evaluate("qa.contexts === 0")
             continue
+        toggle = loc(".site-header .sound-toggle")
+        expect(toggle).to_have_attribute("aria-pressed", "false")
+        expect(status).to_contain_text("拨弦时恢复音效")
         button.click()
         expect(status).to_contain_text("和弦响起")
+        expect(toggle).to_have_attribute("aria-pressed", "true")
         assert page.evaluate("qa.contexts === 1 && qa.starts === 1")
         button.click()
         expect(status).to_contain_text("和弦响起")
