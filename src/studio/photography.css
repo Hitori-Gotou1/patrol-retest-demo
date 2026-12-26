@@ -133,3 +133,62 @@
   .prints:has(.ticket-toggle) figcaption{height:26px}
   .prints:has(.ticket-toggle) .print-warning{margin:0;line-height:1.4}
 }
+
+/* The canvas and guide share a rectangle. Only the canvas goes into a print. */
+.finder-frame {position:absolute;inset:0}
+.studio-view:not([data-format=native]) {
+  --frame-top:calc(max(18px,env(safe-area-inset-top)) + 60px);
+  --frame-base:calc(var(--bottom) + 94px);
+  --frame-height:calc(100dvh - var(--frame-top) - var(--frame-base));
+  background:radial-gradient(ellipse at center,#382535,#110d19 80%);
+}
+.studio-view:not([data-format=native]) :is(canvas,.finder-frame) {
+  inset:var(--frame-top) 0 var(--frame-base);
+  margin:auto;
+  width:min(100%,calc(var(--frame-height) * var(--frame-aspect)));
+  height:min(var(--frame-height),calc(100vw / var(--frame-aspect)));
+}
+.studio-view:not([data-format=native]) .finder-frame {
+  box-shadow:inset 0 0 0 1px #fff0d638,0 10px 34px #0d071b77;
+  --mark:linear-gradient(#fff5e1,#fff5e1);
+  background:
+    var(--mark) top left, var(--mark) top right, var(--mark) bottom left, var(--mark) bottom right,
+    var(--mark) top left, var(--mark) top right, var(--mark) bottom left, var(--mark) bottom right;
+  background-repeat:no-repeat;
+  background-size:18px 2px,18px 2px,18px 2px,18px 2px,2px 18px,2px 18px,2px 18px,2px 18px;
+}
+.finder-size {
+  position:absolute;top:calc(100% + 4px);right:8px;
+  color:#eadcca;font:11px/1.2 var(--mono);letter-spacing:1px;
+}
+.finder-formats {
+  position:absolute;left:50%;translate:-50% 0;top:max(16px,env(safe-area-inset-top));
+  display:flex;align-items:center;border:1px solid #fff4e448;border-radius:26px;
+  padding:2px;background:var(--glass);
+}
+.finder-formats button {font-size:13px;border-radius:22px;border:0;background:none;width:60px;font-weight:650;padding:0}
+.finder-formats button:hover {background:#ffe4b819}
+.finder-formats button[aria-pressed=true] {background:var(--accent);color:#291b23}
+.finder-formats kbd {margin:0 8px;font-size:12px;width:22px;height:22px}
+.finder-mode {position:fixed;left:var(--left);bottom:calc(var(--bottom) + 14px)}
+.prints figcaption b {min-width:0;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:899px){
+  .finder-mode,.finder-formats kbd,.finder-top kbd {display:none}
+  .finder-formats button {width:52px}
+}
+@media(max-width:539px){
+  .studio-view:not([data-format=native]) {--frame-base:calc(var(--bottom) + 166px)}
+  .finder-formats {top:auto;bottom:calc(var(--bottom) + 88px)}
+  .finder-formats button {width:60px}
+  .finder-base {gap:10px;padding-inline:12px}
+  .finder-base label {letter-spacing:0}
+}
+@media(max-height:540px) and (min-width:540px){
+  .finder-size {display:none}
+  .finder-top {top:max(7px,env(safe-area-inset-top))}
+  .finder-formats {top:max(4px,env(safe-area-inset-top))}
+  .studio-view:not([data-format=native]) {
+    --frame-top:calc(max(7px,env(safe-area-inset-top)) + 52px);
+    --frame-base:calc(var(--bottom) + 69px);
+  }
+}

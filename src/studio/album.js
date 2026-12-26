@@ -1,4 +1,5 @@
 import { ref, shallowRef } from 'vue';
+import { printSize } from './framing.js';
 import { stage } from './layout.js';
 import { home } from './homeLayout.js';
 import { street } from './streetLayout.js';
@@ -37,7 +38,8 @@ function snapshot(record) {
   }
   const drink=outside&&[0,1,2].includes(record.drink)?record.drink:-1;
   const disc=outside&&[0,1,2].includes(record.disc)?record.disc:0;
-  return {home:atHome,street:outside,drink,disc,meal,stool,look,rain,open,zoom,pose:{x,z,yaw,pitch,seated},label,blob};
+  const format=printSize(record.format)?record.format:'native';
+  return {home:atHome,street:outside,format,drink,disc,meal,stool,look,rain,open,zoom,pose:{x,z,yaw,pitch,seated},label,blob};
 }
 
 function openAlbum() {

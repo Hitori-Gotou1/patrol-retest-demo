@@ -209,5 +209,6 @@ export function buildTurntable(kit,scene){
     arm.rotation.x=-.096*(1-T.MathUtils.smoothstep(p,.086,.12)*(1-T.MathUtils.smoothstep(p,.88,.914)));
   }
   set(0,0);
-  return {set};
+  // Allow for the counterweight swinging up to 5 cm past its resting box.
+  return {set,bounds:new T.Box3().setFromObject(live).expandByScalar(.06)};
 }

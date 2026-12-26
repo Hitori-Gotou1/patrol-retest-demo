@@ -18,6 +18,7 @@ import RecordBin from './RecordBin.vue';
 import { records } from './recordCatalog.js';
 import { createAlbum,photoScene } from './album.js';
 import StudioPhotos from './StudioPhotos.vue';
+import { formats, printSize } from './framing.js';
 import Viewfinder from './Viewfinder.vue';
 import './studio.css';
 import './photography.css';
@@ -69,7 +70,8 @@ function changeSensitivity(value){
 }
 const cursorHint='点击物品互动 · 按 Q 恢复转向';
 function inputChanged(mode,captured){
-  if(mode==='cursor'&&inputMode.value!=='cursor'&&!composing.value&&!panel.value)say(cursorHint);
+  // Native dialogs close synchronously, their close event may still be queued.
+  if(mode==='cursor'&&inputMode.value!=='cursor'&&!composing.value&&!sheet.value?.open)say(cursorHint);
   if(mode!=='cursor'&&note.value===cursorHint)note.value='';
   inputMode.value=mode;
   locked.value=captured;
@@ -137,22 +139,44 @@ watch(()=>board.value&&audioOn.value&&playing.value.length>0,(running,_,cleanup)
 const isTrack=id=>tracks.some(t=>t.id===id);
 const included=id=>playing.value.includes(id);
 const full=computed(()=>playing.value.length===tracks.length);
-const command=computed(()=>{
-  if (isTrack(focus.value)) return (included(focus.value)?'停下':'加入')+trackName(focus.value);
-  if(outside.value&&jackets.has(focus.value))return '翻看 · '+records[jackets.get(focus.value)].title;
-  if(outside.value&&stools.includes(focus.value))return '坐到'+seats[stools.indexOf(focus.value)];
+function commandFor(id){
+  if (isTrack(id)) return (included(id)?'停下':'加入')+trackName(id);
+  if(outside.value&&jackets.has(id))return '翻看 · '+records[jackets.get(id)].title;
+  if(outside.value&&stools.includes(id))return '坐到'+seats[stools.indexOf(id)];
   if (outside.value)return {
     entry:inShop.value?'回到街上':'进店选碟',
     turntable:!canListen.value?'去调音台开声':(listening.value===disc.value?'停止':'试听')+' · '+records[disc.value].title,
     records:'翻唱片箱',soda:'选一罐汽水',train:'看电车驶过',return:'回排练室'
-  }[focus.value];
+  }[id];
   if (atHome.value) return {
     board:'看照片墙',window:raining.value?'等雨停':lighting.value?'看夕阳':'看月夜',recorder:'写八拍小样',closet:openBox.value?'合上壁橱':'拉开壁橱',
     notebook:'翻练习本',door:'去排练室',couch:'坐在床边'
-  }[focus.value];
+  }[id];
   return {street:raining.value?'等雨停':'看街边夜雨',amp:full.value?'停止合奏':'四轨合奏', lights:'切换灯光', desk:'打开调音台',
-    couch:'坐一会儿', box:openBox.value?'翻看排练带':'打开纸箱', door:'离开排练室'}[focus.value];
+    couch:'坐一会儿', box:openBox.value?'翻看排练带':'打开纸箱', door:'离开排练室'}[id];
+}
+const command=computed(()=>commandFor(focus.value));
+const hovered=ref(''), hoverSlot=ref(-1), hoverTip=ref(null);
+const hoverLabel=computed(()=>{
+  const id=hovered.value;
+  if(!id||(id==='closet'&&seated.value==='nook'))return '';
+  if(id==='couch'&&seated.value)return seated.value==='nook'?'走出来':'起身';
+  if(seated.value&&stools.includes(id))return '选面换座';
+  if(hoverSlot.value>=0){
+    if(id==='box'&&openBox.value)return '翻看排练带 '+(hoverSlot.value+1);
+    if(id==='board'&&album.photos.value.some(item=>item.slot===hoverSlot.value))return '查看照片 '+(hoverSlot.value+1);
+  }
+  return commandFor(id);
 });
+function hover(id,slot,x,y){
+  hovered.value=id;
+  hoverSlot.value=slot;
+  if(!id||!hoverTip.value)return;
+  // Keep pointer motion out of Vue's render cycle when the target is unchanged.
+  hoverTip.value.style.left=x+'px';
+  hoverTip.value.style.top=y+'px';
+  hoverTip.value.style.translate=(x>window.innerWidth/2?'calc(-100% - 16px)':'16px')+(y<80?' 16px':' -115%');
+}
 const atStall=computed(()=>outside.value&&(seated.value||stools.includes(focus.value)));
 const alternate=computed(()=>{
   if(atStall.value)return '选面换座';
@@ -191,6 +215,11 @@ function travel(target=onStage.value?'home':'stage'){
 }
 const album=createAlbum(), photo=shallowRef(null), photoSlot=ref(-1);
 const composing=ref(false), zoom=ref(1), snapping=ref(false), grid=ref(true);
+const format=ref('native');
+const aspect=computed(()=>{
+  const size=printSize(format.value);
+  return size?size[0]/size[1]:null;
+});
 let wheelDistance=0;
 let destination=null;
 watch(album.photos,items=>walk?.showPhotos(items));
@@ -198,14 +227,15 @@ function discardPhoto(){
   if(photo.value)URL.revokeObjectURL(photo.value.url);
   photo.value=null;
 }
-function lens(value){
+function lens(value,nextFormat=format.value){
   if(!composing.value||!value){
     grid.value=true;
     wheelDistance=0;
   }
   zoom.value=value||1;
   composing.value=!!value;
-  walk?.lens(value);
+  format.value=value?nextFormat:'native';
+  walk?.lens(value,printSize(format.value));
 }
 function compose(){
   lens(1);
@@ -235,7 +265,7 @@ async function shoot(){
   const streetLabel=inShop.value?'B-SIDE · '+records[disc.value].title:raining.value?'夜街小雨':'下北泽夜街';
   const shot={
     pose:{...walk.player}, home:atHome.value, street:outside.value, drink:drink.value, disc:disc.value,
-    meal:meal.value, stool:stool.value, zoom:zoom.value, rain:raining.value,
+    meal:meal.value, stool:stool.value, zoom:zoom.value, format:format.value, rain:raining.value,
     look:lighting.value, open:openBox.value,
     label:outside.value?streetLabel:raining.value?(atHome.value?'海边雨夜':'下北泽雨夜'):modes.value[lighting.value]
   };
@@ -273,7 +303,7 @@ function visit(target){
   seated.value=target.pose.seated;
   moved.value=true;
   syncRain();
-  lens(target.zoom);
+  lens(target.zoom,target.format);
   walk.restore(target.pose,look.value,target.open,playing.value,target.rain);
   if(sheet.value.open)sheet.value.close();
   resume();
@@ -564,6 +594,7 @@ function failed(reason){
   silence();
   if(sheet.value?.open)sheet.value.close();
   composing.value=false;
+  format.value='native';
   error.value=reason;
   loading.value=false;
   walk?.dispose();
@@ -580,11 +611,13 @@ function keydown(e){
     if(panel.value==='map'&&e.code==='KeyM')sheet.value.close();
     return;
   }
+  if(panel.value)resume();
   if(!walk||loading.value){if(e.key==='Escape')exit();return;}
   if(e.code==='KeyQ'&&desktop.value){e.preventDefault();walk.input.toggle();return;}
   if(e.key==='Escape'&&walk.input.locked){walk.input.cursor();return;}
   if(composing.value){
     if(e.key==='Escape'||e.code==='KeyC')leaveCamera();
+    if(e.code==='KeyR')lens(zoom.value,formats[(formats.indexOf(format.value)+1)%formats.length]);
     if(e.code==='KeyG')grid.value=!grid.value;
     if(e.code==='Space'&&e.target===canvas.value){e.preventDefault();shoot();}
     return;
@@ -641,7 +674,7 @@ async function enter(room,lastRoom){
   try{
     walk??=createWalk({
       canvas:canvas.value,joystick:joystick.value,markers:markers.value,meters:sound.meters,
-      action:act,inputChanged,sensitivity:()=>sensitivity.value,focus:id=>{focus.value=id;},
+      action:act,hover,onZoom:value=>{zoom.value=value;},inputChanged,sensitivity:()=>sensitivity.value,focus:id=>{focus.value=id;},
       onPosition:pose=>{inShop.value=outside.value&&insideShop(pose);},
       onMove:()=>{moved.value=true;seated.value=walk.player.seated;},
       lost:()=>failed('3D 画面已中断，可重新进入。')
@@ -678,12 +711,13 @@ onBeforeUnmount(()=>{
 </script>
 
 <template>
-  <main id="main" class="studio-view" :data-input="inputMode" :data-locked="locked" :data-scene="scene" :data-shop="inShop" :data-meal="meal" :data-stool="stool" :data-disc="disc" :data-listening="listening" :data-demo="custom" :data-focus="focus" :data-camera="composing" :data-rain="raining" :data-look="look" :data-ready="!loading&&!error" :data-seated="seated" :data-open-box="openBox">
-    <canvas ref="canvas" tabindex="0" @wheel="wheelZoom" :aria-label="composing?'取景中。方向键调整视角，滚轮变焦，G 切换构图线，空格拍照，C 返回漫游。':'3D '+title+'。W A S D 移动，移动鼠标或用方向键转头，F 互动，Q 切换光标后可点击物品，M 导览，C 取景。'"></canvas>
-    <Viewfinder v-if="composing" v-model:grid="grid" :desktop="desktop" :looking="looking" :zoom="zoom" :busy="snapping" @zoom="lens" @close="leaveCamera" @shoot="shoot" />
+  <main id="main" class="studio-view" :data-format="format" :style="{'--frame-aspect':aspect}" :data-input="inputMode" :data-locked="locked" :data-scene="scene" :data-shop="inShop" :data-meal="meal" :data-stool="stool" :data-disc="disc" :data-listening="listening" :data-demo="custom" :data-focus="focus" :data-camera="composing" :data-rain="raining" :data-look="look" :data-ready="!loading&&!error" :data-seated="seated" :data-open-box="openBox">
+    <canvas ref="canvas" :class="{actionable:hoverLabel}" tabindex="0" @wheel="wheelZoom" :aria-label="composing?'取景中。方向键调整视角，滚轮变焦，R 切换比例，G 切换构图线，空格拍照，C 返回漫游。':'3D '+title+'。W A S D 移动，移动鼠标或用方向键转头，F 互动，Q 切换光标后可点击物品，M 导览，C 取景。'"></canvas>
+    <Viewfinder v-if="composing" v-model:grid="grid" :format="format" @format="lens(zoom,$event)" :desktop="desktop" :looking="looking" :zoom="zoom" :busy="snapping" @zoom="lens" @close="leaveCamera" @shoot="shoot" />
     <div v-show="!loading&&!error" ref="markers" class="studio-markers" aria-hidden="true">
-      <span v-for="(label,id) in place.labels" :key="id" hidden :data-id="id" :class="{playing:included(id), current:focus===id}"><i></i></span>
+      <span v-for="(label,id) in place.labels" :key="id" hidden :data-id="id" :class="{playing:included(id), current:focus===id, hovered:hoverLabel&&hovered===id}"><i></i></span>
     </div>
+    <div ref="hoverTip" v-show="hoverLabel" class="studio-hover" aria-hidden="true">点击 · {{ hoverLabel }}</div>
     <div v-if="desktop&&!loading&&!error&&!composing&&!panel" class="studio-aim" :class="{target:command&&!seated}" aria-hidden="true"></div>
     <div class="studio-top">
       <h1 v-if="atHome" class="house-brand"><em>一里的家</em><small>BEDROOM</small></h1>
@@ -754,6 +788,9 @@ onBeforeUnmount(()=>{
         <div class="studio-keys" aria-hidden="true"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>
         <span>移动<small v-if="desktop">Shift 加快</small></span>
       </div>
+      <button v-if="!desktop" type="button" class="studio-compose" @click="compose">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"/><circle cx="12" cy="12" r="4"/></svg>取景
+      </button>
       <button type="button" class="studio-mix" @click="show('mix')" :aria-label="'调音台，已加入 '+playing.length+' 个声部'">
         <span><svg viewBox="0 0 24 24"><path d="M4 5v14M12 3v18M20 5v14M1 9h6m2 6h6m2-7h6"/></svg>调音台 <b>{{ playing.length }} / 4</b></span>
         <i v-for="t in tracks" :key="t.id" :class="{on:included(t.id)}" :style="{'--channel':t.color, '--level':levels[t.id]/100}"></i>
