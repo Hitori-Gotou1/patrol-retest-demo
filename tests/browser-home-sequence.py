@@ -72,8 +72,30 @@ def check(browser, width):
       new MutationObserver(() => stops.push(document.body.dataset.activeScene))
         .observe(document.body, {attributes:true, attributeFilter:['data-active-scene']})
     }""")
+    # Simulate a pending cloud page independently of the short, settled-wall check.
+    wall.evaluate("""el => {
+        el.setAttribute('data-gallery-loading', '')
+        document.documentElement.style.overflowAnchor = 'none'
+    }""")
     go("video")
     assert set(p.evaluate("stops")) <= {"video","home"}
+    tap_visible(p.get_by_role("button", name="私人放映", exact=True))
+    with p.expect_file_chooser() as picker:
+        loc("#choose-video").press("Enter")
+    picker.value.set_files([])
+    wall.evaluate("""el => {
+        const row = document.createElement('div')
+        row.id = 'delayed-print'
+        row.style.height = '600px'
+        el.append(row)
+        el.removeAttribute('data-gallery-loading')
+    }""")
+    p.wait_for_function("Math.abs(document.getElementById('video').getBoundingClientRect().top) < 2", timeout=5000)
+    expect(nav.locator('a[href$="#video"]')).to_have_attribute('aria-current','location')
+    loc("#delayed-print").evaluate("row => row.remove()")
+    p.wait_for_function("Math.abs(document.getElementById('video').getBoundingClientRect().top) < 2", timeout=5000)
+    p.evaluate("document.documentElement.style.removeProperty('overflow-anchor')")
+    tap_visible(p.get_by_role("button", name="原曲导听", exact=True))
     snap("video")
     if mobile:
         tap(loc(".track-index button").last)

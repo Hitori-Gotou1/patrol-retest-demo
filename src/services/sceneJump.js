@@ -4,7 +4,7 @@ import { cloudTimeoutMs } from './cloudConnection.js';
 let current, stopTracking;
 
 // A newly fetched print can change the wall's row count after the jump.
-// Follow the wall's layout only until the visitor takes control.
+// Keep the screening room in place until the visitor starts scrolling.
 export function trackWall() {
   const wall = document.getElementById('gallery');
   if (!wall || typeof ResizeObserver === 'undefined') return;
@@ -22,11 +22,18 @@ export function trackWall() {
     clearTimeout(timer);
     stopTracking = undefined;
   }
+  function onInput(event) {
+    // Choosing a tab or a film can happen before the first gallery page arrives.
+    const activation = event.type === 'pointerdown' || event.type === 'touchstart'
+      || (event.type === 'keydown' && (event.key === 'Enter' || event.key === ' '));
+    if (activation && event.target.closest?.('#video .media-tabs button, #video .video-layout button, #video-player')) return;
+    stop();
+  }
   const loading = wall.matches('[data-gallery-loading], .scene-pending');
   const timer = setTimeout(stop, loading ? cloudTimeoutMs + 1000 : 1500);
   stopTracking = stop;
-  for (const type of ['pointerdown', 'touchstart', 'wheel', 'keydown', 'pagehide']) {
-    window.addEventListener(type, stop, { passive: true, capture: true, signal: controller.signal });
+  for (const type of ['pointerdown', 'touchstart', 'touchmove', 'wheel', 'keydown', 'pagehide']) {
+    window.addEventListener(type, onInput, { passive: true, capture: true, signal: controller.signal });
   }
   const layout = wall.classList.contains('scene-pending') ? wall.parentElement : wall;
   observer.observe(layout, { box: 'border-box' });
