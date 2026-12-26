@@ -35,6 +35,7 @@ def tour(browser):
     expect(view).to_have_attribute('data-input', 'look')
     expect(view).to_have_attribute('data-focus', 'drums')
     start = pose()
+    p.mouse.click(720, 450)  # In look mode only F should trigger the drum kit.
     key.press('e')
     expect(count).to_have_text('0 / 4')
     key.down('f')
@@ -75,15 +76,46 @@ def tour(browser):
     key.press('Escape')
     expect(l('.studio-sheet')).not_to_be_visible()
 
+    key.press('q')
+    expect(view).to_have_attribute('data-input', 'cursor')
+    expect(l('.studio-hints')).to_contain_text('点击物品')
+    frozen = pose()
+    guitar = l('.studio-markers [data-id=guitar]')
+    box = guitar.bounding_box()
+    x, y = box['x'] + box['width']/2, box['y'] + box['height']/2
+    p.mouse.click(x, y)
+    expect(l('.studio-markers [data-id=guitar].playing')).to_have_count(1)
+    expect(count).to_have_text('1 / 4')
+    expect(view).to_have_attribute('data-focus', 'drums')
+    p.mouse.down()
+    p.mouse.move(x + 50, y)
+    p.mouse.move(x, y)
+    p.mouse.up()
+    assert pose() == frozen, 'Dragging the cursor changed the view'
+    expect(count).to_have_text('1 / 4')
+    p.mouse.click(x, y)
+    expect(count).to_have_text('0 / 4')
+
     key.press('c')
     expect(view).to_have_attribute('data-camera', 'true')
-    p.mouse.move(720, 450)
+    p.mouse.click(720, 450)
+    expect(count).to_have_text('0 / 4')
     p.mouse.wheel(0, -120)
     p.wait_for_function("Number(document.querySelector('.finder-base input').value) > 1")
     key.press('Space')
     l('.snapshot').wait_for()
     key.press('Escape')
     expect(l('.studio-sheet')).not_to_be_visible()
+    key.press('m')
+    l('[data-point=tapes]').click()
+    p.mouse.click(720, 450)
+    expect(view).to_have_attribute('data-open-box', 'true')
+    pose()  # Let the reduced-motion cassette rack settle.
+    p.mouse.click(791, 466)  # Bottom-right shell from the 1440 × 900 tape stop.
+    expect(l('.tape-slot').nth(3)).to_have_attribute('aria-pressed', 'true')
+    key.press('Escape')
+    expect(l('.studio-sheet')).not_to_be_visible()
+    key.press('q')
     p.goto(URL + '#/studio?scene=street')
     l('[data-scene=street][data-ready=true]').wait_for()
     key.press('m')
@@ -93,7 +125,7 @@ def tour(browser):
     expect(l('.record-select')).to_have_count(3)
     p.close()
     assert not errors, errors
-    print('PASS desktop free look, denied lock, F, Q, map, camera and records')
+    print('PASS free look, denied lock, F, Q, click, drag, tape slot, map, camera and records')
 
 
 if __name__ == '__main__':

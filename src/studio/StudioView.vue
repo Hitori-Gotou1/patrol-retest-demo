@@ -67,7 +67,10 @@ function changeSensitivity(value){
   sensitivity.value=value;
   try{localStorage.setItem(sensitivityKey,String(value));}catch{ /* Session only. */ }
 }
+const cursorHint='点击物品互动 · 按 Q 恢复转向';
 function inputChanged(mode,captured){
+  if(mode==='cursor'&&inputMode.value!=='cursor'&&!composing.value&&!panel.value)say(cursorHint);
+  if(mode!=='cursor'&&note.value===cursorHint)note.value='';
   inputMode.value=mode;
   locked.value=captured;
 }
@@ -533,7 +536,7 @@ function act(id,slot=-1){
     if(openBox.value){show('tapes',slot);return;}
     openBox.value=true;
     refresh();
-    say(desktop.value?'对准磁带按 F，存下今天的合奏':'点一盘磁带，存下今天的合奏');
+    say(looking.value?'对准磁带按 F，存下今天的合奏':'点一盘磁带，存下今天的合奏');
   }
   if(id==='closet'&&seated.value!=='nook'){
     openBox.value=!openBox.value;
@@ -676,7 +679,7 @@ onBeforeUnmount(()=>{
 
 <template>
   <main id="main" class="studio-view" :data-input="inputMode" :data-locked="locked" :data-scene="scene" :data-shop="inShop" :data-meal="meal" :data-stool="stool" :data-disc="disc" :data-listening="listening" :data-demo="custom" :data-focus="focus" :data-camera="composing" :data-rain="raining" :data-look="look" :data-ready="!loading&&!error" :data-seated="seated" :data-open-box="openBox">
-    <canvas ref="canvas" tabindex="0" @wheel="wheelZoom" :aria-label="composing?'取景中。方向键调整视角，滚轮变焦，G 切换构图线，空格拍照，C 返回漫游。':'3D '+title+'。W A S D 移动，移动鼠标或用方向键转头，F 互动，Q 切换光标，M 导览，C 取景。'"></canvas>
+    <canvas ref="canvas" tabindex="0" @wheel="wheelZoom" :aria-label="composing?'取景中。方向键调整视角，滚轮变焦，G 切换构图线，空格拍照，C 返回漫游。':'3D '+title+'。W A S D 移动，移动鼠标或用方向键转头，F 互动，Q 切换光标后可点击物品，M 导览，C 取景。'"></canvas>
     <Viewfinder v-if="composing" v-model:grid="grid" :desktop="desktop" :looking="looking" :zoom="zoom" :busy="snapping" @zoom="lens" @close="leaveCamera" @shoot="shoot" />
     <div v-show="!loading&&!error" ref="markers" class="studio-markers" aria-hidden="true">
       <span v-for="(label,id) in place.labels" :key="id" hidden :data-id="id" :class="{playing:included(id), current:focus===id}"><i></i></span>

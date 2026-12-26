@@ -174,11 +174,15 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
   function request(){
     if (room && !disposed && !paused && !frame && !document.hidden) frame=requestAnimationFrame(tick);
   }
+  const bufferSize=new T.Vector2();
   function setResolution(active){
     // Limit fill rate while moving. A stationary view is rendered once at
     // reading resolution, then the render loop goes to sleep.
     const scale=active?Math.min(ratio,1.12,Math.sqrt(980000/(width*height))):ratio;
-    if (renderer.getPixelRatio()!==scale) renderer.setPixelRatio(scale);
+    renderer.getSize(bufferSize);
+    if (renderer.getPixelRatio()!==scale || bufferSize.x!==width || bufferSize.y!==height) {
+      renderer.setDrawingBufferSize(width,height,scale);
+    }
     moving=active;
   }
   function resize(){
@@ -191,7 +195,6 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     camera.updateProjectionMatrix();
     ratio=Math.min(devicePixelRatio||1,1.85,Math.sqrt(2200000/(width*height)));
     setResolution(false);
-    renderer.setSize(width,height,false);
     request();
   }
   // Never queue a string of stale lighting frames ahead of a user's tap.
@@ -310,16 +313,19 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     if(paused||drag||e.button!==0)return;
     tapped='';
     canvas.focus({preventScroll:true});
-    if(e.pointerType==='mouse')return;
-    input.touch();
+    const mouse=e.pointerType==='mouse';
+    if(mouse&&(!input.pointing||composing))return;
+    if(!mouse)input.touch();
     canvas.setPointerCapture(e.pointerId);
-    drag={id:e.pointerId,x:e.clientX,y:e.clientY,yaw:player.yaw,pitch:player.pitch,moved:false};
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,yaw:player.yaw,pitch:player.pitch,mouse,moved:false};
   });
   listen(canvas,'pointermove',e=>{
     if(paused||!drag)return;
     if(drag.id!==e.pointerId)return;
     const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
     if(!drag.moved&&Math.hypot(dx,dy)<6)return;
+    // In cursor mode a drag cancels the click without turning the camera.
+    if(drag.mouse){drag=null;return;}
     drag.moved=true;
     const sensitivity=2.55/clamp(width,390,950)/camera.zoom;
     player.yaw=drag.yaw-dx*sensitivity;
@@ -329,7 +335,8 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
   });
   function dragEnd(e){
     if(drag?.id!==e.pointerId)return;
-    const tap=e.type==='pointerup'&&!drag.moved && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<7;
+    const tap=e.type==='pointerup'&&!drag.moved&&(!drag.mouse||input.pointing)&&
+      Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<7;
     drag=null;
     tapped=tap&&!paused&&!composing?aim(e.clientX,e.clientY):'';
     slot=tapped==='box'||tapped==='board'?room.slotAt(raycaster):-1;

@@ -14,10 +14,11 @@ def tour(browser):
     p.on('pageerror', lambda e: errors.append(str(e)))
     p.add_init_script("""{
       window.draws=0;
-      const draw = WebGL2RenderingContext.prototype.drawArrays;
-      WebGL2RenderingContext.prototype.drawArrays = function(...args) {
-        draws++; return draw.apply(this,args);
-      };
+      const gl = WebGL2RenderingContext.prototype;
+      for(const key of ['drawArrays','drawElements']){
+        const draw = gl[key];
+        gl[key] = function(...args) { draws++; return draw.apply(this,args); };
+      }
       window.stems=[];
       const start=AudioBufferSourceNode.prototype.start;
       AudioBufferSourceNode.prototype.start = function(...args){

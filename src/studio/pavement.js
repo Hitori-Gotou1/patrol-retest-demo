@@ -101,11 +101,16 @@ const shader={
     }
     void main(){
       vec2 p=tiled*vec2(24.,32.);
-      vec2 uv=projected.xy/projected.w;
       float grit=rand(floor(p*123.));
+      vec3 base=texture2D(ground,tiled).rgb*(.90+.18*grit);
+      if(wet==0.){
+        gl_FragColor=vec4(base,1.);
+        #include <colorspace_fragment>
+        return;
+      }
+      vec2 uv=projected.xy/projected.w;
       float fleck=noise(p*vec2(9.,62.));
       float lake=smoothstep(.31,.68,noise(p*vec2(1.35,2.1))+.31*fleck-.12);
-      vec3 base=texture2D(ground,tiled).rgb*(.90+.18*grit);
       vec2 ripple=fract(p*2.)-.5;
       float tick=fract(clock*1.4+rand(floor(p*2.))*17.);
       float ring=(1.-smoothstep(.009,.033,abs(length(ripple)-tick*.45)))*(1.-tick);
@@ -132,11 +137,11 @@ export function buildRoad(scene){
   const uniforms=road.material.uniforms;
   road.material.map=uniforms.ground.value=print(1536,2048,pavement);
   const reflect=road.onBeforeRender;
-  const view=new T.Matrix4();
+  const view=new T.Matrix4(),current=new T.Matrix4();
   let dirty=true;
   road.onBeforeRender=function(renderer,world,camera){
     if(!uniforms.wet.value)return;
-    const current=new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    current.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     if(!dirty && view.equals(current))return;
     view.copy(current);
     dirty=false;

@@ -1,6 +1,6 @@
 import { paintAlley } from './alley.js';
 import * as T from 'three';
-import { batch,createKit } from './kit.js';
+import { createKit } from './kit.js';
 import { print } from './prints.js';
 import { buildVenueFront } from './venueFront.js';
 import { buildDrink } from './streetDrinks.js';
@@ -30,6 +30,43 @@ function skyline(c,w,h){
     const x=random()*w,y=180+random()*630;
     for(let i=0;i<44;i++)rect(x+random()*190,y+random()*22,random()*140,random()*4,'#ffc4fa14');
   }
+  // The sky wraps around a 25 m cylinder. Correct for its texel aspect
+  // ratio and paint the moon above the tracks, behind the power lines.
+  c.save();
+  c.translate(w*.487,h*.487);
+  c.scale(1,2*Math.PI*25*h/(31*w));
+  const moonlight=c.createRadialGradient(0,0,24,0,0,218);
+  moonlight.addColorStop(0,'#ffbb997d');
+  moonlight.addColorStop(.32,'#f890b538');
+  moonlight.addColorStop(1,'#ff94be00');
+  rect(-218,-218,436,436,moonlight);
+  c.save();
+  c.rotate(-.68);
+  c.beginPath();
+  c.arc(0,0,41,Math.PI*.5,Math.PI*1.5);
+  c.bezierCurveTo(-29,-25,-29,25,0,41);
+  c.fillStyle='#fff5cd';
+  c.shadowColor='#ffc293';
+  c.shadowBlur=14;
+  c.fill();
+  c.restore();
+  let stars=523;
+  const scatter=()=> (stars=stars*16807%2147483647)/2147483647;
+  for(let i=0;i<65;i++){
+    const x=scatter()*1350-675,y=scatter()*540-440,r=1.3+scatter()*3.8;
+    if(x*x+y*y<65*65)continue;
+    rect(x-.45,y-r,.9,r*2,'#fff2ceab');
+    rect(x-r*.72,y-.44,r*1.44,.88,'#ffe0cfca');
+  }
+  for(const [x,y,span] of [[-473,24,400],[-176,55,270],[9,-18,316],[92,15,332]]){
+    for(let i=0;i<38;i++){
+      const u=scatter(),len=span*(.03+.31*scatter());
+      const top=y-9*Math.sin(u*Math.PI)+scatter()*14;
+      rect(x+span*u,top,len,scatter()*4,'#e69ad419');
+      if(i%4===0)rect(x+span*u,top+2,len,.85,'#ffbfaf47');
+    }
+  }
+  c.restore();
   for(const [row,tint] of ['#75609a','#504379','#312951'].entries()){
     for(let x=0;x<w;){
       const length=42+Math.floor(116*random());
@@ -102,6 +139,9 @@ function district(kit){
     }
   })});
   const shutters=createShutters(kit);
+  const storefront=[glow('#fe8d73',.38),glow('#8ef5ff',.38)];
+  const alleyGlow=glow('#ff9a8b',.31), streetGlow=glow('#ffd594',.67);
+  const lightboxes=[lit('#c664a1'),lit('#ffc788')];
   // Three recessed side bays face each other across the crossing.
   for(const side of [-1,1]){
     const angle=-side*turn;
@@ -124,7 +164,7 @@ function district(kit){
       }
       box(side*6.624,2.84,z,.68,.11,3.8,i===1?'#337c97':'#c35571');
       box(side*6.45,2.75,z,.05,.032,2.92,warm);
-      for(const j of [-1,1])panel(side*6.52,2.19,z+j*.9,3,2.55,glow(i===1?'#8ef5ff':'#fe8d73',.38),angle);
+      for(const j of [-1,1])panel(side*6.52,2.19,z+j*.9,3,2.55,storefront[i%2],angle);
     }
     // Low brick retaining walls by the bridge, and a row of receding lights.
     box(side*3.98,2.13,-5.57,4.25,4.26,3.19,wall);
@@ -142,13 +182,13 @@ function district(kit){
       box(side*1.42,2.42,z,.3,.36,1.08,j%2?'#eb4c7f':'#429ca7');
       box(side*1.435,2.34,z,.38,.024,1.05,light);
       box(side*1.37,2.03,z,.49,.078,1.06,ink).rotation.z=side*.19;
-      panel(side*1.23,1.75,z,1.94,2.5,glow('#ff9a8b',.31),angle);
+      panel(side*1.23,1.75,z,1.94,2.5,alleyGlow,angle);
       box(side*1.05,.017,z,.061,.013,1.06,'#e2beae');
     }
     for(let i=0;i<3;i++){
       const z=-4.69-i*.8;
       box(side*1.8,2.24,z,.079,.774,.54,metal);
-      panel(side*1.738,2.24,z,.453,.67,lit(i%2?'#ffc788':'#c664a1'),angle);
+      panel(side*1.738,2.24,z,.453,.67,lightboxes[i%2],angle);
       for(let j=-1;j<=1;j++)box(side*1.71,2.24+j*.14,z,.047,.057,.31,ink);
     }
   }
@@ -178,9 +218,8 @@ function district(kit){
     cable([[x,3.64,z],[x,4.2,z],[x-s*.74,4.43,z],[x-s*1.31,4.37,z]],.042,ink);
     box(x-s*1.25,4.34,z,.78,.12,.33,ink);
     box(x-s*1.25,4.27,z,.69,.056,.28,warm);
-    const halo=glow('#ffd594',.67);
-    panel(x-s*1.25,4.12,z+.2,2.78,2,halo);
-    panel(x-s*1.25,4.12,z-.2,2.78,2,halo,Math.PI);
+    panel(x-s*1.25,4.12,z+.2,2.78,2,streetGlow);
+    panel(x-s*1.25,4.12,z-.2,2.78,2,streetGlow,Math.PI);
     shadow(x,0,z,.83,.85);
     for(let j=0;j<3;j++){
       const a=s*5.72, b=(s===1?9.28:8.87)+(j-1)*.63;
@@ -263,7 +302,7 @@ export function buildRoom(scene){
   buildVenueFront(kit);
   const drink=buildDrink(kit,scene);
   const train=buildRailway(kit,scene);
-  batch(kit.fixed);
+  kit.bake();
   scene.add(kit.fixed);
   const road=buildRoad(scene);
   const rain=drizzle(scene,road);
