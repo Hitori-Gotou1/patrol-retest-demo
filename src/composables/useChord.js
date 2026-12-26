@@ -5,7 +5,7 @@ import { useSoundPreferences } from './useSoundPreferences.js';
 export function useChord() {
   const { preferences, effective } = useSoundPreferences();
   const gain = effective('effects');
-  const { play: playSound, stop } = useInteractionAudio('theater-chord');
+  const { enabled, play: playSound, stop } = useInteractionAudio('theater-chord');
   const silentReason = computed(() => {
     if (preferences.muted) return '总静音已开启';
     if (!preferences.effectsEnabled) return '音效已关闭';
@@ -13,8 +13,12 @@ export function useChord() {
     return '';
   });
   const playing = ref(false), stroke = ref(0), feedback = ref('');
-  const message = computed(() => feedback.value || (silentReason.value
-    ? silentReason.value + '，可以静音练习。' : '音效已开启，轻拨听一声和弦。'));
+  const message = computed(() => {
+    if (feedback.value) return feedback.value;
+    if (silentReason.value) return silentReason.value + '，可以静音练习。';
+    if (!enabled.value) return '已记住上次设置，拨弦时恢复音效。';
+    return '音效已开启，轻拨听一声和弦。';
+  });
   let timer;
   function pause() {
     clearTimeout(timer);

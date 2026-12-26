@@ -232,6 +232,11 @@
  :root body:is([data-active-scene='gallery'],[data-active-scene='video']) .room-companion:not(.in-room) .buddy-dialog{top:52px!important;bottom:auto!important;max-height:calc(100dvh - 180px)}
 }
 
+@media (max-width: 370px) {
+  /* Keep the filter button clear of the floating companion while scrolling. */
+  .has-scene-pages body:has(#buddy-launcher) .gallery-filter-toggle { margin-inline-end: 60px; }
+}
+
 :root[data-motion='reduce'] .gallery-flow-track,:root[data-motion='reduce'] .scene-atmosphere *,:root[data-motion='reduce'] .cinema-atmosphere *{animation-play-state:paused!important}
 
 /* Native focus/scroll-into-view must account for the fixed navigation, while
