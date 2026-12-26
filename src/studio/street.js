@@ -315,8 +315,27 @@ export function buildRoom(scene){
     lamp.position.set(x,y,z);
     scene.add(lamp);
   }
+  const duration=6200;
   let start=null, parked=0;
   let disc=0,playhead=null,spinning=false;
+  const frustum=new T.Frustum(),view=new T.Matrix4();
+  let moving=false;
+  // Three renders the main camera first, then the wet pavement's camera.
+  // Only invalidate a cached reflection if it contains an animated subject.
+  scene.onBeforeRender=(_renderer,_scene,camera,target)=>{
+    if(!target)moving=false;
+    const plume=steam.activeBounds();
+    if(!plume&&!spinning&&start===null)return;
+    frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    if((plume&&frustum.intersectsBox(plume))||
+       (spinning&&frustum.intersectsBox(deck.bounds))||
+       // The shop's only opening faces away from the tracks. Its solid
+       // roof and rear wall also hide the train from the reflected camera.
+       (start!==null&&!insideShop(camera.position)&&train.visible(frustum))){
+      moving=true;
+      if(target)road.invalidate();
+    }
+  };
   return {
     rain, update(){},
     record(index,clock){
@@ -334,31 +353,34 @@ export function buildRoom(scene){
       road.invalidate();
     },
     depart(reduced){
-      if(start!==null)return false;
+      const now=performance.now();
+      // An offscreen train may have finished without another render.
+      if(start!==null&&now-start<duration)return false;
+      start=null;
+      road.invalidate();
       if(reduced){
         parked=parked?0:.46;
         train.set(parked);
-        road.invalidate();
         return true;
       }
       parked=0;
-      start=performance.now();
+      start=now;
       return true;
     },
     animate(now){
       steam.advance(now);
       if(playhead){
         // In reduced motion just show the needle down, then at rest.
+        if(spinning!==Number.isFinite(now))road.invalidate();
         spinning=Number.isFinite(now);
         deck.set(disc,spinning?playhead():.5);
       }
       if(start===null)return false;
-      const t=T.MathUtils.smoothstep(now-start,0,6200);
+      const t=T.MathUtils.smoothstep(now-start,0,duration);
       train.set(t);
-      road.invalidate();
       if(t===1)start=null;
       return false;
     },
-    moving:()=>start!==null||spinning||steam.active(),
+    moving:()=>moving,
   };
 }

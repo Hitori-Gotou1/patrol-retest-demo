@@ -40,7 +40,12 @@ export function buildSteam(scene){
   });
   material.forceSinglePass=true;
   const steam=new T.InstancedMesh(new T.PlaneGeometry(.358,.33),material,seatX.length);
-  seatX.forEach((x,i)=>steam.setMatrixAt(i,new T.Matrix4().makeTranslation(x,1.235,.194)));
+  steam.geometry.computeBoundingBox();
+  const wisps=seatX.map((x,i)=>{
+    const matrix=new T.Matrix4().makeTranslation(x,1.235,.194);
+    steam.setMatrixAt(i,matrix);
+    return steam.geometry.boundingBox.clone().applyMatrix4(matrix);
+  });
   scene.add(steam);
   let start=null;
   return {
@@ -55,6 +60,7 @@ export function buildSteam(scene){
       uniforms.time.value=(t===1?0:t)*Math.PI*2;
       if(t===1)start=null;
     },
-    active:()=>start!==null
+    // All three bowls share a draw call, only the newly served one moves.
+    activeBounds:()=>start===null?null:wisps[uniforms.seat.value]
   };
 }

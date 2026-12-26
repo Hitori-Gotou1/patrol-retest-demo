@@ -7,7 +7,7 @@ const props=defineProps({
 });
 defineEmits(['jump','sensitivity']);
 const hint=computed(()=>{
-  if(props.outside)return props.desktop?'唱片店按 F 选碟，试听台按 G 换碟。面摊按 F 入座，G 点单。':'进唱片行点封套选碟。去面摊点红凳入座，点「选面换座」搭配汽水。';
+  if(props.outside)return props.desktop?'唱片店按 F 选碟，试听台按 G 换碟。面摊按 F 入座，G 点单。':'唱片行点封套选碟。面摊点红凳入座，再点「选面换座」配汽水。';
   if(props.home)return props.desktop?'对准窗户按 F 切换昼夜。拍好的照片能挂在门边。':'点窗切换昼夜，点雨云看雨。相机拍好的照片能挂在门边。';
   return props.desktop?'对准音箱按 F 开合奏，对准招牌按 F 换灯光。':'点音箱开合奏，点招牌换灯光。沙发后面的街窗可以看雨。';
 });
@@ -24,7 +24,7 @@ function pin(id){
 
 <template>
   <div class="floor-guide" :class="{'with-keys':desktop}">
-    <p>点图上的地名直接过去。<span>▲ 你的位置</span></p>
+    <p class="guide-legend">点地名直接过去。<span>▲ 你的位置</span></p>
     <div class="studio-jumps" :style="{'aspect-ratio':size[0]+'/'+size[1]}">
       <svg class="studio-plan" :viewBox="outside?'-10 -7.5 20 20':home?'-3.1 -3 6.2 6':'-6 -4.7 12 9.4'" aria-hidden="true">
         <g v-if="outside" stroke="#f3cabb" stroke-width=".055" fill="#53394b">
@@ -89,7 +89,7 @@ function pin(id){
       </svg>
       <button v-for="(point,id) in place.presets" :key="id" type="button" :style="pin(id)" :data-point="id" @click="$emit('jump',id)"><span>{{ point[0] }}</span></button>
     </div>
-    <p>{{ hint }}</p>
+    <p>{{ hint }}<template v-if="!desktop">点「取景」可变焦、换比例。</template></p>
     <section v-if="desktop" class="guide-keys" aria-label="键鼠操作">
       <h3>
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -99,12 +99,12 @@ function pin(id){
       </h3>
       <ul>
         <li><kbd>F</kbd>准星对准物品后互动</li>
-        <li><kbd>Q</kbd>切换光标与转向</li>
+        <li><kbd>Q</kbd>释放鼠标后点选，再按恢复转向</li>
         <li><kbd>WASD</kbd>移动<kbd>Shift</kbd>按住加快</li>
         <li><kbd>← →</kbd>转身<kbd>↑ ↓</kbd>抬头低头</li>
         <li><kbd>M</kbd>导览<kbd>C</kbd>取景</li>
       </ul>
-      <p>浏览器允许时，走动会隐藏光标，转身不受屏幕边缘限制。取景时滚轮变焦，空格拍照。</p>
+      <p>浏览器允许时，走动会隐藏光标，转身不受屏幕边缘限制。取景时用滚轮变焦，按 R 换比例，按空格拍照。</p>
       <div class="guide-speed">
         <label for="guide-sensitivity">鼠标灵敏度 <output for="guide-sensitivity">{{ sensitivity }}%</output></label>
         <button type="button" :disabled="sensitivity===100" @click="$emit('sensitivity',100)">恢复默认</button>
@@ -116,16 +116,21 @@ function pin(id){
 </template>
 
 <style>
-.studio-sheet[data-panel=map]{width:min(508px,95vw);max-height:95dvh}
+.studio-sheet[data-panel=map]{width:min(508px,95vw);max-width:calc(100vw - 12px);max-height:95dvh}
 .studio-sheet .floor-guide p{margin:8px 0 12px}
-.floor-guide p span{float:right;color:#ffde77;font-weight:bold}
-.studio-jumps {position:relative;margin:8px 0 13px;isolation:isolate;
+.floor-guide > p:last-of-type{ text-wrap:balance }
+.guide-legend{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px}
+.guide-legend span{color:#ffde77;font-weight:bold}
+.studio-jumps {position:relative;margin:8px 0 13px;isolation:isolate;container-type:inline-size;
   background:linear-gradient(#ffe2a90c 1px,transparent 1px),linear-gradient(90deg,#ffe2a90c 1px,transparent 1px),#32253d;
   background-size:17px 17px;border:1px solid #76566a;border-radius:4px}
 .studio-plan.heading{position:absolute;inset:0;z-index:1;pointer-events:none}
 .studio-plan{display:block;width:100%;height:auto}
 /* Keep centering independent of the shared button press transform. */
 .studio-view .studio-jumps button{background:transparent;border:none;padding:0;position:absolute;translate:-50% -50%;color:#fff3d8}
+.studio-jumps button:is(:hover,:focus-visible){z-index:2}
+/* Keep the street entrance label clear of the arrival marker. */
+.studio-jumps button[data-point=return]{margin-top:-13px}
 .studio-jumps button span{display:block;padding:6px 9px;background:#23192e;border:1px solid #c79ba2;font-size:13px;line-height:1.45;border-radius:5px;box-shadow:0 3px #180f23}
 .studio-jumps button:is(:hover,:focus-visible) span,.studio-jumps [data-point=tapes] span{background:var(--accent);color:#231729;border-color:#ffeead;font-weight:bold}
 .studio-jumps button[data-point=start] span{color:#36263e;background:#ffedcb}
@@ -156,17 +161,24 @@ function pin(id){
   .guide-keys{grid-area:1/2/span 3;align-self:center}
   .floor-guide.with-keys > p:last-of-type{margin-bottom:0}
 }
-@media(max-width:400px){.studio-jumps button span{padding:5px;font-size:12px}}
+@media(max-width:400px){
+  .studio-sheet[data-panel=map] > div{padding-inline:10px}
+}
+/* Leave space for 44px touch targets without moving the landmarks or the player. */
+@container (max-width:340px){
+  .studio-jumps button span{padding:5px;font-size:12px}
+  .studio-jumps button[data-point=tapes]{margin-top:7px}
+  .studio-jumps button[data-point=train]{margin-top:4px}
+}
 @media(min-width:540px) and (max-height:540px){
   .studio-sheet[data-panel=map]{width:min(680px,96vw);max-height:96dvh}
-  .studio-sheet[data-panel=map] > div{padding:5px 12px 9px;display:grid;grid-template-columns:1fr 1fr;gap:0 18px;align-items:center}
+  .studio-sheet[data-panel=map] > div{padding:5px 12px 9px;display:grid;grid-template-columns:minmax(282px,1.3fr) minmax(0,1fr);gap:0 14px;align-items:center}
   .studio-sheet[data-panel=map] header{grid-column:2}
   .studio-sheet[data-panel=map] header h2{font-size:17px}
   .floor-guide{display:contents}
   .floor-guide p{grid-column:2;font-size:12px}
-  .floor-guide p span{float:none;display:block;margin-top:6px}
-  .studio-jumps{grid-area:1/1/span 4;max-height:88dvh;margin:0;justify-self:center;width:100%;max-width:90dvh}
-  .studio-jumps button span{font-size:12px;padding:4px}
+  .guide-legend{flex-direction:column}
+  .studio-jumps{grid-area:1/1/span 4;margin:0;justify-self:center;width:100%;max-width:max(282px,88dvh)}
   .guide-keys {grid-column:1/-1}
 }
 </style>

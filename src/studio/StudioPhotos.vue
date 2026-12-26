@@ -62,7 +62,7 @@ async function takeDown(){
     <template v-if="current">
       <figure :class="{souvenir:ticket}">
         <img class="snapshot" :src="ticket||current.url" :alt="ticket?dishes[current.meal].name+'的夜食纪念券':current.label+'的无界面照片'">
-        <figcaption v-if="!ticket"><b>{{ current.label }}</b><span>{{ current.street?'夜街':current.home?'一里的家':'STARRY' }} · {{ current.zoom.toFixed(1) }}×</span></figcaption>
+        <figcaption v-if="!ticket"><b>{{ current.label }}</b><span>{{ current.street?'夜街':current.home?'一里的家':'STARRY' }} · {{ current.format==='native'?'':current.format+' · ' }}{{ current.zoom.toFixed(1) }}×</span></figcaption>
       </figure>
       <div class="print-tools">
         <template v-if="confirm">

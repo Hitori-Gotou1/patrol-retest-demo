@@ -88,3 +88,12 @@ test('street photos remember the selected disc but never resume playback',async 
     assert.equal((await album.pin({...input,disc})).disc,0);
   }
 });
+
+test('camera recall preserves the print format and defaults older or invalid entries to native', async t => {
+  const album=privateAlbum(t);
+  for(const format of ['1:1','3:4','16:9',undefined,'constructor',['3:4']]){
+    const item=await album.pin({...photo(),format});
+    assert.equal(item.format,['1:1','3:4','16:9'].includes(format)?format:'native');
+    assert.equal(item.zoom,1.5);
+  }
+});

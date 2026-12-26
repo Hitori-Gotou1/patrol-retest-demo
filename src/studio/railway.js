@@ -180,6 +180,9 @@ export function buildRailway(kit,scene){
   }
   batch(train);
   scene.add(train);
+  const travel=17.28;
+  const line=new T.Box3().setFromObject(train);
+  line.max.x+=travel;
 
   const net=printMat(384,192,fence);
   net.map.wrapS=T.RepeatWrapping;net.map.repeat.x=8;
@@ -205,6 +208,7 @@ export function buildRailway(kit,scene){
   rod(post,.815,-6.612,.111,.049,ink).rotation.x=turn;
   rod(post,.815,-6.58,.081,.041,warm).rotation.x=turn;
   const signals=[];
+  const crossing=new T.Box3();
   for(const side of [-1,1]){
     const arm=box(post,2.065,-6.85,.095,.853,.052,yellow);
     arm.rotation.z=side*.84;
@@ -216,12 +220,14 @@ export function buildRailway(kit,scene){
     rod(x,1.61,-6.849,.166,.198,ink).rotation.x=turn;
     rod(x,1.61,-6.739,.139,.052,iron).rotation.x=turn;
     const light=lit('#ff5235'), halo=glow('#ff3526',.75);
-    rod(x,1.61,-6.705,.113,.037,light).rotation.x=turn;
-    panel(x,1.61,-6.655,1.12,1.12,halo);
+    const lens=rod(x,1.61,-6.705,.113,.037,light);
+    lens.rotation.x=turn;
+    crossing.expandByObject(lens);
+    crossing.expandByObject(panel(x,1.61,-6.655,1.12,1.12,halo));
     signals.push({light,halo,side});
   }
   function set(progress){
-    train.position.x=progress*17.28;
+    train.position.x=progress*travel;
     const pulse=Math.cos(progress*12*Math.PI);
     for(const {light,halo,side} of signals){
       const level=.5+.5*pulse*side;
@@ -230,5 +236,5 @@ export function buildRailway(kit,scene){
     }
   }
   set(0);
-  return {set};
+  return {set,visible:frustum=>frustum.intersectsBox(line)||frustum.intersectsBox(crossing)};
 }

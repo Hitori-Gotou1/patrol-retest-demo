@@ -41,7 +41,7 @@ function release(scene) {
   }
 }
 
-export function createWalk({canvas, joystick, markers, focus, action, lost, onMove, onPosition, meters, inputChanged, sensitivity}) {
+export function createWalk({canvas, joystick, markers, focus, hover, onZoom, action, lost, onMove, onPosition, meters, inputChanged, sensitivity}) {
   const context=canvas.getContext('webgl2',{alpha:false, antialias:true, powerPreference:'high-performance'});
   if (!context) throw new Error('WebGL 2 unavailable');
   const renderer=new T.WebGLRenderer({canvas,context});
@@ -55,6 +55,7 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
   const held=new Set();
   const player={ x:0, z:0, yaw:0, pitch:0, seated:false };
   let frame=0, previous=0, width=1, height=1, ratio=1, moving=false, paused=true, disposed=false;
+  let printSize=null, pointer=null, pinch=null;
   let drag=null, stick=null, stickX=0,stickZ=0;
   let canvasTarget='', tapped='', slot=-1;
   const raycaster=new T.Raycaster(), cursor=new T.Vector2(), projected=new T.Vector3();
@@ -68,6 +69,7 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
   }
   const input=createLookInput({canvas,listen,changed(mode,locked){
     previousView=null;
+    clearHover();
     inputChanged(mode,locked);
     request();
   },turn(dx,dy){
@@ -114,6 +116,19 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     raycaster.setFromCamera(cursor,camera);
     return pick(raycaster);
   }
+  function slotFor(id){
+    return id==='box'||id==='board'?room.slotAt(raycaster):-1;
+  }
+  function clearHover(){
+    pointer=null;
+    hover('',-1);
+  }
+  function highlight(){
+    // Hover uses the same occlusion and cassette/photo selection as a click.
+    // It never replaces the centre target used for the F key.
+    const id=aim(pointer.x,pointer.y);
+    hover(id,slotFor(id),pointer.x,pointer.y);
+  }
   function positionCamera(){
     const seatHeight=layout.seats&&player.z===layout.seat.z ? 1.3 : layout.seatHeight??1.04;
     camera.position.set(player.x,(player.seated?seatHeight:1.51)+layout.stageY(player.z),player.z);
@@ -130,7 +145,7 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
       previousView=null;
     }
     renderer.render(scene,camera);
-    projectTargets();
+    if(!composing)projectTargets();
   }
   function projectTargets(){
     // Project the markers only if the camera moved, not on every audio pulse.
@@ -161,15 +176,15 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
       if(score<best) {canvasTarget=item.id; best=score;}
     }
     focus(canvasTarget);
+    if(pointer)highlight();
   }
-  function lens(value){
+  function lens(value,size){
     slide=null;
     composing=value>0;
     camera.zoom=composing?value:1;
-    camera.updateProjectionMatrix();
-    previousView=null;
+    printSize=size;
     resetInput();
-    request();
+    resize();
   }
   function request(){
     if (room && !disposed && !paused && !frame && !document.hidden) frame=requestAnimationFrame(tick);
@@ -188,7 +203,7 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
   function resize(){
     previousView=null;
     width=canvas.clientWidth||1; height=canvas.clientHeight||1;
-    camera.aspect=width/height;
+    camera.aspect=printSize?printSize[0]/printSize[1]:width/height;
     // Give both outside instruments breathing room in portrait.
     const horizontal=2*Math.atan(.50/camera.aspect)*180/Math.PI;
     camera.fov=clamp(Math.max(59+30*(1.15-camera.aspect),horizontal),54,103);
@@ -309,19 +324,53 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     request();
   });
   listen(window,'keyup',e=>{ if (held.delete(e.code)) request(); });
+  function separation(){
+    return Math.hypot(drag.lastX-pinch.lastX,drag.lastY-pinch.lastY);
+  }
+  function beginDrag(point,moved=false){
+    drag={...point,x:point.lastX,y:point.lastY,yaw:player.yaw,pitch:player.pitch,moved};
+  }
   listen(canvas,'pointerdown',e=>{
-    if(paused||drag||e.button!==0)return;
+    if(paused||e.button!==0)return;
+    const point={id:e.pointerId,lastX:e.clientX,lastY:e.clientY,mouse:e.pointerType==='mouse'};
+    if(drag){
+      if(!composing||pinch||drag.mouse||point.mouse||drag.id===point.id)return;
+      canvas.setPointerCapture(e.pointerId);
+      pinch=point;
+      pinch.zoom=camera.zoom;
+      pinch.start=Math.max(12,separation());
+      drag.moved=true;
+      return;
+    }
     tapped='';
     canvas.focus({preventScroll:true});
-    const mouse=e.pointerType==='mouse';
-    if(mouse&&(!input.pointing||composing))return;
-    if(!mouse)input.touch();
+    if(point.mouse&&(!input.pointing||composing))return;
+    if(!point.mouse)input.touch();
     canvas.setPointerCapture(e.pointerId);
-    drag={id:e.pointerId,x:e.clientX,y:e.clientY,yaw:player.yaw,pitch:player.pitch,mouse,moved:false};
+    beginDrag(point);
   });
+  listen(canvas,'pointerleave',clearHover);
   listen(canvas,'pointermove',e=>{
-    if(paused||!drag)return;
-    if(drag.id!==e.pointerId)return;
+    if(paused)return;
+    if(e.pointerType==='mouse'&&input.pointing&&!composing){
+      pointer={x:e.clientX,y:e.clientY};
+      highlight();
+    }
+    if(!drag)return;
+    const point=drag.id===e.pointerId?drag:pinch?.id===e.pointerId?pinch:null;
+    if(!point)return;
+    point.lastX=e.clientX;
+    point.lastY=e.clientY;
+    if(pinch){
+      const zoom=Math.round(clamp(pinch.zoom*separation()/pinch.start,1,2.5)*10)/10;
+      if(zoom!==camera.zoom){
+        camera.zoom=zoom;
+        camera.updateProjectionMatrix();
+        onZoom(zoom);
+        request();
+      }
+      return;
+    }
     const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
     if(!drag.moved&&Math.hypot(dx,dy)<6)return;
     // In cursor mode a drag cancels the click without turning the camera.
@@ -334,12 +383,18 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     request();
   });
   function dragEnd(e){
+    if(pinch&&(drag.id===e.pointerId||pinch.id===e.pointerId)){
+      // Rebase either remaining finger so the view doesn't jump after a pinch.
+      beginDrag(drag.id===e.pointerId?pinch:drag,true);
+      pinch=null;
+      return;
+    }
     if(drag?.id!==e.pointerId)return;
     const tap=e.type==='pointerup'&&!drag.moved&&(!drag.mouse||input.pointing)&&
       Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<7;
     drag=null;
     tapped=tap&&!paused&&!composing?aim(e.clientX,e.clientY):'';
-    slot=tapped==='box'||tapped==='board'?room.slotAt(raycaster):-1;
+    slot=slotFor(tapped);
     request();
   }
   for(const type of ['pointerup','pointercancel','lostpointercapture'])listen(canvas,type,dragEnd);
@@ -378,7 +433,8 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
   function resetInput(){
     input.reset();
     finishTurn();
-    drag=null; tapped=''; held.clear();releaseStick();previous=0;
+    clearHover();
+    drag=pinch=null; tapped=''; held.clear();releaseStick();previous=0;
   }
   function pause(value) {
     if(value)slide=null;
@@ -423,19 +479,31 @@ export function createWalk({canvas, joystick, markers, focus, action, lost, onMo
     weather(on){room.rain.set(on);request();},
     teleport(name) {
       setPose(name);
-      // Project targets before the guide closes, even when rendering is paused.
+      // Re-sample street motion after a view that was asleep or behind the map.
+      room.animate(reduced?Infinity:performance.now());
       draw();
     },
     photo(){
       // Read back only on demand, before the browser clears the GL drawing buffer.
-      setResolution(false);
-      draw();
-      return new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+      if(printSize)renderer.setDrawingBufferSize(...printSize,1);
+      else setResolution(false);
+      try {
+        room.animate(reduced?Infinity:performance.now());
+        draw();
+        return new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+      } finally {
+        // toBlob takes its snapshot synchronously. Restore the preview buffer
+        // before the next paint, even if the browser denies readback.
+        if(printSize){
+          setResolution(false);
+          draw();
+        }
+      }
     },
     showPhotos(photos){room.showPhotos?.(photos,request);},
     labelTapes(){room.labelTapes?.();request();},
     setNotes(notes){room.setNotes?.(notes);request();},
-    update(look,open,playing){room.update(look,open,playing); request();},
+    update(look,open,playing){room.update(look,open,playing); previousView=null; request();},
     dispose(){
       disposed=true;
       input.pause(true);

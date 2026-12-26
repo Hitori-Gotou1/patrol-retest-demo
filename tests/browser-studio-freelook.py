@@ -83,7 +83,12 @@ def tour(browser):
     guitar = l('.studio-markers [data-id=guitar]')
     box = guitar.bounding_box()
     x, y = box['x'] + box['width']/2, box['y'] + box['height']/2
+    p.mouse.move(x, y)
+    expect(l('.studio-hover')).to_contain_text('加入电吉他')
+    expect(l('.studio-view canvas').first).to_have_css('cursor', 'pointer')
+    expect(view).to_have_attribute('data-focus', 'drums')
     p.mouse.click(x, y)
+    expect(l('.studio-hover')).to_contain_text('停下电吉他')
     expect(l('.studio-markers [data-id=guitar].playing')).to_have_count(1)
     expect(count).to_have_text('1 / 4')
     expect(view).to_have_attribute('data-focus', 'drums')
@@ -98,6 +103,10 @@ def tour(browser):
 
     key.press('c')
     expect(view).to_have_attribute('data-camera', 'true')
+    expect(l('.studio-hover')).not_to_be_visible()
+    for fmt in ['1:1', '3:4', '16:9', 'native']:
+        key.press('r')
+        expect(l('.finder-formats [aria-pressed=true]')).to_have_attribute('data-format', fmt)
     p.mouse.click(720, 450)
     expect(count).to_have_text('0 / 4')
     p.mouse.wheel(0, -120)
@@ -111,6 +120,8 @@ def tour(browser):
     p.mouse.click(720, 450)
     expect(view).to_have_attribute('data-open-box', 'true')
     pose()  # Let the reduced-motion cassette rack settle.
+    p.mouse.move(791, 466)
+    expect(l('.studio-hover')).to_contain_text('翻看排练带 4')
     p.mouse.click(791, 466)  # Bottom-right shell from the 1440 × 900 tape stop.
     expect(l('.tape-slot').nth(3)).to_have_attribute('aria-pressed', 'true')
     key.press('Escape')
