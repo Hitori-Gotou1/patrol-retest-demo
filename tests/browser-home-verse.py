@@ -154,6 +154,9 @@ def gallery(page):
     loc = page.locator
     loc(".gallery-filter-toggle").click()
     role, query = loc("#gallery-character"), loc("#gallery-search")
+    # WebKit can paint native menus dark even with an explicit light background.
+    for menu in (role, loc("#gallery-creator")):
+        expect(menu).to_have_css("color-scheme", "light")
     role.select_option("ryo")
     count = loc(".gallery-result-count")
     expect(count).to_contain_text("找到")
