@@ -226,3 +226,12 @@
   .viewfinder:has(.fish-portraits) .finder-base label {min-width:0;font-size:11px}
   .studio-view:not([data-format=native]):has(.fish-portraits){--frame-base:calc(var(--bottom) + 74px)}
 }
+
+/* Keep the sky clear in portrait. Landscape uses the space beside the zoom bar. */
+@media(min-width:540px){
+  .finder-top .star-shot {position:fixed;left:var(--left);bottom:calc(var(--bottom) + 9px)}
+  .viewfinder:has(.star-shot) .finder-base {left:auto;right:var(--right);transform:none;width:min(64vw,398px)}
+}
+@media(max-width:370px){
+  .finder-top:has(.star-shot) button{font-size:13px;padding-inline:7px}
+}

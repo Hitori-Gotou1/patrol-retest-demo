@@ -1,6 +1,8 @@
 import * as T from 'three';
 import { reducedMotion } from '../room/preferences.js';
 import { buildRecordDesk } from './recordDesk.js';
+import { buildStarLamp } from './starLamp.js';
+import { buildNook } from './nook.js';
 import { buildBed } from './bed.js';
 import { buildInstruments } from './instruments.js';
 import { createKit } from './kit.js';
@@ -41,7 +43,8 @@ export function buildRoom(scene){
     side:T.DoubleSide,flatShading:true}),0,2.755,lightZ);
   rod(0,2.989,lightZ,.026,.253,wood);
   rod(0,2.884,lightZ,.173,.026,wood);
-  rod(0,2.643,lightZ,.388,.018,lit('#fff4d3'));
+  const overhead=lit('#fff4d3');
+  rod(0,2.643,lightZ,.388,.018,overhead);
   mesh(fixed,new T.TorusGeometry(.39,.011,6,54),lit('#fbad78'),0,2.634,lightZ).rotation.x=turn;
   rod(.149,2.478,lightZ,.006,.29,wood);
   for(const [i,m] of [pink,'#67c3cd','#ffcd63'].entries()){
@@ -139,59 +142,8 @@ export function buildRoom(scene){
   cable([[1.17,.26,-1.73],[1.34,.034,-1.52],[1.03,.02,-1.314],
     [.745,.023,-1.41],[.84,.02,-1.884],[.64,.3,-2.19]],.012,ink);
 
-  // A sliding closet panel reveals the tiny practice nook.
-  const closetDoor=new T.Group();
-  scene.add(closetDoor);
+  const closetDoor=buildNook(kit,scene);
   const closetWood='#a86050';
-  box(2.83,1.225,-.32,.06,2.45,2.53,closetWood);
-  for(const z of [-1.57,.93])box(2.36,1.26,z,1.062,2.52,.09,wood);
-  for(const y of [.075,1.85,2.485])box(2.36,y,-.32,1.083,.095,2.59,wood);
-  for(const z of [-.93,.29]){
-    const moving=z<0;
-    const parent=moving?closetDoor:fixed,x=moving?1.815:1.902;
-    box(x,.971,z,.051,1.687,1.226,cream,0,parent);
-    for(const edge of [-.588,.588])box(x-.025,.971,z+edge,.057,1.687,.047,wood,0,parent);
-    for(const h of [.161,1.778])box(x-.027,h,z,.051,.056,1.219,wood,0,parent);
-    const handle=z+(moving?.472:-.472);
-    rod(x-.047,1.074,handle,.063,.031,closetWood,parent).rotation.z=turn;
-    rod(x-.066,1.074,handle,.043,.02,ink,parent).rotation.z=turn;
-    box(1.916,2.18,z,.035,.497,1.18,shell);
-    rod(1.886,2.18,handle,.034,.036,closetWood).rotation.z=turn;
-  }
-  for(const [z,color] of [[-.78,'#fac666'],[-1.06,'#79cbd6']])
-    box(1.78,1.52,z,.051,.243,.243,color,0,closetDoor).rotation.x=.24;
-  // Two taped proof sheets from the first upload.
-  const proof=new T.MeshLambertMaterial({map:print(384,486,c=>{
-    c.fillStyle='#fff1ce';c.fillRect(0,0,384,486);
-    c.fillStyle='#c35075';c.fillRect(15,16,354,132);
-    c.fillStyle='#fff7df';c.font='italic 900 56px sans-serif';c.fillText('REC  01',49,86);
-    c.font='bold 19px monospace';c.fillText('BEDROOM SESSIONS',52,123);
-    for(let i=0;i<6;i++){
-      c.fillStyle=i<4?'#4d3959':'#ae8f93';
-      c.fillRect(38,177+43*i,25,25);c.fillRect(82,185+43*i,182+i%3*27,8);
-    }
-    c.fillStyle='#e97597';c.fillRect(0,453,384,33);
-  })});
-  panel(1.856,1.387,.421,.413,.528,proof,-turn).rotateZ(-.13);
-  box(1.838,1.658,.463,.009,.062,.174,'#ffba8f').rotation.x=-.14;
-  // Cushion, music stand, a small amp and a string of tiny lights inside.
-  const pad=mesh(fixed,new T.SphereGeometry(1,20,10),pink,2.207,.223,-1.078);
-  pad.scale.set(.347,.142,.315);
-  const pillow=mesh(fixed,new T.SphereGeometry(1,18,10),shell,2.598,.525,-1.13);
-  pillow.scale.set(.174,.432,.344);pillow.rotation.z=-.29;
-  box(2.377,.369,-.589,.336,.48,.395,ink);
-  for(let i=0;i<12;i++)box(2.203,.308+i*.021,-.589,.02,.009,.342,'#ae8570');
-  for(let i=0;i<4;i++)rod(2.187,.55,-.71+i*.08,.023,.021,shell).rotation.z=turn;
-  for(let i=0;i<8;i++){
-    const z=-1.44+i*.146, y=1.725-.17*Math.sin(i*.45);
-    mesh(fixed,new T.SphereGeometry(.031,8,6),bulb,2.136,y,z);
-    panel(2.09,y,z,.35,.35,halo,-turn);
-  }
-  panel(2.76,1.18,-.945,.68,.38,new T.MeshBasicMaterial({map:print(512,286,c=>{
-    c.fillStyle='#482644';c.fillRect(0,0,512,286);
-    c.textAlign='center';c.fillStyle='#ffb7be';c.font='bold 99px monospace';c.fillText('● REC',256,147);
-    c.fillStyle='#ffe7ba';c.font='bold 42px sans-serif';c.fillText('ひとりの練習室',256,222);
-  })}),-turn);
   shadow(2.21,.015,-.32,1.95,3.52);
 
   // The way to the live house is marked by the same star as the marquee.
@@ -242,6 +194,7 @@ export function buildRoom(scene){
   shadow(1.93,.006,-.29,.92,3.42);
   const bloom=glow('#ff8c4a',.27);
   panel(0,1.862,-2.261,5.5,4.7,bloom);
+  const starLamp=buildStarLamp(kit,scene);
   kit.bake();
   scene.add(fixed);
   const hemi=new T.HemisphereLight('#fff4ff','#ffcab1',1.63);
@@ -259,19 +212,36 @@ export function buildRoom(scene){
   const evening=new T.Color('#ffd2a5'), night=new T.Color('#7594ff');
   const daylight=new T.Color('#fff4ff'), moonlight=new T.Color('#9283e3');
   const amber=new T.Color('#ff8c4a'), blue=new T.Color('#658bff');
+  let natural=0;
   const sky={from:0,to:0,start:-1000}, slide={from:0,to:0,start:-1000};
-  function update(look,open,playing){
+  function door(open,nest){
+    const next=!open ? 0 : (nest ? .847 : 1.223);
+    if(slide.to!==next)Object.assign(slide,{from:closetDoor.position.x,to:next,start:performance.now()});
+  }
+  let projector=0,unlatched=false;
+  function seatChanged(seated){
+    starLamp.select(projector,seated===true);
+    door(unlatched,seated==='nook');
+  }
+  function update(look,open,playing,seated,slideNumber=0){
+    projector=slideNumber;
+    unlatched=open;
+    seatChanged(seated);
     ring.visible=playing.includes('guitar');
-    if (sky.to!==look) Object.assign(sky,{from:skies[1].opacity,to:look,start:performance.now()});
-    const next=open?1.223:0;
-    if(slide.to!==next)Object.assign(slide,{from:closetDoor.position.z,to:next,start:performance.now()});
+    if (sky.to!==look) Object.assign(sky,{from:natural,to:look,start:performance.now()});
     if(reducedMotion()) animate(Infinity);
   }
   function animate(now){
     const a=T.MathUtils.smoothstep(now-sky.start,0,600);
     const b=T.MathUtils.smoothstep(now-slide.start,0,410);
-    const t=T.MathUtils.lerp(sky.from,sky.to,a);
-    closetDoor.position.z=T.MathUtils.lerp(slide.from,slide.to,b);
+    const power=starLamp.advance(now);
+    natural=T.MathUtils.lerp(sky.from,sky.to,a);
+    const t=T.MathUtils.lerp(natural,1,power);
+    overhead.color.set('#fff4d3').multiplyScalar(1-.87*power);
+    halo.opacity=.74-.41*power;
+    key.intensity=2.24-1.49*power;
+    nook.intensity=.82-.63*power;
+    closetDoor.position.x=T.MathUtils.lerp(slide.from,slide.to,b);
     skies[1].opacity=t;
     hemi.color.lerpColors(daylight,moonlight,t);
     ceiling.color.lerpColors(daylight,night,t);
@@ -284,9 +254,17 @@ export function buildRoom(scene){
     bloom.color.lerpColors(amber,blue,t);
     lamp.intensity=1.16+t*.73+rain.amount()*.85;
     bloom.opacity=.27-.19*rain.amount();
+    lamp.intensity*=1-.82*power;
+    hemi.intensity*=1-.54*power;
+    bloom.opacity*=1-.89*power;
     if(a===1)sky.start=-Infinity;
     if(b===1)slide.start=-Infinity;
-    return a<1||b<1;
+    return a<1||b<1||starLamp.moving();
   }
-  return {update,animate,setNotes,rain,showPhotos:wallPhotos.show,slotAt:wallPhotos.slotAt};
+  function holdMeteor(hold){
+    // Freeze the whole slide, including room lighting, for a reproducible print.
+    starLamp.hold(hold);
+    if(projector)animate(Infinity);
+  }
+  return {update,animate,setNotes,rain,seatChanged,holdMeteor,showPhotos:wallPhotos.show,slotAt:wallPhotos.slotAt};
 }

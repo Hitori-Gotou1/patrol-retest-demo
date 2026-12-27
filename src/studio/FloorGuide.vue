@@ -8,7 +8,7 @@ const props=defineProps({
 defineEmits(['jump','sensitivity']);
 const hint=computed(()=>{
   if(props.outside)return props.desktop?'金鱼屋按 F 投食、G 换灯、C 拍鱼。唱片店按 F 选碟。面摊按 G 点单。铁道口按 C 拍电车。':'金鱼屋点玻璃投食，点「拍金鱼」定格。唱片行点封套选碟。面摊点红凳入座。铁道口点「拍电车」。';
-  if(props.home)return props.desktop?'对准窗户按 F 切换昼夜。拍好的照片能挂在门边。':'点窗切换昼夜，点雨云看雨。相机拍好的照片能挂在门边。';
+  if(props.home)return props.desktop?'壁橱按 F 开门、G 躲进去。坐下按 G 点亮星空灯，V 换座。点窗切换昼夜。':'点窗切换昼夜。坐床边或躲进壁橱，点「点亮星空灯」再换座。';
   return props.desktop?'对准音箱按 F 开合奏，对准招牌按 F 换灯光。':'点音箱开合奏，点招牌换灯光。沙发后面的街窗可以看雨。';
 });
 const size=computed(()=>props.outside?[20,20]:props.home?[6.2,6]:[12,9.4]);
@@ -44,6 +44,7 @@ function pin(id){
         <g v-else-if="home" stroke="#f3cabb" stroke-width=".024" fill="#5a3c51">
           <rect x="-2.9" y="-2.8" width="5.8" height="5.6" stroke-width=".045" fill="none"/>
           <rect x="-1.36" y="-2.87" width="2.72" height=".13" fill="#edb479"/>
+          <circle cx="-2.595" cy="2" r=".207" fill="#ffdb7a"/>
           <rect x="-1.23" y="-2.61" width="1.88" height=".77" rx=".06"/>
           <rect x="-.82" y="-2.51" width="1.06" height=".16" fill="#f9c8ce"/>
           <circle cx="-.35" cy="-1.47" r=".24" fill="#c47894"/>

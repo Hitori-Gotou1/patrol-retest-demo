@@ -3,7 +3,7 @@ import { fishFrame } from './shoal.js';
 import { trainPosition } from './trainRide.js';
 import { printSize } from './framing.js';
 import { stage } from './layout.js';
-import { home } from './homeLayout.js';
+import { home, validSlide } from './homeLayout.js';
 import { street } from './streetLayout.js';
 
 export const photoScene = record => record.street ? 'street' : record.home ? 'home' : 'stage';
@@ -36,7 +36,8 @@ function snapshot(record) {
   if (seated) {
     const seat = seated === 'nook' ? open && layout.nook :
       outside&&meal!==null&&z!==street.seat.z ? layout.seats[stool] : layout.seat;
-    if (!seat || x !== seat.x || z !== seat.z) return null;
+    const oldNook=seated==='nook'&&open&&layout.previousNook;
+    if ((!seat||x!==seat.x||z!==seat.z)&&(!oldNook||x!==oldNook.x||z!==oldNook.z)) return null;
   }
   const drink=outside&&[0,1,2].includes(record.drink)?record.drink:-1;
   const disc=outside&&[0,1,2].includes(record.disc)?record.disc:0;
@@ -44,7 +45,9 @@ function snapshot(record) {
   const train=outside?trainPosition(record.train):0;
   const railway=outside&&!seated&&record.railway===true;
   const fish=outside&&!seated&&!railway?fishFrame(record.fish):null;
-  return {home:atHome,street:outside,train,railway,fish,format,drink,disc,meal,stool,look,rain,open,zoom,pose:{x,z,yaw,pitch,seated},label,blob};
+  const projector=atHome?validSlide(record.projector):0;
+  const meteor=!!(projector&&seated&&record.meteor===true);
+  return {home:atHome,projector,meteor,street:outside,train,railway,fish,format,drink,disc,meal,stool,look,rain,open,zoom,pose:{x,z,yaw,pitch,seated},label,blob};
 }
 
 function openAlbum() {
