@@ -150,3 +150,16 @@ test('only a seated home print with a valid slide can keep a shooting star', asy
   assert.equal(stagePhoto.projector,0);
   assert.equal(stagePhoto.meteor,false);
 });
+
+test('the window keeps its aim and exposure only in a clear home scene', async t=>{
+  const album=privateAlbum(t);
+  const bay={style:3,x:666,slow:true};
+  const input={...photo(),rain:false,bay};
+  const saved=await album.pin(input);
+  assert.deepEqual(saved.bay,bay);
+  assert.notEqual(saved.bay,bay);
+  for(const changes of [{rain:true},{home:false},{projector:1},{bay:{style:42}},{bay:undefined}]){
+    const item=await album.pin({...input,...changes});
+    assert.equal(item.bay,null);
+  }
+});

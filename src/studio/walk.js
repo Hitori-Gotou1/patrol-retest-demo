@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { createLookInput } from './lookInput.js';
 import { motionPreference } from '../room/preferences.js';
+import { windowPoint, windowRoute } from './bay.js';
 import { feedPoint } from './shoal.js';
 import { move, clamp } from './layout.js';
 
@@ -85,7 +86,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     onMove();
     request();
   }});
-  function enter(buildRoom, next, previousPose, look, open, playing, notes, raining, initialPoint='start', projector=0) {
+  function enter(buildRoom, next, previousPose, look, open, playing, notes, raining, initialPoint='start', projector=0,bay=null) {
     // Keep the WebGL context and input bindings when moving between locations.
     const fresh=new T.Scene();
     let nextRoom;
@@ -103,7 +104,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     room.setNotes?.(notes);
     room.rain.set(raining);
     room.rain.advance(Infinity,reduced);
-    room.update(look,open,playing,player.seated,projector);
+    room.update(look,open,playing,player.seated,projector,bay);
     // Restore the exact pose and set before revealing the canvas. Don't
     // replay the slide or sunset when returning to an already open room.
     room.animate(Infinity);
@@ -119,6 +120,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     return pick(raycaster);
   }
   function slotFor(id){
+    if(id==='window')return windowPoint(raycaster.ray);
     if(id==='fish')return feedPoint(raycaster.ray);
     return id==='box'||id==='board'?room.slotAt(raycaster):-1;
   }
@@ -245,9 +247,10 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     const walking=!!(forward||side||turn||tilt);
     if(walking||drag?.moved){slide=null;gaze=null;}
     if(gaze){
-      const t=reduced?1:T.MathUtils.smootherstep(now-gaze.start,0,785);
+      const t=reduced?1:T.MathUtils.smootherstep(now-gaze.start,0,gaze.route?.duration??785);
       player.yaw=gaze.yaw+gaze.turn*t;
       player.pitch=T.MathUtils.lerp(gaze.pitch,gaze.end,t);
+      if(gaze.route)Object.assign(player,gaze.route.point(gaze.returning?1-t:t));
       if(t===1)gaze=null;
     }
     const sliding=!!slide;
@@ -317,7 +320,25 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     return false;
   }
   function lookUp(up){
-    const {yaw,pitch}=up?layout.skyView:layout.seat;
+    turnTo(up?layout.skyView:layout.seat);
+  }
+  function byWindow(saved){
+    const [,x,z,yaw,pitch]=layout.presets.window;
+    const target=saved||{x,z,yaw,pitch};
+    const canRetrace=!saved||Math.hypot(player.x-x,player.z-z)<.001;
+    const route=!reduced&&canRetrace&&windowRoute(saved||player,layout);
+    // Use the guide's instant arrival when furniture blocks the curve.
+    if(!route){
+      gaze=null;
+      Object.assign(player,target);
+      resetInput();
+      request();
+      return;
+    }
+    turnTo(target);
+    Object.assign(gaze,{route,returning:!!saved});
+  }
+  function turnTo({yaw,pitch}){
     const diff=yaw-player.yaw;
     if(reduced)Object.assign(player,{yaw,pitch});
     else gaze={start:performance.now(),yaw:player.yaw,pitch:player.pitch,
@@ -356,7 +377,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
       projectTargets();
       const id=canvasTarget;
       if(!id)return;
-      const detail=(id==='box'||id==='board'||id==='fish')&&aim(width/2,height/2)===id;
+      const detail=(id==='box'||id==='board'||id==='fish'||id==='window')&&aim(width/2,height/2)===id;
       action(id,detail?slotFor(id):undefined);
       return;
     }
@@ -497,13 +518,20 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
   resize();
   return {
     enter, sit, takeSeat, lookUp, player, pause, request, lens, input,
-    restore(pose,look,open,playing,raining,projector=0){
+    byWindow,
+    expose(value){
+      room.bay.frame(value);
+      // A print must include the same night lighting even during the fade.
+      if(value!==null)room.animate(Infinity);
+      request();
+    },
+    restore(pose,look,open,playing,raining,projector=0,bay=null){
       gaze=null;beforeSeat=null;
       Object.assign(player,pose);
       resetInput();
       room.rain.set(raining);
       room.rain.advance(Infinity,reduced);
-      room.update(look,open,playing,player.seated,projector);
+      room.update(look,open,playing,player.seated,projector,bay);
       room.animate(Infinity);
       draw();
     },
@@ -567,7 +595,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     showPhotos(photos){room.showPhotos?.(photos,request);},
     labelTapes(){room.labelTapes?.();request();},
     setNotes(notes){room.setNotes?.(notes);request();},
-    update(look,open,playing,projector=0){room.update(look,open,playing,player.seated,projector); previousView=null; request();},
+    update(look,open,playing,projector=0,bay=null){room.update(look,open,playing,player.seated,projector,bay); previousView=null; request();},
     dispose(){
       disposed=true;
       input.pause(true);

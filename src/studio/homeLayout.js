@@ -17,7 +17,8 @@ export const home = {
   labels: {projector:'星空灯',board:'照片墙',window:'窗外',recorder:'录音桌',guitar:'电吉他',couch:'床边',closet:'壁橱',notebook:'练习本',door:'去排练室'},
   presets: {
     start:['全景',-.135,2.34,.033,-.175],
-    recorder:['录音桌',-.15,-.87,.08,-.32],
+    recorder:['录音桌',-.21,-.052,.038,-.097],
+    window:['窗边',.206,-1.07,.132,.235],
     guitar:['黑金吉他',.91,.02,-.12,-.38],
     closet:['壁橱',-.36,-.33,-Math.PI/2,-.233],
     couch:['床边',-.54,-.38,1.08,-.43],
@@ -45,7 +46,7 @@ export const home = {
   skyView:{yaw:-Math.PI/2,pitch:1.12},
   nookExit:[1.45,-.89],
   landmarks: {
-    start:[1.89,1.11], board:[-1.22,2.19], recorder:[-.44,-2.11], guitar:[1.66,-1.72], closet:[2.13,-.1],
+    start:[1.89,1.11], board:[-1.22,2.19], recorder:[-.67,-2.05], window:[1.01,-2.34], guitar:[1.79,-1.22], closet:[2.13,-.1],
     projector:[-2.063,1.122],couch:[-2.07,-.83], notebook:[-.75,.65], door:[.83,1.93],
   },
   modes:['海边黄昏','星夜宅录'],

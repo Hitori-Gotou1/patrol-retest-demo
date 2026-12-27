@@ -1,7 +1,7 @@
 // A view across the rooftops, towards the last local train and the sea.
 // Work on a fixed illustration grid. The same seeds keep the skyline, windows
 // and cloud banks registered when the room changes from sunset to moonlight.
-export function horizon(c, w, h, night, rain=false) {
+export function horizon(c, w, h, night, rain=false, festival=false) {
   c.save();
   c.scale(w/1536,h/960);
   const tone=(sun,moon,wet=moon)=>rain?wet:night?moon:sun;
@@ -108,7 +108,7 @@ export function horizon(c, w, h, night, rain=false) {
   }
 
   function drySky() {
-    const sky=night?['#111038','#283575','#555598','#d4879e']:
+    const sky=festival?['#030826','#111445','#23265c','#9a5777']:night?['#111038','#283575','#555598','#d4879e']:
       ['#6158ac','#d57fb3','#ff998b','#ffda99'];
     rect(0,0,1536,472,gradient(0,450,...sky));
     if(night) {
@@ -122,10 +122,17 @@ export function horizon(c, w, h, night, rain=false) {
         }
       }
     }
-    glow(sx,sy,520,tone('#ffb744ed','#838afa6a'));
-    glow(sx,sy,210,tone('#ffed8aea','#9bceffa6'));
-    glow(sx,sy,88,tone('#ffffbcdc','#c1eeff83'));
-    oval(sx,sy,night?43:61,night?43:61,light);
+    if(festival){
+      // The moon is behind the high cloud bank during the festival. Keep
+      // the middle of the sky dark enough for the reds in a long exposure.
+      glow(1390,380,362,'#ff553b4c');
+      glow(425,312,325,'#226fee33');
+    }else{
+      glow(sx,sy,520,tone('#ffb744ed','#838afa6a'));
+      glow(sx,sy,210,tone('#ffed8aea','#9bceffa6'));
+      glow(sx,sy,88,tone('#ffffbcdc','#c1eeff83'));
+      oval(sx,sy,night?43:61,night?43:61,light);
+    }
 
     // Side-lit ragged cloud banks with a warm lower rim and detached wisps.
     seed=1311;
@@ -167,7 +174,8 @@ export function horizon(c, w, h, night, rain=false) {
       shape([x,y,x+span*.66,y-1-rand()*5,x+span,y-1,x+span*.17,y+2],
         choose(night?['#6261a093','#ad7aaa6e']:['#fff4abb0','#fb8685ab','#ffca87a1']));
     }
-    glow(sx,sy,145,tone('#ffef9099','#e4f9ff45'));
+    if(festival)rect(0,0,1536,446,gradient(0,446,'#06042495','#14103d62','#091a406e'));
+    else glow(sx,sy,145,tone('#ffef9099','#e4f9ff45'));
     // Curved wings of the gulls over the bay.
     for (const [x,y,s] of [[730,269,10],[796,303,7],[823,286,5],[1102,197,8],[1130,184,4]]) {
       line([x-s,y-s*.45,x-3,y-s*.4,x+1,y,x+s*.55,y-s*.57,x+s,y-s*.62],
@@ -189,17 +197,17 @@ export function horizon(c, w, h, night, rain=false) {
   ridge([0,261,284,309,388,299,509,368,600,380,688,412,735,399,818,419,856,412,950,449],
     tone('#b66f89','#645087','#537194'));
   ridge([1097,449,1320,415,1370,420,1455,393,1536,391,1540,449],tone('#cd8088','#7b6197','#6b88a1'));
-  const sea=tone(['#ed9089','#b979aa','#696eb1','#4e5391'],
+  const sea=festival?['#7d537e','#27265c','#151742','#202040']:tone(['#ed9089','#b979aa','#696eb1','#4e5391'],
     ['#7567a8','#405998','#253b77','#1d2353'],['#7093ad','#325a7e','#1a375c','#0d213a']);
   rect(0,442,1536,530,gradient(442,826,...sea));
   rect(0,442,1536,2,tone('#ffcb97','#f4abd3','#bfdfdd'));
-  glow(sx,441,196,tone('#ffe485a0','#cfbfff70','#f4f2db52'));
+  if(!festival)glow(sx,441,196,tone('#ffe485a0','#cfbfff70','#f4f2db52'));
   for(let i=0;i<1550;i++){
     const t=rand(), y=443+t*t*370, x=rand()*1536;
     const a=(3+rand()*53)*(.3+t);
     rect(x,y,a,.6+t*2, i%3?tone('#ffdac333','#86cdf03e'):tone('#71398540','#110d4d42'));
   }
-  if(!rain) for(let i=0;i<610;i++){
+  if(!rain&&!festival) for(let i=0;i<610;i++){
     const t=rand(), y=442+t*t*340;
     const x=sx+(rand()-rand())*(95+235*t), span=2+rand()*(9+26*t);
     rect(x-span/2,y,span,.8+t*2.4,i%3?light:tone('#ffd765','#66cbff'));
@@ -261,6 +269,30 @@ export function horizon(c, w, h, night, rain=false) {
       rect(-8,-48,2,27,far);
       line([-7,-42,30,-11],far,1.6);
       glow(-7,-48,19,'#ffaf79e6');oval(-7,-48,3,2,'#fff2c3');
+      c.restore();
+    }
+  }
+  if(festival){
+    // Anchored lantern boats. They share the viaduct's vanishing line.
+    for(let j=0;j<26;j++){
+      const x=1105+j*11;
+      glow(x,465,14,'#ff922699');
+      oval(x,464,2.7,3.4,j%2?'#ff6965':'#fff186');
+      for(let k=0;k<26;k++)rect(x+rand()*13-10,476+rand()*55,rand()*6+1,1.6,'#ff9b6877');
+    }
+    for(const [x,y,size] of [[1165,552,1],[1280,515,.61],[814,484,.39],[1013,504,.58],[1420,615,1.7],[1067,642,1.18]]){
+      c.save();c.translate(x,y);c.scale(size,size);
+      for(let k=0;k<78;k++)rect(rand()*69-42,rand()**2*62,3+rand()*12,1.58,k%2?'#ffb761a8':'#ff627793');
+      shape([-50,-8,56,-10,43,0,-40,0],'#120e30');
+      rect(-30,-25,61,18,'#261533');rect(-34,-28,70,5,'#160e2c');
+      rect(-21,-48,1.8,26,'#130e2e');
+      line([-42,-10,-20,-47,49,-8],'#161231',1.2);
+      for(let j=0;j<8;j++){
+        const a=j*7.3-25;
+        glow(a,-18,15,'#ff7730af');
+        oval(a,-18,3,5,j%2?'#ff7065':'#ffec9a');
+      }
+      glow(-20,-47,10,'#ffda82ae');rect(-22,-49,4,4,'#fff899');
       c.restore();
     }
   }

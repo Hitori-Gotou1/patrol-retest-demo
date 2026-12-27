@@ -229,9 +229,18 @@
 
 /* Keep the sky clear in portrait. Landscape uses the space beside the zoom bar. */
 @media(min-width:540px){
-  .finder-top .star-shot {position:fixed;left:var(--left);bottom:calc(var(--bottom) + 9px)}
-  .viewfinder:has(.star-shot) .finder-base {left:auto;right:var(--right);transform:none;width:min(64vw,398px)}
+  .finder-top :is(.star-shot,.festival-shot) {position:fixed;left:var(--left);bottom:calc(var(--bottom) + 9px)}
+  .viewfinder:has(.star-shot,.festival-shot) .finder-base {left:auto;right:var(--right);transform:none;width:min(64vw,398px)}
 }
 @media(max-width:370px){
-  .finder-top:has(.star-shot) button{font-size:13px;padding-inline:7px}
+  .finder-top:has(.star-shot,.festival-shot) button{font-size:13px;padding-inline:7px}
+}
+
+.festival-shot{display:flex;gap:6px}
+.festival-shot .shutter-speed[aria-pressed=true]{background:var(--accent);color:#2e1a31}
+@media(max-width:670px){
+  .festival-shot button{font-size:13px;padding-inline:9px}
+}
+@media(max-width:539px){
+  .finder-top:has(.festival-shot) button{padding-inline:8px;gap:4px}
 }

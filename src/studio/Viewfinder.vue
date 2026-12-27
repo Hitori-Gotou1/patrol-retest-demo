@@ -2,8 +2,8 @@
 import { fishNames } from './shoal.js';
 import TrainStrip from './TrainStrip.vue';
 import { formats, printSize } from './framing.js';
-defineProps({sky:Boolean,meteor:Boolean,fish:Boolean,train:Object,nextView:String,format:String,zoom:Number,busy:Boolean,desktop:Boolean,looking:Boolean});
-defineEmits(['meteor','portrait','seek','run','view','zoom','format','close','shoot']);
+defineProps({festival:Boolean,slow:Boolean,sky:Boolean,meteor:Boolean,fish:Boolean,train:Object,nextView:String,format:String,zoom:Number,busy:Boolean,desktop:Boolean,looking:Boolean});
+defineEmits(['shutter','bloom','meteor','portrait','seek','run','view','zoom','format','close','shoot']);
 const grid=defineModel('grid',{type:Boolean,required:true});
 </script>
 
@@ -19,6 +19,14 @@ const grid=defineModel('grid',{type:Boolean,required:true});
         :disabled="busy" @click="$emit('meteor')">
         <kbd v-if="desktop">F</kbd>{{ meteor?'移除流星':'定格流星' }}
       </button>
+      <div v-else-if="festival" class="festival-shot" role="group" aria-label="花火取景">
+        <button type="button" class="shutter-speed" :aria-pressed="slow" :disabled="busy" aria-keyshortcuts="F" @click="$emit('shutter')">
+          <kbd v-if="desktop">F</kbd>慢门
+        </button>
+        <button type="button" class="finder-bloom" :disabled="busy" aria-keyshortcuts="V" @click="$emit('bloom')">
+          <kbd v-if="desktop">V</kbd>换花样
+        </button>
+      </div>
       <span v-else-if="desktop" class="finder-mode">{{ looking?'移动鼠标转头 · Q 释放鼠标':'Q 恢复转向' }}</span>
       <button type="button" :aria-pressed="grid" @click="grid=!grid">
         <svg viewBox="0 0 24 24"><path d="M8 2v20M16 2v20M2 8h20M2 16h20"/></svg>构图线 <kbd v-if="desktop">G</kbd>
