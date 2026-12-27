@@ -2,8 +2,8 @@
 import { fishNames } from './shoal.js';
 import TrainStrip from './TrainStrip.vue';
 import { formats, printSize } from './framing.js';
-defineProps({fish:Boolean,train:Object,nextView:String,format:String,zoom:Number,busy:Boolean,desktop:Boolean,looking:Boolean});
-defineEmits(['portrait','seek','run','view','zoom','format','close','shoot']);
+defineProps({sky:Boolean,meteor:Boolean,fish:Boolean,train:Object,nextView:String,format:String,zoom:Number,busy:Boolean,desktop:Boolean,looking:Boolean});
+defineEmits(['meteor','portrait','seek','run','view','zoom','format','close','shoot']);
 const grid=defineModel('grid',{type:Boolean,required:true});
 </script>
 
@@ -15,7 +15,11 @@ const grid=defineModel('grid',{type:Boolean,required:true});
     </div>
     <div class="finder-top">
       <button type="button" @click="$emit('close')">‹ 返回漫游 <kbd v-if="desktop">C</kbd></button>
-      <span v-if="desktop" class="finder-mode">{{ looking?'移动鼠标转头 · Q 释放鼠标':'Q 恢复转向' }}</span>
+      <button v-if="sky" class="star-shot" type="button" aria-keyshortcuts="F" :aria-pressed="meteor"
+        :disabled="busy" @click="$emit('meteor')">
+        <kbd v-if="desktop">F</kbd>{{ meteor?'移除流星':'定格流星' }}
+      </button>
+      <span v-else-if="desktop" class="finder-mode">{{ looking?'移动鼠标转头 · Q 释放鼠标':'Q 恢复转向' }}</span>
       <button type="button" :aria-pressed="grid" @click="grid=!grid">
         <svg viewBox="0 0 24 24"><path d="M8 2v20M16 2v20M2 8h20M2 16h20"/></svg>构图线 <kbd v-if="desktop">G</kbd>
       </button>

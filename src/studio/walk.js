@@ -62,7 +62,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
   const raycaster=new T.Raycaster(), cursor=new T.Vector2(), projected=new T.Vector3();
   // Drop to the movement resolution during a sweep, then draw one sharp
   // stationary frame. No inertia, perpetual animation or delayed aiming.
-  let previousView, turnTimer=0, slide=null;
+  let previousView, turnTimer=0, slide=null, gaze=null, beforeSeat=null;
   function finishTurn(){
     clearTimeout(turnTimer);
     turnTimer=0;
@@ -75,6 +75,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     request();
   },turn(dx,dy){
     if(!(dx||dy)||drag)return;
+    gaze=null;
     slide=null;
     const gain=.0026*sensitivity()/100/camera.zoom;
     player.yaw-=dx*gain;
@@ -84,7 +85,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     onMove();
     request();
   }});
-  function enter(buildRoom, next, previousPose, look, open, playing, notes, raining, initialPoint='start') {
+  function enter(buildRoom, next, previousPose, look, open, playing, notes, raining, initialPoint='start', projector=0) {
     // Keep the WebGL context and input bindings when moving between locations.
     const fresh=new T.Scene();
     let nextRoom;
@@ -102,7 +103,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     room.setNotes?.(notes);
     room.rain.set(raining);
     room.rain.advance(Infinity,reduced);
-    room.update(look,open,playing);
+    room.update(look,open,playing,player.seated,projector);
     // Restore the exact pose and set before revealing the canvas. Don't
     // replay the slide or sunset when returning to an already open room.
     room.animate(Infinity);
@@ -181,6 +182,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     if(pointer)highlight();
   }
   function lens(value,size){
+    gaze=null;
     slide=null;
     composing=value>0;
     camera.zoom=composing?value:1;
@@ -241,9 +243,15 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     const side=key('KeyD')-key('KeyA')+stickX;
     const turn=key('ArrowLeft')-key('ArrowRight'), tilt=key('ArrowUp')-key('ArrowDown');
     const walking=!!(forward||side||turn||tilt);
-    if(walking||drag?.moved)slide=null;
+    if(walking||drag?.moved){slide=null;gaze=null;}
+    if(gaze){
+      const t=reduced?1:T.MathUtils.smootherstep(now-gaze.start,0,785);
+      player.yaw=gaze.yaw+gaze.turn*t;
+      player.pitch=T.MathUtils.lerp(gaze.pitch,gaze.end,t);
+      if(t===1)gaze=null;
+    }
     const sliding=!!slide;
-    const active=walking||!!drag?.moved||!!turnTimer||sliding;
+    const active=walking||!!drag?.moved||!!turnTimer||sliding||!!gaze;
     if (walking) {
       player.yaw+=turn*dt*1.85;
       player.pitch=clamp(player.pitch+tilt*dt*1.22,-1.32,1.17);
@@ -262,7 +270,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     const animating=room.animate(reduced?Infinity:now);
     room.react?.(audio);
     draw(now);
-    if(walking||animating||wet||sliding) request();
+    if(walking||animating||wet||sliding||gaze) request();
     else {
       previous=0;
       // Share a single nonblocking repaint budget. A window outside the
@@ -275,25 +283,57 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
       }
     }
   }
-  function stand(){
-    if (!player.seated) return;
+  function stand(returnToSpot=false){
+    if(!player.seated)return;
+    gaze=null;
     slide=null;
-    if(layout.seats)player.z=layout.stand[1];
-    else [player.x,player.z]=player.seated==='nook'?layout.nookExit:layout.stand;
+    if(returnToSpot&&player.seated==='nook'){
+      // Pressing F returns to the same side of the doors, already facing
+      // the handle. Walking out still takes a normal step from the sill.
+      const [,x,z,yaw,pitch]=layout.presets.closet;
+      Object.assign(player,beforeSeat??{x,z,yaw,pitch});
+    }else{
+      if(layout.seats)player.z=layout.stand[1];
+      else [player.x,player.z]=player.seated==='nook'?layout.nookExit:layout.stand;
+      if(layout.skyView&&player.pitch>.8)player.pitch=0;
+    }
+    beforeSeat=null;
     player.seated=false;
+    room.seatChanged?.(false);
+  }
+  function takeSeat(where,up=false){
+    if(!player.seated&&where==='nook')beforeSeat={...player};
+    gaze=null;
+    Object.assign(player,{seated:where,...(where==='nook'?layout.nook:layout.seat)});
+    if(up)Object.assign(player,layout.skyView);
+    room.seatChanged?.(where);
+    request();
+    return where;
   }
   function sit(where=true){
-    if (player.seated) stand();
-    else Object.assign(player,{seated:where,...(where==='nook'?layout.nook:layout.seat)});
+    if(!player.seated)return takeSeat(where);
+    stand(true);
     request();
-    return player.seated;
+    return false;
+  }
+  function lookUp(up){
+    const {yaw,pitch}=up?layout.skyView:layout.seat;
+    const diff=yaw-player.yaw;
+    if(reduced)Object.assign(player,{yaw,pitch});
+    else gaze={start:performance.now(),yaw:player.yaw,pitch:player.pitch,
+      turn:Math.atan2(Math.sin(diff),Math.cos(diff)),end:pitch};
+    request();
   }
   function setPose(name){
+    gaze=null;beforeSeat=null;
+    room.seatChanged?.(false);
     const [,x,z,yaw,pitch]=layout.presets[name];
     Object.assign(player,{x,z,yaw,pitch,seated:false});
     // In portrait the lanterns sit closer than the glass. Back up enough
     // to keep both inside the frame when arriving via the map.
     if(name==='fish'&&width<height)player.x-=.47;
+    // Fit both panels of the painted doors in a phone's narrower field of view.
+    if(name==='closet'&&width<height)player.x-=.285;
     resetInput();
     request();
   }
@@ -442,7 +482,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     drag=pinch=null; tapped=''; held.clear();releaseStick();previous=0;
   }
   function pause(value) {
-    if(value)slide=null;
+    if(value){slide=null;gaze=null;}
     paused=value;
     input.pause(value);
     cancelBeat();
@@ -456,13 +496,14 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
   observer.observe(canvas);
   resize();
   return {
-    enter, sit, player, pause, request, lens, input,
-    restore(pose,look,open,playing,raining){
+    enter, sit, takeSeat, lookUp, player, pause, request, lens, input,
+    restore(pose,look,open,playing,raining,projector=0){
+      gaze=null;beforeSeat=null;
       Object.assign(player,pose);
       resetInput();
       room.rain.set(raining);
       room.rain.advance(Infinity,reduced);
-      room.update(look,open,playing);
+      room.update(look,open,playing,player.seated,projector);
       room.animate(Infinity);
       draw();
     },
@@ -480,6 +521,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
       request();
       return sunset;
     },
+    holdMeteor(value){room.holdMeteor?.(value);request();},
     freezeFish(value){return room.aquarium?.freeze(value);},
     restoreFish(value){room.aquarium?.restore(value);},
     seekTrain(value){room.seekTrain?.(value);request();},
@@ -525,7 +567,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     showPhotos(photos){room.showPhotos?.(photos,request);},
     labelTapes(){room.labelTapes?.();request();},
     setNotes(notes){room.setNotes?.(notes);request();},
-    update(look,open,playing){room.update(look,open,playing); previousView=null; request();},
+    update(look,open,playing,projector=0){room.update(look,open,playing,player.seated,projector); previousView=null; request();},
     dispose(){
       disposed=true;
       input.pause(true);

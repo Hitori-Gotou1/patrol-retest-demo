@@ -384,3 +384,29 @@ html[data-motion=reduce] .studio-vu{visibility:hidden}
 @media(max-height:510px){
   .studio-view .studio-compose {left:calc(var(--left) + 99px);bottom:calc(var(--bottom) + 18px)}
 }
+
+.studio-side{display:contents;pointer-events:auto}
+.studio-view[data-scene=home]:not([data-projection="0"]){--accent:#ffe09b;--glass:#1d1a3ce8}
+.studio-side.with-stars {
+  position:absolute;right:var(--right);bottom:calc(var(--bottom) + 56px);
+  display:flex;gap:6px;
+}
+.studio-view .studio-side.with-stars .studio-hide {position:static}
+.studio-side .sky-view {color:#a6ecff;border-color:#87cfe6}
+.studio-view[data-input=touch] .studio-side.with-stars{bottom:calc(var(--bottom) + 88px)}
+@media(max-width:540px){
+  .studio-side.with-stars button{font-size:13px;padding-inline:9px}
+}
+@media(max-width:370px){
+  .studio-side.with-stars{gap:4px}
+  .studio-side.with-stars button{padding-inline:6px}
+}
+@media(min-width:541px){
+  .studio-view[data-input=touch][data-scene=home] .studio-act {bottom:var(--bottom);min-width:92px}
+  .studio-view[data-input=touch][data-scene=home] :is(.studio-side.with-stars,.studio-hide) {
+    bottom:calc(var(--bottom) + 63px);
+  }
+}
+@media(max-height:540px) and (min-width:541px){
+  .studio-side.with-stars button{font-size:13px;padding-inline:8px}
+}

@@ -129,3 +129,24 @@ test('only valid goldfish clocks survive a street portrait, without unrelated fi
   assert.equal((await album.pin({...shot,fish:{...fish,drop:20}})).fish,null);
   assert.equal((await album.pin(shot)).fish,null);
 });
+
+test('only a seated home print with a valid slide can keep a shooting star', async t => {
+  const album=privateAlbum(t);
+  const nook={...photo(),projector:1,meteor:true,open:true,pose:{...home.nook,seated:'nook'}};
+  const saved=await album.pin(nook);
+  assert.equal(saved.meteor,true);
+  assert.equal(saved.projector,1);
+  const old=await album.pin({...photo(),open:true,pose:{...nook.pose,...home.previousNook}});
+  assert.deepEqual(old.pose,{...nook.pose,...home.previousNook});
+  assert.equal(old.projector,0);
+  assert.equal((await album.pin({...nook,pose:{...nook.pose,x:2.3}})),null);
+  const invalid=await album.pin({...nook,projector:'1'});
+  assert.equal(invalid.projector,0);
+  assert.equal(invalid.meteor,false);
+  const standing=await album.pin({...photo(),projector:2,meteor:true});
+  assert.equal(standing.projector,2);
+  assert.equal(standing.meteor,false);
+  const stagePhoto=await album.pin({...photo(),home:false,projector:1,meteor:true});
+  assert.equal(stagePhoto.projector,0);
+  assert.equal(stagePhoto.meteor,false);
+});

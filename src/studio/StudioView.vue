@@ -5,7 +5,7 @@ import { useSoundPreferences } from '../composables/useSoundPreferences.js';
 import { createRainSound } from './rainSound.js';
 import { createStudioSound } from './sound.js';
 import { tracks, stage } from './layout.js';
-import { home } from './homeLayout.js';
+import { home, slides, validSlide } from './homeLayout.js';
 import FloorGuide from './FloorGuide.vue';
 import PracticeBook from './PracticeBook.vue';
 import TapeDeck from './TapeDeck.vue';
@@ -78,6 +78,31 @@ function inputChanged(mode,captured){
   inputMode.value=mode;
   locked.value=captured;
 }
+const projector=ref(0),meteor=ref(false);
+const skyShot=computed(()=>!!(atHome.value&&projector.value&&seated.value));
+function holdMeteor(value){
+  meteor.value=skyShot.value&&value;
+  walk?.holdMeteor(meteor.value);
+}
+const slideAction=computed(()=>['点亮星空灯','换银河列车','关闭星空灯'][projector.value]);
+function switchSlide(next){
+  if(!atHome.value)return;
+  const last=projector.value;
+  projector.value=next;
+  if(seated.value===true&&(!last||!next))walk.lookUp(!!next);
+  refresh();
+  say(next?slides[next]:raining.value?'海边雨夜':modes.value[lighting.value]);
+}
+function changeSeat(){
+  if(!atHome.value||!projector.value)return;
+  // Looking up puts the picture above the bed. From the cupboard the same
+  // slide falls on the opposite wall, with a clear line of sight to the bed.
+  const toNook=seated.value===true;
+  if(toNook)openBox.value=true;
+  seated.value=walk.takeSeat(toNook?'nook':true,!toNook);
+  moved.value=true;
+  refresh();
+}
 const modes=computed(()=>place.value.modes);
 const {preferences, update:changeSound}=useSoundPreferences();
 const canListen=computed(()=>!preferences.muted&&!!preferences.effects);
@@ -101,7 +126,7 @@ function weather(on){
   refresh();
   syncRain();
   if(outside.value){say(on?'夜雨落在街上':'雨停了');return;}
-  say(on?(!atHome.value&&focus.value!=='street'?'下雨了 · 导览里选「街窗」':audioOn.value?'窗外下雨了':'窗外下雨了 · 开声听雨'):atHome.value?modes.value[lighting.value]:'雨停了');
+  say(on?(!atHome.value&&focus.value!=='street'?'下雨了 · 导览里选「街窗」':audioOn.value?'窗外下雨了':'窗外下雨了 · 开声听雨'):atHome.value&&!projector.value?modes.value[lighting.value]:'雨停了');
 }
 
 const levels=ref(Object.fromEntries(tracks.map(t=>[t.id,100])));
@@ -151,7 +176,7 @@ function commandFor(id){
     fish:'投喂金鱼',records:'翻唱片箱',soda:'选一罐汽水',train:train.running?'定格电车':train.reduced?'切换电车画面':train.position>0&&train.position<1?'继续行驶':'看电车驶过',return:'回排练室'
   }[id];
   if (atHome.value) return {
-    board:'看照片墙',window:raining.value?'等雨停':lighting.value?'看夕阳':'看月夜',recorder:'写八拍小样',closet:openBox.value?'合上壁橱':'拉开壁橱',
+    projector:slideAction.value,board:'看照片墙',window:projector.value?'关闭星空灯':raining.value?'等雨停':lighting.value?'看夕阳':'看月夜',recorder:'写八拍小样',closet:openBox.value?'合上壁橱':'拉开壁橱',
     notebook:'翻练习本',door:'去排练室',couch:'坐在床边'
   }[id];
   return {street:raining.value?'等雨停':'看街边夜雨',amp:full.value?'停止合奏':'四轨合奏', lights:'切换灯光', desk:'打开调音台',
@@ -180,7 +205,10 @@ function hover(id,slot,x,y){
   hoverTip.value.style.translate=(x>window.innerWidth/2?'calc(-100% - 16px)':'16px')+(y<80?' 16px':' -115%');
 }
 const atStall=computed(()=>outside.value&&(seated.value||stools.includes(focus.value)));
+const canChangeSlide=computed(()=>atHome.value&&(seated.value||
+  projector.value&&focus.value!=='projector'&&!(openBox.value&&focus.value==='closet')));
 const alternate=computed(()=>{
+  if(canChangeSlide.value)return slideAction.value;
   if(atStall.value)return '选面换座';
   if(outside.value&&!seated.value){
     if(focus.value==='fish')return sunset.value?'换成月夜':'换成晚霞';
@@ -194,6 +222,10 @@ const alternate=computed(()=>{
 });
 function alternateAction(){
   if(!alternate.value)return;
+  if(canChangeSlide.value){
+    switchSlide((projector.value+1)%slides.length);
+    return;
+  }
   if(atStall.value){
     openMenu(seated.value?stool.value:stools.indexOf(focus.value));
     return;
@@ -303,6 +335,7 @@ function discardPhoto(){
 }
 function lens(value,nextFormat=format.value){
   if(!composing.value||!value){
+    if(meteor.value||value&&atHome.value&&projector.value)holdMeteor(false);
     grid.value=true;
     wheelDistance=0;
   }
@@ -350,12 +383,13 @@ async function shoot(){
   const streetLabel=fish?'金鱼屋 · '+(fish.light<.5?'月夜':'晚霞'):railShot&&train.position>0&&train.position<1
     ?'末班车 · '+(frame?.label??(train.position*crossingSeconds).toFixed(2)+' s')
     :inShop.value?'B-SIDE · '+records[disc.value].title:raining.value?'夜街小雨':'下北泽夜街';
+  if(atHome.value&&projector.value&&!composing.value)holdMeteor(false);
   const shot={
     pose:{...walk.player}, home:atHome.value, street:outside.value, drink:drink.value, disc:disc.value,
     train:train.position, railway:railShot,fish,
     meal:meal.value, stool:stool.value, zoom:zoom.value, format:format.value, rain:raining.value,
-    look:lighting.value, open:openBox.value,
-    label:outside.value?streetLabel:raining.value?(atHome.value?'海边雨夜':'下北泽雨夜'):modes.value[lighting.value]
+    look:lighting.value, open:openBox.value,projector:projector.value,meteor:meteor.value,
+    label:atHome.value&&projector.value?'星空灯 · '+slides[projector.value]:outside.value?streetLabel:raining.value?(atHome.value?'海边雨夜':'下北泽雨夜'):modes.value[lighting.value]
   };
   let blob;
   try { blob=await walk.photo(); }
@@ -393,13 +427,15 @@ function visit(target){
     walk.meal(meal.value,stool.value,drink.value);
   }
   lighting.value=target.look;
+  projector.value=atHome.value?validSlide(target.projector):0;
   raining.value=target.rain;
   openBox.value=target.open;
   seated.value=target.pose.seated;
   moved.value=true;
   syncRain();
   lens(target.zoom,target.format);
-  walk.restore(target.pose,look.value,target.open,playing.value,target.rain);
+  walk.restore(target.pose,look.value,target.open,playing.value,target.rain,projector.value);
+  if(skyShot.value&&target.meteor)holdMeteor(true);
   frameTrain(outside.value&&target.railway);
   if(sheet.value.open)sheet.value.close();
   resume();
@@ -575,7 +611,7 @@ watch(()=>[preferences.effects,preferences.muted],()=>{
   else { sound.setVolume(preferences.effects);rainSound.setVolume(rainLevel.value); }
 });
 function refresh(){
-  walk?.update(look.value,openBox.value,playing.value);
+  walk?.update(look.value,openBox.value,playing.value,projector.value);
 }
 function channel(id){
   if(id==='amp')playing.value=full.value?[]:tracks.map(t=>t.id);
@@ -659,7 +695,9 @@ function act(id,slot){
   }
   if(isTrack(id)||id==='amp')channel(id);
   if(id==='street'){weather(!raining.value);return;}
+  if(id==='projector'){switchSlide((projector.value+1)%slides.length);return;}
   if(id==='lights'||id==='window'){
+    if(atHome.value&&projector.value){switchSlide(0);return;}
     if(atHome.value&&raining.value){weather(false);return;}
     lighting.value=(lighting.value+1)%modes.value.length;
     refresh();say(modes.value[lighting.value]);
@@ -681,6 +719,7 @@ function act(id,slot){
   if(id==='desk')show('mix');
   if(id==='couch') {
     seated.value=walk.sit();
+    if(atHome.value&&projector.value&&seated.value)walk.lookUp(true);
     say(seated.value?'坐下来听一会儿，移动即可起身':'已起身');
   }
   if(id==='door') { if (atHome.value) travel(); else exit(); }
@@ -723,6 +762,7 @@ function keydown(e){
     if(e.key==='Escape'||e.code==='KeyC')leaveCamera();
     if(e.code==='KeyR')lens(zoom.value,formats[(formats.indexOf(format.value)+1)%formats.length]);
     if(e.code==='KeyG')grid.value=!grid.value;
+    if(e.code==='KeyF'&&skyShot.value&&!snapping.value)holdMeteor(!meteor.value);
     if(fishShot.value&&/^Digit[0-3]$/.test(e.code))portrait(+e.code.at(-1)-1);
     if(railway.value){
       if(e.code==='KeyF')runTrain();
@@ -737,6 +777,7 @@ function keydown(e){
     if(looking.value)walk.input.cursor();
     else exit();
   }
+  if(e.code==='KeyV'&&atHome.value&&projector.value)changeSeat();
   if(e.code==='KeyM')show('map');
   if(e.code==='KeyG')alternateAction();
   if(e.code==='KeyC')compose();
@@ -768,7 +809,7 @@ async function enter(room,lastRoom){
   document.title='3D '+title.value+' · 一里小屋';
   if(walk){
     walk.pause(true);
-    roomState.set(lastRoom,{pose:{...walk.player},look:lighting.value,open:openBox.value});
+    roomState.set(lastRoom,{pose:{...walk.player},look:lighting.value,open:openBox.value,projector:projector.value});
   }
   const recall=pending&&photoScene(pending)===room&&!pending.wall?pending:null;
   const saved=recall||roomState.get(room);
@@ -776,6 +817,7 @@ async function enter(room,lastRoom){
   moved.value=room==='street'&&(atWindow||!!saved?.pose);
   if(recall)raining.value=recall.rain;
   lighting.value=saved?.look??0;
+  projector.value=atHome.value?validSlide(saved?.projector):0;
   openBox.value=saved?.open??false;
   seated.value=saved?.pose?.seated??false;
   const loadingRoom=room==='home'?import('./home.js'):room==='street'?import('./street.js'):import('./room.js');
@@ -798,7 +840,7 @@ async function enter(room,lastRoom){
       onMove:()=>{moved.value=true;seated.value=walk.player.seated;},
       lost:()=>failed('3D 画面已中断，可重新进入。')
     });
-    walk.enter(buildRoom,place.value,saved?.pose,look.value,openBox.value,playing.value,notes.value,raining.value,atWindow?'fish':'start');
+    walk.enter(buildRoom,place.value,saved?.pose,look.value,openBox.value,playing.value,notes.value,raining.value,atWindow?'fish':'start',projector.value);
     if(outside.value){walk.meal(meal.value,stool.value,drink.value);walk.record(disc.value);}
     walk.showPhotos(album.photos.value);
     if (document.hidden||sheet.value.open)walk.pause(true);
@@ -834,9 +876,9 @@ onBeforeUnmount(()=>{
 </script>
 
 <template>
-  <main id="main" class="studio-view" :data-rail="railway" :data-format="format" :style="{'--frame-aspect':aspect}" :data-input="inputMode" :data-locked="locked" :data-scene="scene" :data-shop="inShop" :data-meal="meal" :data-stool="stool" :data-disc="disc" :data-listening="listening" :data-demo="custom" :data-focus="focus" :data-camera="composing" :data-rain="raining" :data-look="look" :data-ready="!loading&&!error" :data-seated="seated" :data-open-box="openBox">
+  <main id="main" class="studio-view" :data-projection="projector" :data-rail="railway" :data-format="format" :style="{'--frame-aspect':aspect}" :data-input="inputMode" :data-locked="locked" :data-scene="scene" :data-shop="inShop" :data-meal="meal" :data-stool="stool" :data-disc="disc" :data-listening="listening" :data-demo="custom" :data-focus="focus" :data-camera="composing" :data-rain="raining" :data-look="look" :data-ready="!loading&&!error" :data-seated="seated" :data-open-box="openBox">
     <canvas ref="canvas" :class="{actionable:hoverLabel}" tabindex="0" @wheel="wheelZoom" :aria-label="composing?'取景中。方向键调整视角，滚轮变焦，R 切换比例，G 切换构图线，空格拍照，C 返回漫游。':'3D '+title+'。W A S D 移动，移动鼠标或用方向键转头，F 互动，Q 切换光标后可点击物品，M 导览，C 取景。'"></canvas>
-    <Viewfinder v-if="composing" :fish="!!fishShot" @portrait="portrait" :train="railway?train:null" :next-view="railViews[nextView][0]"
+    <Viewfinder v-if="composing" :sky="skyShot" :meteor="meteor" @meteor="holdMeteor(!meteor)" :fish="!!fishShot" @portrait="portrait" :train="railway?train:null" :next-view="railViews[nextView][0]"
       @seek="freezeTrain" @run="runTrain" @view="changeView" v-model:grid="grid" :format="format" @format="lens(zoom,$event)" :desktop="desktop" :looking="looking" :zoom="zoom" :busy="snapping" @zoom="lens" @close="leaveCamera" @shoot="shoot" />
     <div v-show="!loading&&!error" ref="markers" class="studio-markers" aria-hidden="true">
       <span v-for="(label,id) in place.labels" :key="id" hidden :data-id="id" :class="{playing:included(id), current:focus===id, hovered:hoverLabel&&hovered===id}"><i></i></span>
@@ -855,8 +897,8 @@ onBeforeUnmount(()=>{
         <button v-if="outside" type="button" class="street-train" :disabled="loading||!!error" :aria-label="commandFor('train')" @click="act('train')">
           <svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 11h14M12 3v8M9 14h.1M15 14h.1M8 18l-3 4m11-4 3 4"/></svg><span>电车</span>
         </button>
-        <button v-else type="button" :disabled="loading||!!error" :aria-label="atHome&&raining?'停雨，恢复原窗景':'切换灯光，当前'+modes[lighting]" @click="act('lights')">
-          <svg viewBox="0 0 24 24"><path d="M8 16c0-3-3-3-3-8a7 7 0 0 1 14 0c0 5-3 5-3 8zM9 19h6m-5 3h4M12 15v-5l2-2m-2 2-2-2"/></svg><span>{{ atHome?'昼夜':'灯光' }}</span>
+        <button v-else type="button" :disabled="loading||!!error" :aria-label="atHome&&projector?'关闭星空灯':atHome&&raining?'停雨，恢复原窗景':'切换灯光，当前'+modes[lighting]" @click="act('lights')">
+          <svg viewBox="0 0 24 24"><path d="M8 16c0-3-3-3-3-8a7 7 0 0 1 14 0c0 5-3 5-3 8zM9 19h6m-5 3h4M12 15v-5l2-2m-2 2-2-2"/></svg><span>{{ atHome?(projector?'关星灯':'昼夜'):'灯光' }}</span>
         </button>
         <button type="button" :disabled="loading" class="studio-audio" :aria-pressed="audioOn" @click="toggleSound">
           <svg viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3z"/><path v-if="audioOn" d="M16 8q4 4 0 8M19 5q7 7 0 14"/><path v-else d="m17 10 5 5m0-5-5 5"/></svg>{{ preparing?'准备中':audioOn?'静音':'开声' }}
@@ -919,9 +961,14 @@ onBeforeUnmount(()=>{
         <span><svg viewBox="0 0 24 24"><path d="M4 5v14M12 3v18M20 5v14M1 9h6m2 6h6m2-7h6"/></svg>调音台 <b>{{ playing.length }} / 4</b></span>
         <i v-for="t in tracks" :key="t.id" :class="{on:included(t.id)}" :style="{'--channel':t.color, '--level':levels[t.id]/100}"></i>
       </button>
-      <button v-if="alternate" type="button" class="studio-hide" aria-keyshortcuts="G" @click="alternateAction">
-        <kbd v-if="desktop">G</kbd>{{ alternate }}
-      </button>
+      <div class="studio-side" :class="{'with-stars':atHome&&projector}">
+        <button v-if="atHome&&projector" type="button" class="sky-view" aria-keyshortcuts="V" @click="changeSeat">
+          <kbd v-if="desktop">V</kbd>{{ seated===true?'壁橱观星':'床边仰望' }}
+        </button>
+        <button v-if="alternate" type="button" class="studio-hide" aria-keyshortcuts="G" @click="alternateAction">
+          <kbd v-if="desktop">G</kbd>{{ alternate }}
+        </button>
+      </div>
       <button v-if="seated||command" type="button" class="studio-act" aria-keyshortcuts="F" @click="act(seated?'stand':focus)">
         <kbd v-if="desktop">F</kbd>{{ seated==='nook'?'走出来':seated?'起身':command }}
       </button>
