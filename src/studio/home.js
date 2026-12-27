@@ -4,6 +4,8 @@ import { buildRecordDesk, buildDeskLamp } from './recordDesk.js';
 import { buildStarLamp } from './starLamp.js';
 import { buildNook } from './nook.js';
 import { buildBed } from './bed.js';
+import { buildTable } from './practiceTable.js';
+import { buildParkLens } from './parkLens.js';
 import { buildInstruments } from './instruments.js';
 import { createKit } from './kit.js';
 import { home } from './homeLayout.js';
@@ -152,7 +154,9 @@ export function buildRoom(scene){
     c.fillStyle='#4c2343';c.fillRect(0,0,576,190);
     c.fillStyle='#ffcf75';c.textAlign='center';c.font='italic bold 86px sans-serif';c.fillText('STARRY ★',288,125);
   })}),Math.PI);
-  decorate(kit,score);
+  decorate(kit);
+  const table=buildTable(score);
+  scene.add(table);
   const wallPhotos=buildWall(scene,kit);
 
   // Soften the window frame's shadow as it crosses the rug. The mask
@@ -267,5 +271,7 @@ export function buildRoom(scene){
     starLamp.hold(hold);
     if(projector)animate(Infinity);
   }
-  return {update,animate,bay,setNotes,rain,seatChanged,holdMeteor,showPhotos:wallPhotos.show,slotAt:wallPhotos.slotAt};
+  let park;
+  const parkLens=()=>park??=buildParkLens(scene,table);
+  return {parkLens,dispose:release=>park?.dispose(release),update,animate,bay,setNotes,rain,seatChanged,holdMeteor,showPhotos:wallPhotos.show,slotAt:wallPhotos.slotAt};
 }

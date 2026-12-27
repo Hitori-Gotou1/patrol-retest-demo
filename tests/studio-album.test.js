@@ -163,3 +163,16 @@ test('the window keeps its aim and exposure only in a clear home scene', async t
     assert.equal(item.bay,null);
   }
 });
+
+test('the pop-up photograph keeps a private set of eight pitches at home',async t=>{
+  const album=privateAlbum(t);
+  const park={notes:[0,0,1,0,4,3,0,2],phase:.81,seat:2,view:'ride',zoom:1.8,pitch:0,yaw:.3,night:true};
+  const input={...photo(),park};
+  const saved=await album.pin(input);
+  assert.deepEqual(saved.park,park);
+  park.notes[0]=4;
+  assert.equal(saved.park.notes[0],0);
+  for(const change of [{home:false},{park:{...park,seat:42}},{pose:{...home.seat,seated:true}}]){
+    assert.equal((await album.pin({...input,...change})).park,null);
+  }
+});

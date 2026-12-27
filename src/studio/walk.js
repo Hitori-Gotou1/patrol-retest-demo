@@ -2,6 +2,7 @@ import * as T from 'three';
 import { createLookInput } from './lookInput.js';
 import { motionPreference } from '../room/preferences.js';
 import { windowPoint, windowRoute } from './bay.js';
+import { startRide } from './parkState.js';
 import { feedPoint } from './shoal.js';
 import { move, clamp } from './layout.js';
 
@@ -29,6 +30,11 @@ export function createTargets({ items, bottom, stageY, anchors, walls=[], aliase
   return {all,pick};
 }
 
+function printDimensions(width,height){
+  const scale=Math.min(1920/Math.max(width,height),Math.sqrt(2200000/(width*height)));
+  return [Math.round(width*scale),Math.round(height*scale)];
+}
+
 function release(scene) {
   const materials = new Set();
   scene.traverse(obj => {
@@ -43,10 +49,11 @@ function release(scene) {
   }
 }
 
-export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onTrain, action, lost, onMove, onPosition, meters, inputChanged, sensitivity}) {
+export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onTrain, onPark, action, lost, onMove, onPosition, meters, inputChanged, sensitivity}) {
   const context=canvas.getContext('webgl2',{alpha:false, antialias:true, powerPreference:'high-performance'});
   if (!context) throw new Error('WebGL 2 unavailable');
   const renderer=new T.WebGLRenderer({canvas,context});
+  let ride=null;
   let room, scene, layout, all, pick, markerNodes, composing=false;
   const motion=motionPreference();
   let reduced=motion.matches;
@@ -69,6 +76,10 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     turnTimer=0;
     request();
   }
+  function markTurning(){
+    clearTimeout(turnTimer);
+    turnTimer=setTimeout(finishTurn,110);
+  }
   const input=createLookInput({canvas,listen,changed(mode,locked){
     previousView=null;
     clearHover();
@@ -79,10 +90,10 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     gaze=null;
     slide=null;
     const gain=.0026*sensitivity()/100/camera.zoom;
+    markTurning();
+    if(ride){ride.pan(dx*gain,-dy*gain*.82);request();return;}
     player.yaw-=dx*gain;
     player.pitch=clamp(player.pitch-dy*gain*.82,-1.32,1.17);
-    clearTimeout(turnTimer);
-    turnTimer=setTimeout(finishTurn,110);
     onMove();
     request();
   }});
@@ -92,7 +103,11 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     let nextRoom;
     try { nextRoom=buildRoom(fresh,onTrain); }
     catch (error) { release(fresh); throw error; }
-    if (scene) release(scene);
+    if(scene){
+      leavePark();
+      room.dispose?.(release);
+      release(scene);
+    }
     scene=fresh;
     room=nextRoom;
     layout=next;
@@ -139,7 +154,33 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     camera.position.set(player.x,(player.seated?seatHeight:1.51)+layout.stageY(player.z),player.z);
     camera.rotation.set(player.pitch,player.yaw,0,'YXZ');
   }
+  function leavePark(){
+    if(!ride)return;
+    room.parkLens().close();
+    ride=null;
+    onPark(null);
+    resetInput();
+    previousView=null;
+    request();
+  }
+  function openPark(state,recalled=false){
+    gaze=slide=null;
+    resetInput();
+    cancelBeat();
+    room.animate(Infinity);
+    room.parkLens().open(state.notes);
+    ride=startRide(state,recalled,reduced,onPark);
+    request();
+  }
+  function parkCommand(key){
+    ride?.command(key);
+    request();
+  }
   function draw(now){
+    if(ride){
+      room.parkLens().render(renderer,width/height,ride.state,ride.rise,ride.night);
+      return;
+    }
     positionCamera();
     // Only the camera slides between neighbouring stools. The player already
     // owns the destination pose, so saves and input can finish immediately.
@@ -245,6 +286,16 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     const side=key('KeyD')-key('KeyA')+stickX;
     const turn=key('ArrowLeft')-key('ArrowRight'), tilt=key('ArrowUp')-key('ArrowDown');
     const walking=!!(forward||side||turn||tilt);
+    if(ride){
+      if(walking)ride.pan((side-turn)*dt*1.38,(tilt+forward)*dt*.85);
+      const animating=ride.advance(now,reduced);
+      if(ride.closed){leavePark();return;}
+      const active=!!(animating||walking||drag?.moved||turnTimer);
+      if(active!==moving)setResolution(active);
+      draw(now);
+      if(animating||walking)request();
+      return;
+    }
     if(walking||drag?.moved){slide=null;gaze=null;}
     if(gaze){
       const t=reduced?1:T.MathUtils.smootherstep(now-gaze.start,0,gaze.route?.duration??785);
@@ -365,6 +416,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
        e.target.matches?.('input,textarea,select'))return;
     if(e.code==='Tab'){input.cursor();return;}
     if(composing&&(!arrows.includes(e.code)||e.target!==canvas))return;
+    if(ride&&e.code==='KeyF')return;
     if(e.code==='KeyF'){
       e.preventDefault();
       if(e.repeat)return;
@@ -400,10 +452,10 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     if(paused||e.button!==0)return;
     const point={id:e.pointerId,lastX:e.clientX,lastY:e.clientY,mouse:e.pointerType==='mouse'};
     if(drag){
-      if(!composing||pinch||drag.mouse||point.mouse||drag.id===point.id)return;
+      if((!composing&&!ride)||pinch||drag.mouse||point.mouse||drag.id===point.id)return;
       canvas.setPointerCapture(e.pointerId);
       pinch=point;
-      pinch.zoom=camera.zoom;
+      pinch.zoom=ride?.state.zoom??camera.zoom;
       pinch.start=Math.max(12,separation());
       drag.moved=true;
       return;
@@ -418,7 +470,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
   listen(canvas,'pointerleave',clearHover);
   listen(canvas,'pointermove',e=>{
     if(paused)return;
-    if(e.pointerType==='mouse'&&input.pointing&&!composing){
+    if(e.pointerType==='mouse'&&input.pointing&&!composing&&!ride){
       pointer={x:e.clientX,y:e.clientY};
       highlight();
     }
@@ -429,6 +481,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     point.lastY=e.clientY;
     if(pinch){
       const zoom=Math.round(clamp(pinch.zoom*separation()/pinch.start,1,2.5)*10)/10;
+      if(ride){ride.zoom(zoom);request();return;}
       if(zoom!==camera.zoom){
         camera.zoom=zoom;
         camera.updateProjectionMatrix();
@@ -443,6 +496,12 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     if(drag.mouse){drag=null;return;}
     drag.moved=true;
     const sensitivity=2.55/clamp(width,390,950)/camera.zoom;
+    if(ride){
+      ride.pan((dx-(drag.lastDX||0))*sensitivity,((drag.lastDY||0)-dy)*sensitivity*.78);
+      drag.lastDX=dx;drag.lastDY=dy;
+      request();
+      return;
+    }
     player.yaw=drag.yaw-dx*sensitivity;
     player.pitch=clamp(drag.pitch-dy*sensitivity*.78,-1.32,1.17);
     onMove();
@@ -459,6 +518,14 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     const tap=e.type==='pointerup'&&!drag.moved&&(!drag.mouse||input.pointing)&&
       Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<7;
     drag=null;
+    if(ride){
+      if(tap&&!paused&&ride.state.view==='full'){
+        const key=room.parkLens().pick(raycaster,e.clientX/width*2-1,1-e.clientY/height*2);
+        if(key!==null)parkCommand(key);
+      }
+      request();
+      return;
+    }
     tapped=tap&&!paused&&!composing?aim(e.clientX,e.clientY):'';
     slot=slotFor(tapped);
     request();
@@ -504,6 +571,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
   }
   function pause(value) {
     if(value){slide=null;gaze=null;}
+    if(!value)ride?.resume();
     paused=value;
     input.pause(value);
     cancelBeat();
@@ -518,6 +586,9 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
   resize();
   return {
     enter, sit, takeSeat, lookUp, player, pause, request, lens, input,
+    openPark,leavePark,parkCommand,
+    freezePark(){return ride?.freeze();},
+    zoomPark(amount){if(ride){markTurning();ride.zoom(ride.state.zoom+amount);request();}},
     byWindow,
     expose(value){
       room.bay.frame(value);
@@ -577,7 +648,8 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     },
     photo(){
       // Read back only on demand, before the browser clears the GL drawing buffer.
-      if(printSize)renderer.setDrawingBufferSize(...printSize,1);
+      const capture=ride?printDimensions(width,height):printSize;
+      if(capture)renderer.setDrawingBufferSize(...capture,1);
       else setResolution(false);
       try {
         room.animate(reduced?Infinity:performance.now());
@@ -586,7 +658,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
       } finally {
         // toBlob takes its snapshot synchronously. Restore the preview buffer
         // before the next paint, even if the browser denies readback.
-        if(printSize){
+        if(capture){
           setResolution(false);
           draw();
         }
@@ -604,6 +676,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
       cancelAnimationFrame(frame);
       motion.removeEventListener('change',motionChanged);
       cancelBeat();
+      room?.dispose?.(release);
       if(scene) release(scene);
       renderer.dispose();
       renderer.forceContextLoss();
