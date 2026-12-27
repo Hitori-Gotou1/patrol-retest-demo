@@ -41,7 +41,7 @@ function release(scene) {
   }
 }
 
-export function createWalk({canvas, joystick, markers, focus, hover, onZoom, action, lost, onMove, onPosition, meters, inputChanged, sensitivity}) {
+export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onTrain, action, lost, onMove, onPosition, meters, inputChanged, sensitivity}) {
   const context=canvas.getContext('webgl2',{alpha:false, antialias:true, powerPreference:'high-performance'});
   if (!context) throw new Error('WebGL 2 unavailable');
   const renderer=new T.WebGLRenderer({canvas,context});
@@ -87,7 +87,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, act
     // Keep the WebGL context and input bindings when moving between locations.
     const fresh=new T.Scene();
     let nextRoom;
-    try { nextRoom=buildRoom(fresh); }
+    try { nextRoom=buildRoom(fresh,onTrain); }
     catch (error) { release(fresh); throw error; }
     if (scene) release(scene);
     scene=fresh;
@@ -461,6 +461,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, act
       room.animate(Infinity);
       draw();
     },
+    seekTrain(value){room.seekTrain?.(value);request();},
     depart(){const ok=room.depart?.(reduced);if(ok)request();return ok;},
     record(index,clock=null){room.record?.(index,clock);request();},
     meal(index,seat,drink,sitDown=false){

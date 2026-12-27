@@ -97,3 +97,22 @@ test('camera recall preserves the print format and defaults older or invalid ent
     assert.equal(item.zoom,1.5);
   }
 });
+
+test('only street photos preserve the exact train position', async t => {
+  const album = privateAlbum(t);
+  const street = {...photo(), home:false, street:true, look:0};
+  for (const train of [0, .417583648, 1]) {
+    assert.equal((await album.pin({...street,train})).train, train);
+  }
+  assert.equal((await album.pin({...photo(),train:.5})).train, 0);
+  assert.equal((await album.pin({...photo(),home:false,train:.5})).train, 0);
+  assert.equal((await album.pin(street)).train, 0);
+});
+
+test('invalid train positions fall back to an empty track without losing the photo', async t => {
+  const album = privateAlbum(t);
+  for (const train of [-.01, 1.01, Infinity, NaN, '.5', true]) {
+    const item = await album.pin({...photo(), home:false, street:true, look:0, train});
+    assert.equal(item.train, 0);
+  }
+});

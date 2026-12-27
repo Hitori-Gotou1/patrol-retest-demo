@@ -4,6 +4,49 @@ import { PerspectiveCamera, Scene } from 'three';
 import { buildRoom } from '../src/studio/street.js';
 import { street } from '../src/studio/streetLayout.js';
 import { seatX } from '../src/studio/sobaMenu.js';
+import { createTrainRide } from '../src/studio/trainRide.js';
+
+test('seeking freezes the train and resuming plays only the remaining crossing', t => {
+  let now = 0, position;
+  t.mock.method(performance, 'now', () => now);
+  const ride = createTrainRide(value => { position = value; });
+  ride.depart(false);
+  now = 1550;
+  ride.advance(now);
+  assert.equal(position, .25);
+  ride.seek(.5);
+  now = 8000;
+  ride.advance(now);
+  assert.equal(position, .5);
+  assert.equal(ride.running, false);
+  ride.depart(false);
+  now += 1550;
+  ride.advance(now);
+  assert.equal(position, .75);
+  now += 1550;
+  ride.advance(now);
+  assert.equal(position, 1);
+  assert.equal(ride.running, false);
+  ride.depart(false);
+  assert.equal(position, 0);
+});
+
+test('reduced motion holds the last frame and steps through the three stills on demand', t => {
+  t.mock.method(performance, 'now', () => 0);
+  let position;
+  const ride = createTrainRide(value => { position = value; });
+  ride.depart(false);
+  ride.advance(620);
+  ride.advance(Infinity);
+  assert.equal(position, .1);
+  assert.equal(ride.running, false);
+  for (const expected of [.28, .5, .72, 0]) {
+    ride.depart(true);
+    ride.advance(10000);
+    assert.equal(position, expected);
+    assert.equal(ride.running, false);
+  }
+});
 
 // Build the real meshes and camera volumes. Texture painting is unnecessary
 // for the projection tests and Node has no DOM canvas.
@@ -122,5 +165,13 @@ test('street idle redraws follow the animated subjects and their reflections', a
     frame();
     road.onBeforeRender(renderer,scene,camera);
     assert.equal(reflections,3);
+    // Scrubbing changes the reflected train without moving the camera.
+    room.seekTrain(.72);
+    for (let i=0; i<2; i++) {
+      frame();
+      road.onBeforeRender(renderer,scene,camera);
+      assert.equal(room.moving(),false);
+      assert.equal(reflections,4);
+    }
   });
 });

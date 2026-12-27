@@ -84,7 +84,7 @@ async function takeDown(){
           </template>
           <button v-else type="button" class="remove-print" @click="confirm=true">从墙上取下</button>
           <button type="button" class="view-album" @click="choose(-1)">相册 · {{ photos.length }}/6</button>
-          <p role="status">{{ notice || (ticket?'纪念券可单独保存，照片墙保留原图。':showingShot?(mounted?'已挂在房门旁 · 0'+(mounted.slot+1):photos.length===6?'墙已挂满，可去相册取下一张':'可长按保存，或挂到一里的房间。'):'回到拍照时的位置、光线和天气。') }}</p>
+          <p role="status">{{ notice || (ticket?'纪念券可单独保存，照片墙保留原图。':showingShot?(mounted?'已挂在房门旁 · 0'+(mounted.slot+1):photos.length===6?'墙已挂满，可去相册取下一张':'可长按保存，或挂到一里的房间。'):current.railway?'回到拍照时的机位，电车停在按下快门的那一刻。':'回到拍照时的位置、光线和天气。') }}</p>
         </template>
       </div>
     </template>
