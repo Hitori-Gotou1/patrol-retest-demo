@@ -191,6 +191,11 @@ export function createShutters({panel,turn}){
   const material=new MeshLambertMaterial({map});
   return (side,i)=>{
     const door=panel(side*6.816,1.42,2+i*4.24,3.57,2.81,material,-side*turn);
+    if(side>0&&i===1){
+      // Reuse this tile of the original mural as the counter's framed print.
+      door.position.set(6.514,.316,6.24);
+      door.scale.set(.555/3.57,.41/2.81,1);
+    }
     const uv=door.geometry.attributes.uv;
     for(let j=0;j<uv.count;j++){
       const u=(i*w+3+(w-6)*uv.getX(j))/map.image.width;

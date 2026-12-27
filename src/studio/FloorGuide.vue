@@ -7,7 +7,7 @@ const props=defineProps({
 });
 defineEmits(['jump','sensitivity']);
 const hint=computed(()=>{
-  if(props.outside)return props.desktop?'唱片店按 F 选碟，试听台按 G 换碟。面摊按 G 点单。铁道口按 C 拍电车。':'唱片行点封套选碟。面摊点红凳入座，再点「选面换座」配汽水。去铁道口点「拍电车」。';
+  if(props.outside)return props.desktop?'金鱼屋按 F 投食、G 换灯、C 拍鱼。唱片店按 F 选碟。面摊按 G 点单。铁道口按 C 拍电车。':'金鱼屋点玻璃投食，点「拍金鱼」定格。唱片行点封套选碟。面摊点红凳入座。铁道口点「拍电车」。';
   if(props.home)return props.desktop?'对准窗户按 F 切换昼夜。拍好的照片能挂在门边。':'点窗切换昼夜，点雨云看雨。相机拍好的照片能挂在门边。';
   return props.desktop?'对准音箱按 F 开合奏，对准招牌按 F 换灯光。':'点音箱开合奏，点招牌换灯光。沙发后面的街窗可以看雨。';
 });
@@ -37,6 +37,7 @@ function pin(id){
           <circle cx="-4.3" cy="-2.6" r=".61" fill="#fda5aa"/>
           <circle v-for="n in 3" :key="n" :cx="2.5+n" cy="-2.6" r=".4" fill="#b8264a"/>
           <path d="M2 .9V0H3.25V.9Z" fill="#7ce4f5"/>
+          <path d="M6.8 4.45H7.42V8H6.8Z" fill="#6be8e2"/>
           <path d="M-6.8 12H6.8V10.9H-6.8Z" fill="#793b56"/>
           <path d="M-1.5 2V10M1.5 2V10" stroke-dasharray=".7 .6"/>
         </g>

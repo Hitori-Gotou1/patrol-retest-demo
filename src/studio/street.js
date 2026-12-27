@@ -7,6 +7,7 @@ import { buildDrink } from './streetDrinks.js';
 import { buildRecordShop } from './recordShop.js';
 import { insideShop } from './streetLayout.js';
 import { buildTurntable } from './turntable.js';
+import { buildAquarium } from './aquarium.js';
 import { createShutters } from './shutters.js';
 import { buildBowls } from './sobaBowls.js';
 import { buildSteam } from './sobaSteam.js';
@@ -148,7 +149,9 @@ function district(kit){
     const angle=-side*turn;
     for(let i=0;i<3;i++){
       const z=2+i*4.24;
-      box(side*7.15,3.73,z,.64,7.46,4.25,wall);
+      const windowBay=side===1&&i===1;
+      const base=windowBay?2.76:0;
+      box(side*7.15,3.73+base/2,z,.64,7.46-base,4.25,wall);
       shutters(side,i);
       for(const y of [3.8,5.82]){
         for(let j=0;j<3;j++){
@@ -163,6 +166,7 @@ function district(kit){
         box(side*6.775,2.38,z+q*1.9,.18,4.76,.18,ink);
         rod(side*6.615,3.57,z+q*1.96,.059,7.14,metal);
       }
+      if(windowBay)continue;
       box(side*6.624,2.84,z,.68,.11,3.8,i===1?'#337c97':'#c35571');
       box(side*6.45,2.75,z,.05,.032,2.92,warm);
       for(const j of [-1,1])panel(side*6.52,2.19,z+j*.9,3,2.55,storefront[i%2],angle);
@@ -298,6 +302,7 @@ export function buildRoom(scene,onTrain){
   buildVenueFront(kit);
   const drink=buildDrink(kit,scene);
   const train=buildRailway(kit,scene);
+  const aquarium=buildAquarium(kit,scene,()=>road.invalidate());
   kit.bake();
   scene.add(kit.fixed);
   const road=buildRoad(scene,train.spill);
@@ -324,9 +329,9 @@ export function buildRoom(scene,onTrain){
   scene.onBeforeRender=(_renderer,_scene,camera,target)=>{
     if(!target)moving=false;
     const plume=steam.activeBounds();
-    if(!plume&&!spinning&&!ride.running)return;
     frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-    if((plume&&frustum.intersectsBox(plume))||
+    if(aquarium.visible(camera,frustum)||
+       (plume&&frustum.intersectsBox(plume))||
        (spinning&&frustum.intersectsBox(deck.bounds))||
        // The shop's only opening faces away from the tracks. Its solid
        // roof and rear wall also hide the train from the reflected camera.
@@ -336,7 +341,7 @@ export function buildRoom(scene,onTrain){
     }
   };
   return {
-    rain, update(){},
+    rain, aquarium, update(){},
     record(index,clock){
       disc=index;
       playhead=clock;
@@ -361,6 +366,7 @@ export function buildRoom(scene,onTrain){
         spinning=Number.isFinite(now);
         deck.set(disc,spinning?playhead():.5);
       }
+      aquarium.advance(now);
       ride.advance(now);
       return false;
     },

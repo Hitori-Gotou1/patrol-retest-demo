@@ -116,3 +116,16 @@ test('invalid train positions fall back to an empty track without losing the pho
     assert.equal(item.train, 0);
   }
 });
+
+test('only valid goldfish clocks survive a street portrait, without unrelated fields', async t => {
+  const album=privateAlbum(t);
+  const shot={...photo(),home:false,street:true,look:0};
+  const fish={time:5.75,age:2.04,drop:-.34,light:.8,sunset:true};
+  const saved=await album.pin({...shot,fish:{...fish,extra:124}});
+  assert.deepEqual(saved.fish,fish);
+  assert.equal((await album.pin({...shot,fish,railway:true})).fish,null);
+  assert.equal((await album.pin({...photo(),fish})).fish,null);
+  assert.equal((await album.pin({...shot,fish:{...fish,age:Infinity}})).fish,null);
+  assert.equal((await album.pin({...shot,fish:{...fish,drop:20}})).fish,null);
+  assert.equal((await album.pin(shot)).fish,null);
+});

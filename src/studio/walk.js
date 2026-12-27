@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { createLookInput } from './lookInput.js';
 import { motionPreference } from '../room/preferences.js';
+import { feedPoint } from './shoal.js';
 import { move, clamp } from './layout.js';
 
 // Aiming at a cymbal stand or a guitar string should not require pixel accuracy.
@@ -83,7 +84,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     onMove();
     request();
   }});
-  function enter(buildRoom, next, previousPose, look, open, playing, notes, raining) {
+  function enter(buildRoom, next, previousPose, look, open, playing, notes, raining, initialPoint='start') {
     // Keep the WebGL context and input bindings when moving between locations.
     const fresh=new T.Scene();
     let nextRoom;
@@ -95,7 +96,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     layout=next;
     ({all,pick}=createTargets(layout));
     markerNodes=new Map([...markers.children].map(el=>[el.dataset.id,el]));
-    setPose('start');
+    setPose(initialPoint);
     if (previousPose) Object.assign(player, previousPose);
     resize();
     room.setNotes?.(notes);
@@ -117,6 +118,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     return pick(raycaster);
   }
   function slotFor(id){
+    if(id==='fish')return feedPoint(raycaster.ray);
     return id==='box'||id==='board'?room.slotAt(raycaster):-1;
   }
   function clearHover(){
@@ -289,6 +291,9 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
   function setPose(name){
     const [,x,z,yaw,pitch]=layout.presets[name];
     Object.assign(player,{x,z,yaw,pitch,seated:false});
+    // In portrait the lanterns sit closer than the glass. Back up enough
+    // to keep both inside the frame when arriving via the map.
+    if(name==='fish'&&width<height)player.x-=.47;
     resetInput();
     request();
   }
@@ -311,8 +316,8 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
       projectTargets();
       const id=canvasTarget;
       if(!id)return;
-      const detail=(id==='box'||id==='board')&&aim(width/2,height/2)===id;
-      action(id,detail?room.slotAt(raycaster):-1);
+      const detail=(id==='box'||id==='board'||id==='fish')&&aim(width/2,height/2)===id;
+      action(id,detail?slotFor(id):undefined);
       return;
     }
     if(e.code==='ShiftLeft'||e.code==='ShiftRight'){held.add(e.code);return;}
@@ -461,6 +466,22 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
       room.animate(Infinity);
       draw();
     },
+    feedFish(point){
+      if(point===undefined){
+        // The on-screen action follows the centre, never a stale hover ray.
+        point=aim(width/2,height/2)==='fish'?slotFor('fish'):0;
+      }
+      const result=room.aquarium.feed(point,reduced);
+      request();
+      return result;
+    },
+    fishLight(){
+      const sunset=room.aquarium.lamp(reduced);
+      request();
+      return sunset;
+    },
+    freezeFish(value){return room.aquarium?.freeze(value);},
+    restoreFish(value){room.aquarium?.restore(value);},
     seekTrain(value){room.seekTrain?.(value);request();},
     depart(){const ok=room.depart?.(reduced);if(ok)request();return ok;},
     record(index,clock=null){room.record?.(index,clock);request();},

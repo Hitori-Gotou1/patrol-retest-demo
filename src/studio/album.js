@@ -1,4 +1,5 @@
 import { ref, shallowRef } from 'vue';
+import { fishFrame } from './shoal.js';
 import { trainPosition } from './trainRide.js';
 import { printSize } from './framing.js';
 import { stage } from './layout.js';
@@ -42,7 +43,8 @@ function snapshot(record) {
   const format=printSize(record.format)?record.format:'native';
   const train=outside?trainPosition(record.train):0;
   const railway=outside&&!seated&&record.railway===true;
-  return {home:atHome,street:outside,train,railway,format,drink,disc,meal,stool,look,rain,open,zoom,pose:{x,z,yaw,pitch,seated},label,blob};
+  const fish=outside&&!seated&&!railway?fishFrame(record.fish):null;
+  return {home:atHome,street:outside,train,railway,fish,format,drink,disc,meal,stool,look,rain,open,zoom,pose:{x,z,yaw,pitch,seated},label,blob};
 }
 
 function openAlbum() {

@@ -1,8 +1,9 @@
 <script setup>
+import { fishNames } from './shoal.js';
 import TrainStrip from './TrainStrip.vue';
 import { formats, printSize } from './framing.js';
-defineProps({train:Object,nextView:String,format:String,zoom:Number,busy:Boolean,desktop:Boolean,looking:Boolean});
-defineEmits(['seek','run','view','zoom','format','close','shoot']);
+defineProps({fish:Boolean,train:Object,nextView:String,format:String,zoom:Number,busy:Boolean,desktop:Boolean,looking:Boolean});
+defineEmits(['portrait','seek','run','view','zoom','format','close','shoot']);
 const grid=defineModel('grid',{type:Boolean,required:true});
 </script>
 
@@ -23,6 +24,17 @@ const grid=defineModel('grid',{type:Boolean,required:true});
       <button v-for="item in formats" :key="item" type="button" :data-format="item"
         :aria-pressed="format===item" @click="$emit('format',item)">{{ item==='native'?'原幅':item }}</button>
       <kbd v-if="desktop">R</kbd>
+    </div>
+    <div v-if="fish" class="fish-portraits" role="group" aria-label="已定格 · 选择金鱼特写">
+      <button v-for="(name,index) in ['全缸',...fishNames]" :key="name" type="button"
+        :aria-keyshortcuts="String(index)" :disabled="busy" @click="$emit('portrait',index-1)">
+        <kbd v-if="desktop">{{ index }}</kbd>
+        <svg v-if="index" aria-hidden="true" viewBox="0 0 32 22">
+          <path :fill="['','#ff6550','#ffbe3f','#fff5e3'][index]" d="M9 11Q5 5 1 3L2 11 1 19Q7 16 9 12Q22 26 31 11Q23 -4 9 10"/>
+          <path v-if="index===3" d="M17 5Q23 1 29 8Q22 12 17 5" fill="#fa5035"/>
+          <circle cx="25" cy="11" r="1.65" fill="#251225"/>
+        </svg>{{ name }}
+      </button>
     </div>
     <TrainStrip v-if="train" :train="train" :desktop="desktop" :next-view="nextView"
       @seek="$emit('seek',$event)" @run="$emit('run')" @view="$emit('view')" />
