@@ -241,7 +241,7 @@ export function createStudioSound() {
     notes = custom = undefined;
   }
   // A private audition must not unlock, start or edit the four-track mix.
-  let audition, effect;
+  let audition, effect, effectName;
   function stopPreview(){
     if(!audition)return;
     const {audio,gain}=audition;
@@ -283,14 +283,15 @@ export function createStudioSound() {
     if(!audition?.duration)return 0;
     return Math.min(1,(audition.audio.currentTime-audition.start)/audition.duration);
   }
-  function endCue(){
-    if(!effect)return;
+  function endCue(name){
+    if(!effect||(name&&effectName!==name))return;
     effect.stop();effect.disconnect();effect=null;
   }
-  function cue(name){
+  function cue(name,progress=0){
     if(!ready||!volume||!master||context.state!=='running')return;
     endCue();
-    effect=playOnce(context,master,streetCue(name));
+    effectName=name;
+    effect=playOnce(context,master,streetCue(name),progress);
   }
   return { start, stopPreview, preview, previewProgress, cue, endCue, setTracks, setLevel, setVolume, setMelody, meters, getStem, stop, dispose };
 }

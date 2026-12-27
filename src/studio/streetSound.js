@@ -1,3 +1,4 @@
+import { crossingSeconds } from './trainRide.js';
 import { pluck, rate } from './pluck.js';
 
 const turn=2*Math.PI;
@@ -18,7 +19,7 @@ export function recordSide(pattern){
 
 export function streetCue(id){
   const train=id==='train';
-  const out=new Float32Array(Math.round(rate*(train?6.2:.86)));
+  const out=new Float32Array(Math.round(rate*(train?crossingSeconds:.86)));
   let low=0, rumble=0;
   for(let i=0;i<out.length;i++){
     const t=i/rate, progress=i/out.length;
@@ -45,13 +46,13 @@ export function streetCue(id){
   return out;
 }
 
-export function playOnce(context,destination,pcm){
+export function playOnce(context,destination,pcm,progress=0){
   const buffer=context.createBuffer(1,pcm.length,rate);
   buffer.copyToChannel(pcm,0);
   const player=context.createBufferSource();
   player.buffer=buffer;
   player.connect(destination);
   player.onended=()=>player.disconnect();
-  player.start();
+  player.start(0,progress*buffer.duration);
   return player;
 }

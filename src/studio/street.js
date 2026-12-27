@@ -11,6 +11,8 @@ import { createShutters } from './shutters.js';
 import { buildBowls } from './sobaBowls.js';
 import { buildSteam } from './sobaSteam.js';
 import { buildSobaShop } from './sobaShop.js';
+import { buildUnderpass } from './underpass.js';
+import { createTrainRide } from './trainRide.js';
 import { buildRailway } from './railway.js';
 import { buildRoad } from './pavement.js';
 
@@ -33,7 +35,7 @@ function skyline(c,w,h){
   // The sky wraps around a 25 m cylinder. Correct for its texel aspect
   // ratio and paint the moon above the tracks, behind the power lines.
   c.save();
-  c.translate(w*.487,h*.487);
+  c.translate(w*.481,h*.397);
   c.scale(1,2*Math.PI*25*h/(31*w));
   const moonlight=c.createRadialGradient(0,0,24,0,0,218);
   moonlight.addColorStop(0,'#ffbb997d');
@@ -141,7 +143,6 @@ function district(kit){
   const shutters=createShutters(kit);
   const storefront=[glow('#fe8d73',.38),glow('#8ef5ff',.38)];
   const alleyGlow=glow('#ff9a8b',.31), streetGlow=glow('#ffd594',.67);
-  const lightboxes=[lit('#c664a1'),lit('#ffc788')];
   // Three recessed side bays face each other across the crossing.
   for(const side of [-1,1]){
     const angle=-side*turn;
@@ -185,13 +186,8 @@ function district(kit){
       panel(side*1.23,1.75,z,1.94,2.5,alleyGlow,angle);
       box(side*1.05,.017,z,.061,.013,1.06,'#e2beae');
     }
-    for(let i=0;i<3;i++){
-      const z=-4.69-i*.8;
-      box(side*1.8,2.24,z,.079,.774,.54,metal);
-      panel(side*1.738,2.24,z,.453,.67,lightboxes[i%2],angle);
-      for(let j=-1;j<=1;j++)box(side*1.71,2.24+j*.14,z,.047,.057,.31,ink);
-    }
   }
+  buildUnderpass(kit);
   // A slice of the original view continues beyond the walkable street.
   const distance=print(1536,768,paintAlley);
   distance.repeat.set(.39,.65);
@@ -212,7 +208,7 @@ function district(kit){
       const y=6.78-j*.38;
       box(x,y,z,1.24,.07,.065,ink);
       for(const d of [-.45,-.21,.21,.45])rod(x+d,y+.07,z,.04,.14,metal);
-      cable([[x,y,z],[4*s,y-.56,1.9],[1.67*s,y-.9,-1],[s*.89,y,-7.16]],.013,ink);
+      cable([[x,y,z],[4*s,y-.56,1.9],[1.67*s,y-.9,-1],[s*3.5,6.95,-8.08-.16*j]],.013,ink);
       cable([[x,y,z],[x+.07*s,y-1.01,8.73],[x,y,13]],.013,ink);
     }
     cable([[x,3.64,z],[x,4.2,z],[x-s*.74,4.43,z],[x-s*1.31,4.37,z]],.042,ink);
@@ -231,7 +227,7 @@ function district(kit){
       }
     }
   }
-  for(let n=0;n<4;n++)cable([[-5.93,6.82-.3*n,3.84],[-1,5.88-.41*n,4.5],[5.93,6.82-.3*n,4.03]],.012,ink);
+  for(let n=0;n<4;n++)cable([[-5.93,6.82-.3*n,3.84],[-1,6.34-.31*n,4.5],[5.93,6.82-.3*n,4.03]],.012,ink);
   for(let n=0;n<3;n++)cable([[-1.85,4.8+n*.35,-2.2],[-.27,4.27+n*.33,-2.63],[1.85,4.8+n*.38,-3.28]],.01,ink);
 }
 
@@ -290,7 +286,7 @@ function drizzle(scene,road){
   };
 }
 
-export function buildRoom(scene){
+export function buildRoom(scene,onTrain){
   const kit=createKit();
   scene.background=new T.Color('#17173f');
   scene.fog=new T.FogExp2('#7963a3',.029);
@@ -304,7 +300,7 @@ export function buildRoom(scene){
   const train=buildRailway(kit,scene);
   kit.bake();
   scene.add(kit.fixed);
-  const road=buildRoad(scene);
+  const road=buildRoad(scene,train.spill);
   const rain=drizzle(scene,road);
   const moon=new T.HemisphereLight('#cbbeff','#e396bd',1.73);
   const warm=new T.DirectionalLight('#ffdebe',1.56);
@@ -315,8 +311,11 @@ export function buildRoom(scene){
     lamp.position.set(x,y,z);
     scene.add(lamp);
   }
-  const duration=6200;
-  let start=null, parked=0;
+  const ride=createTrainRide((position,running,refresh)=>{
+    train.set(position);
+    if(refresh)road.invalidate();
+    onTrain?.(position,running);
+  });
   let disc=0,playhead=null,spinning=false;
   const frustum=new T.Frustum(),view=new T.Matrix4();
   let moving=false;
@@ -325,13 +324,13 @@ export function buildRoom(scene){
   scene.onBeforeRender=(_renderer,_scene,camera,target)=>{
     if(!target)moving=false;
     const plume=steam.activeBounds();
-    if(!plume&&!spinning&&start===null)return;
+    if(!plume&&!spinning&&!ride.running)return;
     frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     if((plume&&frustum.intersectsBox(plume))||
        (spinning&&frustum.intersectsBox(deck.bounds))||
        // The shop's only opening faces away from the tracks. Its solid
        // roof and rear wall also hide the train from the reflected camera.
-       (start!==null&&!insideShop(camera.position)&&train.visible(frustum))){
+       (ride.running&&!insideShop(camera.position)&&train.visible(frustum,road.wet()))){
       moving=true;
       if(target)road.invalidate();
     }
@@ -352,21 +351,8 @@ export function buildRoom(scene){
       steam.serve(seat,fresh);
       road.invalidate();
     },
-    depart(reduced){
-      const now=performance.now();
-      // An offscreen train may have finished without another render.
-      if(start!==null&&now-start<duration)return false;
-      start=null;
-      road.invalidate();
-      if(reduced){
-        parked=parked?0:.46;
-        train.set(parked);
-        return true;
-      }
-      parked=0;
-      start=now;
-      return true;
-    },
+    depart:ride.depart,
+    seekTrain:ride.seek,
     animate(now){
       steam.advance(now);
       if(playhead){
@@ -375,10 +361,7 @@ export function buildRoom(scene){
         spinning=Number.isFinite(now);
         deck.set(disc,spinning?playhead():.5);
       }
-      if(start===null)return false;
-      const t=T.MathUtils.smoothstep(now-start,0,duration);
-      train.set(t);
-      if(t===1)start=null;
+      ride.advance(now);
       return false;
     },
     moving:()=>moving,

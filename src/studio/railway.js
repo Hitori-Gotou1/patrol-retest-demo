@@ -74,6 +74,68 @@ function carriage(c,w,h){
   rect(0,0,w,4,'#f9efe2');
 }
 
+// Two rows in one atlas. The door, chamfer and windscreen wrap around
+// the end of each coach, including the lamps seen almost in profile.
+function cabPrint(c,w,h){
+  const ink='#211d38';
+  const rect=(x,y,a,b,color)=>{c.fillStyle=color;c.fillRect(x,y,a,b);};
+  const glass=c.createLinearGradient(0,60,0,214);
+  glass.addColorStop(0,'#313454');glass.addColorStop(.62,'#74649b');glass.addColorStop(1,'#f8ac8a');
+  for(const row of [0,1]){
+    c.save();
+    c.translate(0,row*h/2);
+    rect(0,0,w,348,'#9990ac');
+    rect(0,0,w,13,'#fce3dc');
+    rect(0,17,w,242,ink);
+    rect(0,224,w,49,'#fc4778');
+    rect(0,225,w,6,'#ff9b8a');
+    rect(0,274,w,8,'#ffe8d4');
+    rect(0,321,w,27,'#64567a');
+    for(let y=295;y<319;y+=7)rect(0,y,w,3,'#514864');
+    // Driver's door on the near side. Only the side and bevel reverse.
+    c.save();
+    if(row){c.translate(322,0);c.scale(-1,1);}
+    rect(0,0,9,348,ink);
+    rect(14,56,82,284,ink);
+    rect(19,61,72,274,'#b7adc4');
+    rect(19,224,72,49,'#eb406f');
+    rect(23,65,64,152,ink);
+    rect(28,71,54,141,glass);
+    rect(73,268,12,21,ink);rect(78,269,4,19,'#fff8e7');
+    rect(102,61,115,149,glass);
+    rect(224,61,96,149,glass);
+    // Only the leading cab has a driver and an illuminated console.
+    rect(116,146,16,64,ink);rect(116,191,47,19,ink);
+    rect(240,167,73,43,ink);
+    if(!row){
+      c.beginPath();c.arc(148,131,18,0,Math.PI*2);c.fill();
+      rect(128,109,40,17,ink);rect(138,121,41,5,ink);
+      c.beginPath();c.moveTo(114,211);c.lineTo(125,150);c.lineTo(157,142);
+      c.lineTo(192,187);c.lineTo(235,185);c.lineTo(235,211);c.fill();
+      rect(251,161,26,6,'#9ffff1');
+    }
+    c.save();c.transform(1,0,-.32,1,0,0);
+    for(const x of [192,285])rect(x,62,15,144,'#ffe7e738');
+    c.restore();
+    rect(230,208,84,59,ink);
+    const lamp=row?'#ff2143':'#fff8c7';
+    c.fillStyle=lamp;c.shadowBlur=17;c.shadowColor=lamp;
+    c.beginPath();c.roundRect(239,217,66,40,15);c.fill();
+    rect(246,222,52,8,row?'#ffc09e':'#ffffff');
+    c.restore();
+    rect(326,60,196,151,glass);
+    rect(334,182,180,32,ink);
+    for(const x of [357,455]){
+      c.save();c.translate(x,191);c.rotate(.36);rect(0,-105,5,113,ink);c.restore();
+    }
+    c.textAlign='center';c.font='bold 33px sans-serif';
+    c.fillStyle='#ffe99b';c.fillText('各停  新宿',424,51);
+    c.fillStyle='#ffbe79';c.font='bold 31px sans-serif';
+    c.fillText('各停  新宿',row?211:111,51);
+    c.restore();
+  }
+}
+
 function girder(c,w,h){
   const gradient=c.createLinearGradient(0,0,0,h);
   gradient.addColorStop(0,'#242041');gradient.addColorStop(.6,'#615c8a');gradient.addColorStop(1,'#8f7092');
@@ -146,31 +208,33 @@ export function buildRailway(kit,scene){
     box(x,6.34,z,.04,.59,.04,iron);
     for(let n=0;n<4;n++)rod(x,6.19+n*.072,z,.066,.04,rim);
     if(x<10){
-      for(const dz of [0,1.13])cable([[x,6.91,z+dz],[x+3.5,6.53,z+dz],[x+7,6.91,z+dz]],.013,ink);
+      for(const dz of [0,1.13]){
+        const sag=dz ? .16 : .54;
+        cable([[x,6.91,z+dz],[x+3.5,6.91-sag,z+dz],[x+7,6.91,z+dz]],.013,ink);
+      }
       for(let j=1;j<4;j++)box(x+1.75*j,6.31,z,.018,.6,.018,ink);
     }
   }
   box(0,6.03,z,24,.024,.024,ink);
 
-  // Repeat a pair of coaches. Extra cars at each end keep the join outside
-  // the playable street, even when looking along the line from the barrier.
+  // Three coaches, with gangways only between them.
   const train=new T.Group(), face=printMat(1536,348,carriage);
   const haze=glow('#ff9966',.22);
-  for(let i=-4;i<=2;i++){
+  for(let i=-1;i<=1;i++){
     const x=i*8.64;
     const block=(dx,y,dz,w,h,d,m)=>box(x+dx,y,z+dz,w,h,d,m,0,train);
     block(0,4.57,0,8.5,1.91,1.9,iron);
     panel(x,4.57,z+.953,8.49,1.91,face,0,0,train);
     panel(x,4.71,z+.975,8.68,2.27,haze,0,0,train);
     block(0,3.55,0,8,.24,1.52,ink);
-    block(4.3,4.48,0,.21,1.61,1.52,ink);
+    if(i<1)block(4.32,4.48,0,.2,1.61,1.52,ink);
     block(0,5.56,0,8.33,.1,1.76,rim);
     for(const dx of [-2.81,2.81]){
       block(dx,3.43,0,1.36,.18,1.69,iron);
       block(dx,5.69,0,1.88,.17,1.14,iron);
       block(dx,5.72,.57,1.68,.051,.02,ink);
     }
-    if(i%2){
+    if(i){
       block(0,6.01,0,.68,.045,.75,ink);
       for(const side of [-1,1]){
         block(.26,5.72,side*.26,.58,.033,.039,ink).rotation.z=.39;
@@ -178,11 +242,51 @@ export function buildRailway(kit,scene){
       }
     }
   }
+  const cab=printMat(526,696,cabPrint);
+  const end=8.64+4.25, corner=end+1.22, tip=corner+.39;
+  const outline=new T.Shape();
+  outline.moveTo(end,-.95);outline.lineTo(corner,-.95);outline.lineTo(tip,-.56);
+  outline.lineTo(tip,.56);outline.lineTo(corner,.95);outline.lineTo(end,.95);
+  const shell=new T.ExtrudeGeometry(outline,{depth:1.91,bevelEnabled:false});
+  // All six washes share one draw call, with a much softer tint on the rail.
+  const flare=glow('#fff',1);
+  flare.vertexColors=true;
+  for(const side of [-1,1]){
+    const body=kit.mesh(train,shell,iron,0,3.615,z);
+    body.rotation.x=-turn;
+    if(side<0)body.rotation.z=Math.PI;
+    box(side*(end+.54),5.55,z,1.35,.07,1.75,rim,0,train);
+    box(side*(end+.45),3.515,z,1.57,.2,1.53,ink,0,train);
+    function wrap(x,dz,width,angle,offset,size){
+      const obj=panel(x*side,4.57,z+dz,width,1.91,cab,angle*side,0,train);
+      const uv=obj.geometry.attributes.uv;
+      for(let n=0;n<uv.count;n++){
+        uv.setXY(n,(offset+.5+uv.getX(n)*(size-1))/526,(uv.getY(n)+(side>0?1:0))/2);
+      }
+    }
+    wrap(end+.61,.953,1.225,0,side>0?0:100,222);
+    wrap(corner+.198,.758,.556,turn/2,side>0?222:0,100);
+    wrap(tip+.003,0,1.122,turn,322,204);
+    const tint=new T.Color(side>0?'#ffe2a1':'#ff1933');
+    function wash(y,depth,width,height,opacity){
+      const {geometry}=panel(side*(corner+.2),y,depth,width,height,flare,0,0,train);
+      const color=new T.Float32BufferAttribute(new Float32Array(geometry.attributes.position.count*4),4);
+      for(let n=0;n<color.count;n++)color.setXYZW(n,tint.r,tint.g,tint.b,opacity);
+      geometry.setAttribute('color',color);
+    }
+    wash(4.12,z+.985,1.57,1.55,side>0?.6:.84);
+    wash(4.12,z+.99,2.45,.15,side>0?.52:.73);
+    wash(3.18,-7.83,2.75,.45,side>0?.17:.23);
+  }
   batch(train);
   scene.add(train);
-  const travel=17.28;
+  // At .28 the nose is just right of the centre line and at .72 the
+  // tail just left. Cull against the entire sweep so the first empty
+  // frame does not suspend a train that is about to enter the picture.
+  const travel=(tip-1.07)/.22;
   const line=new T.Box3().setFromObject(train);
-  line.max.x+=travel;
+  line.min.x-=travel/2;
+  line.max.x+=travel/2;
 
   const net=printMat(384,192,fence);
   net.map.wrapS=T.RepeatWrapping;net.map.repeat.x=8;
@@ -226,15 +330,26 @@ export function buildRailway(kit,scene){
     crossing.expandByObject(panel(x,1.61,-6.655,1.12,1.12,halo));
     signals.push({light,halo,side});
   }
+  // Inside the alley the wet road only catches a cab light while the
+  // lamp is framed by the gap between the two retaining walls.
+  const spill=new T.Vector4();
+  const apron=new T.Box3(new T.Vector3(-1.84,0,-7.1),new T.Vector3(1.84,.03,-2.7));
   function set(progress){
-    train.position.x=progress*travel;
+    train.visible=progress>0&&progress<1;
+    train.position.x=(progress-.5)*travel;
+    const head=progress<.5;
+    const lamp=train.position.x+(head?1:-1)*(corner+.2);
+    const intensity=1-T.MathUtils.smoothstep(Math.abs(lamp),1.15,3.4);
+    spill.set(lamp*.69,intensity,intensity*(head ? .69 : .035),intensity*(head ? .37 : .12));
+    const warning=T.MathUtils.smoothstep(Math.min(progress,1-progress),0,.14);
     const pulse=Math.cos(progress*12*Math.PI);
     for(const {light,halo,side} of signals){
-      const level=.5+.5*pulse*side;
+      const level=warning*(.5+.5*pulse*side);
       light.color.setRGB(.115+.885*level,.008+.072*level,.014+.025*level);
       halo.opacity=.06+.75*level;
     }
   }
   set(0);
-  return {set,visible:frustum=>frustum.intersectsBox(line)||frustum.intersectsBox(crossing)};
+  return {set,spill,visible:(frustum,wet)=>frustum.intersectsBox(line)||
+    frustum.intersectsBox(crossing)||(wet&&frustum.intersectsBox(apron))};
 }

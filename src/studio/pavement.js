@@ -74,7 +74,7 @@ function pavement(c,w,h){
 
 const shader={
   uniforms:{color:{value:null},tDiffuse:{value:null},textureMatrix:{value:null},
-    ground:{value:null},wet:{value:0},clock:{value:0}},
+    ground:{value:null},spill:{value:null},wet:{value:0},clock:{value:0}},
   vertexShader:`
     uniform mat4 textureMatrix;
     varying vec4 projected;
@@ -87,6 +87,7 @@ const shader={
   fragmentShader:`
     uniform sampler2D tDiffuse, ground;
     uniform float wet, clock;
+    uniform vec4 spill;
     varying vec4 projected;
     varying vec2 tiled;
     float rand(vec2 p){
@@ -121,12 +122,22 @@ const shader={
       reflection+=texture2D(tDiffuse,uv+vec2(0,.012)).rgb*.25;
       reflection+=texture2D(tDiffuse,uv-vec2(0,.012)).rgb*.25;
       vec3 damp=base*.57+vec3(.013,.012,.031)+reflection*(.21+.57*lake)+rippleLight*.09;
+      // Cab light scattered by the same broken patches as the reflection.
+      // The tactile strip and alley walls bound the streak in world space.
+      if(wet>0. && spill.y>0.){
+        vec2 local=p-vec2(12.,23.);
+        float aperture=1.-smoothstep(1.37,1.84,abs(local.x));
+        float lengthwise=1.-smoothstep(.35,2.1,abs(local.y));
+        float dx=local.x-spill.x+(fleck-.5)*.63+(grit-.5)*.28;
+        float glint=.32/(1.+dx*dx*28.)+.054/(1.+dx*dx*2.);
+        damp+=spill.yzw*glint*lengthwise*aperture*(.2+lake*.8)*(.34+grit);
+      }
       gl_FragColor=vec4(mix(base,damp,wet),1.);
       #include <colorspace_fragment>
     }`
 };
 
-export function buildRoad(scene){
+export function buildRoad(scene,spill){
   const road=new Reflector(new T.PlaneGeometry(24,32),{
     textureWidth:512,textureHeight:512,multisample:0,clipBias:.001,shader
   });
@@ -135,6 +146,7 @@ export function buildRoad(scene){
   road.position.set(0,-.003,2);
   road.rotation.x=-Math.PI/2;
   const uniforms=road.material.uniforms;
+  uniforms.spill.value=spill;
   road.material.map=uniforms.ground.value=print(1536,2048,pavement);
   const reflect=road.onBeforeRender;
   const view=new T.Matrix4(),current=new T.Matrix4();
@@ -153,6 +165,7 @@ export function buildRoad(scene){
       uniforms.wet.value=amount;
       uniforms.clock.value=clock;
     },
+    wet:()=>uniforms.wet.value>0,
     invalidate(){dirty=true;}
   };
 }

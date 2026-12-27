@@ -1,7 +1,8 @@
 <script setup>
+import TrainStrip from './TrainStrip.vue';
 import { formats, printSize } from './framing.js';
-defineProps({format:String,zoom:Number,busy:Boolean,desktop:Boolean,looking:Boolean});
-defineEmits(['zoom','format','close','shoot']);
+defineProps({train:Object,nextView:String,format:String,zoom:Number,busy:Boolean,desktop:Boolean,looking:Boolean});
+defineEmits(['seek','run','view','zoom','format','close','shoot']);
 const grid=defineModel('grid',{type:Boolean,required:true});
 </script>
 
@@ -23,6 +24,8 @@ const grid=defineModel('grid',{type:Boolean,required:true});
         :aria-pressed="format===item" @click="$emit('format',item)">{{ item==='native'?'原幅':item }}</button>
       <kbd v-if="desktop">R</kbd>
     </div>
+    <TrainStrip v-if="train" :train="train" :desktop="desktop" :next-view="nextView"
+      @seek="$emit('seek',$event)" @run="$emit('run')" @view="$emit('view')" />
     <div class="finder-base">
       <button type="button" aria-label="恢复一倍镜头" @click="$emit('zoom',1)">{{ zoom.toFixed(1) }}×</button>
       <label><span v-if="desktop">滚轮变焦 · 空格拍照</span><span v-else>单指转向 · 双指变焦</span>
