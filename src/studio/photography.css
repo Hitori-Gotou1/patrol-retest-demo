@@ -192,3 +192,37 @@
     --frame-base:calc(var(--bottom) + 69px);
   }
 }
+
+.fish-portraits{
+  position:absolute;bottom:var(--bottom);left:50%;translate:-50% 0;
+  display:flex;align-items:center;gap:2px;
+  border:1px solid #9ce5f578;border-radius:24px;background:var(--glass);padding:4px;
+}
+.studio-view .fish-portraits button{
+  flex:auto;background:transparent;gap:5px;padding:0 9px;border-color:transparent;border-radius:20px;
+}
+.studio-view .fish-portraits button:hover {border-color:#8be5e9;color:#a8ffed}
+.studio-view .fish-portraits button svg {width:24px;height:18px;stroke:none}
+.viewfinder:has(.fish-portraits) .finder-mode {display:none}
+@media(min-width:1051px) and (min-height:541px){
+  .fish-portraits {left:var(--left);translate:none}
+  .viewfinder:has(.fish-portraits) .finder-base {left:auto;right:var(--right);transform:none}
+}
+@media(max-width:1050px),(max-height:540px){
+  .fish-portraits kbd {display:none}
+  .studio-view .fish-portraits button {font-size:13px;padding-inline:6px}
+  .fish-portraits {width:min(340px,94vw);bottom:calc(var(--bottom) + 85px)}
+  .studio-view:not([data-format=native]):has(.fish-portraits){--frame-base:calc(var(--bottom) + 154px)}
+}
+@media(max-width:539px){
+  .viewfinder:has(.fish-portraits) .finder-formats {top:calc(max(18px,env(safe-area-inset-top)) + 52px);bottom:auto}
+  .studio-view:not([data-format=native]):has(.fish-portraits){--frame-top:calc(max(18px,env(safe-area-inset-top)) + 111px)}
+}
+@media(max-height:540px) and (min-width:540px){
+  .fish-portraits {bottom:var(--bottom);left:var(--left);translate:none;width:47vw;max-width:330px}
+  .studio-view .fish-portraits button svg {width:18px}
+  .studio-view .fish-portraits button {gap:3px;padding-inline:2px}
+  .viewfinder:has(.fish-portraits) .finder-base {width:44vw;left:auto;right:var(--right);transform:none;gap:4px;padding-inline:8px}
+  .viewfinder:has(.fish-portraits) .finder-base label {min-width:0;font-size:11px}
+  .studio-view:not([data-format=native]):has(.fish-portraits){--frame-base:calc(var(--bottom) + 74px)}
+}

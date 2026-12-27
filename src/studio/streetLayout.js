@@ -11,6 +11,8 @@ const walls=[
 
 export const insideShop=({x,z})=>x< -1.85&&z<0;
 
+export const fishWindow={x:6.66,z:6.24,width:3.38};
+
 export const street = {
   items: {
     records: [-3.5,.48,1.54,.88,.8],
@@ -27,6 +29,7 @@ export const street = {
     cornerSeat: [seatX[0],.54,.9,1.4,1.34],
     couch: [seatX[1],.54,.94,1.4,1.34],
     lanternSeat: [seatX[2],.54,.94,1.4,1.34],
+    fish: [fishWindow.x,fishWindow.z,.026,fishWindow.width,1.59],
     train: [-1.07,-6.85,.76,.44,2.3],
     // Window prints sit just in front of the solid wall. Inside, the rear
     // catalogue sits behind the three jackets so it cannot steal their hits.
@@ -46,7 +49,7 @@ export const street = {
   labels: {
     records:'唱片行',entry:'唱片行门口',turntable:'试听台',
     night:'街灯还亮着',shelf:'海风来信',last:'最后一班车',
-    soda:'售货机',cornerSeat:'街角席',couch:'中间席',lanternSeat:'灯笼席',train:'电车',return:'回排练室'
+    soda:'售货机',cornerSeat:'街角席',couch:'中间席',lanternSeat:'灯笼席',train:'电车',fish:'金鱼屋',return:'回排练室'
   },
   presets: {
     start:['街口',0,11.58,0,.092],
@@ -55,12 +58,14 @@ export const street = {
     turntable:['试听台',-4.48,-1.9,Math.PI/2,-.138],
     soda:['售货机',2.63,2.91,0,-.17],
     couch:['面摊',4.25,5.4,-.09,.072],
+    fish:['金鱼屋',3.02,fishWindow.z,-Math.PI/2,-.026],
     train:['铁道口',.21,-2.32,.073,.28],
     return:['STARRY',0,6.95,Math.PI,.088]
   },
   anchors: {
     records:[-3.5,.65,.92],entry:[-5.09,1.67,0],turntable:[-5.89,1.045,-1.477],
     night:[-5.22,1.70,-3.41],shelf:[-4.35,1.70,-3.41],last:[-3.48,1.70,-3.41],
+    fish:[6.65,.682,6.24],
     soda:[2.63,1.29,.87],cornerSeat:[3.93,.55,1.08],couch:[4.85,.55,1.08],lanternSeat:[5.8,.55,1.08],train:[-1.07,1.68,-6.85],return:[0,1.24,12.28]
   },
   walls,
@@ -69,7 +74,7 @@ export const street = {
     sleeves:'records',counterLeft:'cornerSeat',counter:'couch',counterRight:'lanternSeat',bridge:'train',carriage:'train'
   },
   bottom: {
-    binNight:.8,binSea:.8,binLast:.8,
+    fish:.61,binNight:.8,binSea:.8,binLast:.8,
     night:1.07,shelf:1.07,last:1.07,stacks:.44,catalogue:.4,
     display:.55,leftDisplay:.55,sleeves:.84,counterLeft:.68,counter:.68,counterRight:.68,bridge:2.73,carriage:3.47
   },
@@ -90,7 +95,7 @@ export const street = {
   stand:[4.85,2.13],
   landmarks: {
     start:[-4.2,7.4],records:[-4.4,2.35],turntable:[-6.8,-4.95],shelf:[-3.7,-1.3],
-    soda:[1.43,3.23],couch:[5.56,.4],train:[0,-5.97],return:[.5,10.7]
+    soda:[1.43,3.23],couch:[5.56,.4],fish:[5.5,6.55],train:[0,-5.97],return:[.5,10.7]
   },
   modes:['下北泽夜街']
 };

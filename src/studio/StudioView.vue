@@ -13,7 +13,8 @@ import { motionPreference } from '../room/preferences.js';
 import { validRiff } from './tapes.js';
 import RiffPad from './RiffPad.vue';
 import { dishes, dishAt, seats, stools } from './sobaMenu.js';
-import { street, insideShop } from './streetLayout.js';
+import { fishPose } from './shoal.js';
+import { street, insideShop, fishWindow } from './streetLayout.js';
 import RecordBin from './RecordBin.vue';
 import { records } from './recordCatalog.js';
 import { createAlbum,photoScene } from './album.js';
@@ -147,7 +148,7 @@ function commandFor(id){
   if (outside.value)return {
     entry:inShop.value?'回到街上':'进店选碟',
     turntable:!canListen.value?'去调音台开声':(listening.value===disc.value?'停止':'试听')+' · '+records[disc.value].title,
-    records:'翻唱片箱',soda:'选一罐汽水',train:train.running?'定格电车':train.reduced?'切换电车画面':train.position>0&&train.position<1?'继续行驶':'看电车驶过',return:'回排练室'
+    fish:'投喂金鱼',records:'翻唱片箱',soda:'选一罐汽水',train:train.running?'定格电车':train.reduced?'切换电车画面':train.position>0&&train.position<1?'继续行驶':'看电车驶过',return:'回排练室'
   }[id];
   if (atHome.value) return {
     board:'看照片墙',window:raining.value?'等雨停':lighting.value?'看夕阳':'看月夜',recorder:'写八拍小样',closet:openBox.value?'合上壁橱':'拉开壁橱',
@@ -182,6 +183,7 @@ const atStall=computed(()=>outside.value&&(seated.value||stools.includes(focus.v
 const alternate=computed(()=>{
   if(atStall.value)return '选面换座';
   if(outside.value&&!seated.value){
+    if(focus.value==='fish')return sunset.value?'换成月夜':'换成晚霞';
     if(focus.value==='turntable')return '换下一张';
     if(!inShop.value&&(focus.value==='records'||jackets.has(focus.value)))return '进店选碟';
   }
@@ -197,7 +199,8 @@ function alternateAction(){
     return;
   }
   if(outside.value){
-    if(focus.value==='turntable')setDisc((disc.value+1)%records.length);
+    if(focus.value==='fish')sunset.value=walk.fishLight();
+    else if(focus.value==='turntable')setDisc((disc.value+1)%records.length);
     else jump('shelf');
     return;
   }
@@ -217,6 +220,25 @@ function travel(target=onStage.value?'home':'stage'){
 const album=createAlbum(), photo=shallowRef(null), photoSlot=ref(-1);
 const composing=ref(false), zoom=ref(1), snapping=ref(false), grid=ref(true);
 const format=ref('native');
+const sunset=ref(false), fishShot=shallowRef(null);
+const canFrameFish=computed(()=>outside.value&&!seated.value&&focus.value==='fish');
+const cameraLabel=computed(()=>canFrameFish.value?'拍金鱼':canFrameTrain.value?'拍电车':'取景');
+function portrait(id){
+  if(!fishShot.value||snapping.value)return;
+  if(id<0){
+    walk.teleport('fish');
+    lens(1);
+    return;
+  }
+  // Aim at the middle of the silhouette, halfway between the gills and
+  // the veil tail. Keep the viewpoint in the unobstructed strip of road.
+  const {x,y,z,yaw,size}=fishPose(id,fishShot.value);
+  const offset=x-.125*size*Math.cos(yaw);
+  const distance=fishWindow.x-5.01-z;
+  Object.assign(walk.player,{x:5.01,z:fishWindow.z+offset,yaw:-Math.PI/2,
+    pitch:Math.atan2(y-1.51,distance)});
+  lens(Math.min(2.5,Math.round(10*distance/(1.42*size))/10));
+}
 const railway=ref(false), towardRail=ref(false);
 const canFrameTrain=computed(()=>outside.value&&!seated.value&&(focus.value==='train'||towardRail.value));
 const trainMotionPreference=motionPreference();
@@ -286,12 +308,17 @@ function lens(value,nextFormat=format.value){
   }
   zoom.value=value||1;
   composing.value=!!value;
-  if(!value)railway.value=false;
+  if(!value){
+    railway.value=false;
+    if(fishShot.value)walk?.freezeFish(false);
+    fishShot.value=null;
+  }
   format.value=value?nextFormat:'native';
   walk?.lens(value,printSize(format.value));
 }
 function compose(){
-  frameTrain(canFrameTrain.value);
+  if(canFrameFish.value)fishShot.value=walk.freezeFish(true);
+  frameTrain(!fishShot.value&&canFrameTrain.value);
   lens(1);
   canvas.value.focus({preventScroll:true});
 }
@@ -316,15 +343,16 @@ async function shoot(){
   if(snapping.value||loading.value||!walk)return;
   snapping.value=true;
   const token=generation;
-  const railShot=composing.value?railway.value:canFrameTrain.value;
+  const fish=fishShot.value??(canFrameFish.value?walk.freezeFish(true):null);
+  const railShot=!fish&&(composing.value?railway.value:canFrameTrain.value);
   if(outside.value&&train.running)freezeTrain();
   const frame=trainFrames.find(item=>Math.abs(item.at-train.position)<.00001);
-  const streetLabel=railShot&&train.position>0&&train.position<1
+  const streetLabel=fish?'金鱼屋 · '+(fish.light<.5?'月夜':'晚霞'):railShot&&train.position>0&&train.position<1
     ?'末班车 · '+(frame?.label??(train.position*crossingSeconds).toFixed(2)+' s')
     :inShop.value?'B-SIDE · '+records[disc.value].title:raining.value?'夜街小雨':'下北泽夜街';
   const shot={
     pose:{...walk.player}, home:atHome.value, street:outside.value, drink:drink.value, disc:disc.value,
-    train:train.position, railway:railShot,
+    train:train.position, railway:railShot,fish,
     meal:meal.value, stool:stool.value, zoom:zoom.value, format:format.value, rain:raining.value,
     look:lighting.value, open:openBox.value,
     label:outside.value?streetLabel:raining.value?(atHome.value?'海边雨夜':'下北泽雨夜'):modes.value[lighting.value]
@@ -332,7 +360,10 @@ async function shoot(){
   let blob;
   try { blob=await walk.photo(); }
   catch { /* Context loss and denied readback should leave the scene usable. */ }
-  finally { snapping.value=false; }
+  finally {
+    if(fish&&!fishShot.value&&token===generation)walk?.freezeFish(false);
+    snapping.value=false;
+  }
   if(disposed||token!==generation||sheet.value.open||!walk)return;
   if(!blob){leaveCamera();say('未能生成照片，请重试');return;}
   discardPhoto();
@@ -352,6 +383,9 @@ function visit(target){
   }
   if(outside.value){
     freezeTrain(target.train);
+    fishShot.value=target.fish??null;
+    sunset.value=!!target.fish?.sunset;
+    walk.restoreFish(fishShot.value);
     setDisc(target.disc);
     drink.value=target.drink;
     meal.value=target.meal??0;
@@ -579,13 +613,13 @@ function jump(id){
   seated.value=false;
   sheet.value.close();
   resume();
-  say(place.value.presets[id][0]);
+  say(id==='fish'&&!desktop.value?'点玻璃投食 · 拍金鱼时可以选特写':place.value.presets[id][0]);
 }
 function hideInCloset(){
   seated.value=walk.sit('nook');
   say('这里是秘密练习角 · 移动就能出去');
 }
-function act(id,slot=-1){
+function act(id,slot){
   if(!id||loading.value)return;
   if(id==='stand')id='couch';
   else if(outside.value&&stools.includes(id)){
@@ -607,6 +641,10 @@ function act(id,slot=-1){
     return;
   }
   if(id==='soda'){show('drinks');return;}
+  if(id==='fish'){
+    if(!walk.feedFish(slot))say('金鱼正在吃 · 等它们游开再投');
+    return;
+  }
   if(id==='train'){
     if(focus.value!=='train'){
       walk.teleport('train');
@@ -685,6 +723,7 @@ function keydown(e){
     if(e.key==='Escape'||e.code==='KeyC')leaveCamera();
     if(e.code==='KeyR')lens(zoom.value,formats[(formats.indexOf(format.value)+1)%formats.length]);
     if(e.code==='KeyG')grid.value=!grid.value;
+    if(fishShot.value&&/^Digit[0-3]$/.test(e.code))portrait(+e.code.at(-1)-1);
     if(railway.value){
       if(e.code==='KeyF')runTrain();
       if(e.code==='KeyV')changeView();
@@ -717,6 +756,7 @@ onMounted(()=>{
 async function enter(room,lastRoom){
   onTrain(0,false);
   towardRail.value=false;
+  sunset.value=false;fishShot.value=null;
   if(lastRoom==='street'){stopRecord();sound.endCue();inShop.value=false;}
   const token=++generation;
   const pending=destination;
@@ -732,7 +772,8 @@ async function enter(room,lastRoom){
   }
   const recall=pending&&photoScene(pending)===room&&!pending.wall?pending:null;
   const saved=recall||roomState.get(room);
-  moved.value=room==='street' && !!saved?.pose;
+  const atWindow=room==='street'&&!saved&&route.query.spot==='fish';
+  moved.value=room==='street'&&(atWindow||!!saved?.pose);
   if(recall)raining.value=recall.rain;
   lighting.value=saved?.look??0;
   openBox.value=saved?.open??false;
@@ -757,12 +798,13 @@ async function enter(room,lastRoom){
       onMove:()=>{moved.value=true;seated.value=walk.player.seated;},
       lost:()=>failed('3D 画面已中断，可重新进入。')
     });
-    walk.enter(buildRoom,place.value,saved?.pose,look.value,openBox.value,playing.value,notes.value,raining.value);
+    walk.enter(buildRoom,place.value,saved?.pose,look.value,openBox.value,playing.value,notes.value,raining.value,atWindow?'fish':'start');
     if(outside.value){walk.meal(meal.value,stool.value,drink.value);walk.record(disc.value);}
     walk.showPhotos(album.photos.value);
     if (document.hidden||sheet.value.open)walk.pause(true);
     loading.value=false;
     if(pending&&photoScene(pending)===room)visit(pending);
+    else if(atWindow)say(desktop.value?'金鱼屋 · F 投食　G 换灯　C 拍照':'点玻璃投食 · 拍金鱼时可以选特写');
     else if(onStage.value&&custom.value&&included('mic'))say(audioOn.value?'小样已带到舞台':'小样已带到舞台 · 点「开声」试听');
     canvas.value.focus({preventScroll:true});
   } catch(err){
@@ -794,7 +836,7 @@ onBeforeUnmount(()=>{
 <template>
   <main id="main" class="studio-view" :data-rail="railway" :data-format="format" :style="{'--frame-aspect':aspect}" :data-input="inputMode" :data-locked="locked" :data-scene="scene" :data-shop="inShop" :data-meal="meal" :data-stool="stool" :data-disc="disc" :data-listening="listening" :data-demo="custom" :data-focus="focus" :data-camera="composing" :data-rain="raining" :data-look="look" :data-ready="!loading&&!error" :data-seated="seated" :data-open-box="openBox">
     <canvas ref="canvas" :class="{actionable:hoverLabel}" tabindex="0" @wheel="wheelZoom" :aria-label="composing?'取景中。方向键调整视角，滚轮变焦，R 切换比例，G 切换构图线，空格拍照，C 返回漫游。':'3D '+title+'。W A S D 移动，移动鼠标或用方向键转头，F 互动，Q 切换光标后可点击物品，M 导览，C 取景。'"></canvas>
-    <Viewfinder v-if="composing" :train="railway?train:null" :next-view="railViews[nextView][0]"
+    <Viewfinder v-if="composing" :fish="!!fishShot" @portrait="portrait" :train="railway?train:null" :next-view="railViews[nextView][0]"
       @seek="freezeTrain" @run="runTrain" @view="changeView" v-model:grid="grid" :format="format" @format="lens(zoom,$event)" :desktop="desktop" :looking="looking" :zoom="zoom" :busy="snapping" @zoom="lens" @close="leaveCamera" @shoot="shoot" />
     <div v-show="!loading&&!error" ref="markers" class="studio-markers" aria-hidden="true">
       <span v-for="(label,id) in place.labels" :key="id" hidden :data-id="id" :class="{playing:included(id), current:focus===id, hovered:hoverLabel&&hovered===id}"><i></i></span>
@@ -861,7 +903,7 @@ onBeforeUnmount(()=>{
         <button type="button" @click="walk.input.toggle()" aria-keyshortcuts="Q">
           <kbd>Q</kbd>{{ looking?'释放鼠标':'恢复转向' }}
         </button>
-        <button type="button" @click="compose" aria-keyshortcuts="C"><kbd>C</kbd>{{ canFrameTrain?'拍电车':'取景' }}</button>
+        <button type="button" @click="compose" aria-keyshortcuts="C"><kbd>C</kbd>{{ cameraLabel }}</button>
       </div>
       <div class="studio-move">
         <div aria-hidden="true" class="studio-stick" ref="joystick">
@@ -871,7 +913,7 @@ onBeforeUnmount(()=>{
         <span>移动<small v-if="desktop">Shift 加快</small></span>
       </div>
       <button v-if="!desktop" type="button" class="studio-compose" @click="compose">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"/><circle cx="12" cy="12" r="4"/></svg>{{ canFrameTrain?'拍电车':'取景' }}
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"/><circle cx="12" cy="12" r="4"/></svg>{{ cameraLabel }}
       </button>
       <button type="button" class="studio-mix" @click="show('mix')" :aria-label="'调音台，已加入 '+playing.length+' 个声部'">
         <span><svg viewBox="0 0 24 24"><path d="M4 5v14M12 3v18M20 5v14M1 9h6m2 6h6m2-7h6"/></svg>调音台 <b>{{ playing.length }} / 4</b></span>
