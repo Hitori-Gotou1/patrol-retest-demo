@@ -5,6 +5,7 @@ import { useSoundPreferences } from '../composables/useSoundPreferences.js';
 import { createRainSound } from './rainSound.js';
 import { createStudioSound } from './sound.js';
 import { tracks, stage } from './layout.js';
+import { bayFrame, blooms, centre, launchSite } from './bay.js';
 import { home, slides, validSlide } from './homeLayout.js';
 import FloorGuide from './FloorGuide.vue';
 import PracticeBook from './PracticeBook.vue';
@@ -79,6 +80,46 @@ function inputChanged(mode,captured){
   locked.value=captured;
 }
 const projector=ref(0),meteor=ref(false);
+const bay=shallowRef(null),slow=ref(false);
+const fireworks=computed(()=>bay.value?.style||0);
+const byWindow=computed(()=>atHome.value&&!projector.value&&!seated.value&&
+  (focus.value==='window'||focus.value==='recorder'));
+const canLaunch=computed(()=>byWindow.value&&!!bay.value&&focus.value==='window');
+let windowOrigin=null;
+function pushWindow(){
+  const desk=focus.value==='recorder';
+  if(desk){
+    windowOrigin??={...walk.player};
+    walk.byWindow();
+  }
+  if(bay.value&&!desk){
+    bay.value=null;
+    if(windowOrigin)walk.byWindow(windowOrigin);
+    windowOrigin=null;
+    say('合上窗了');
+  }else{
+    if(raining.value)weather(false);
+    bay.value??={style:0,x:centre};
+    say(desktop.value?'对准窗外按 F 放花火':'点天空，选择花火的位置');
+  }
+  moved.value=true;
+  refresh();
+}
+function launch(style,x){
+  if(!bay.value||snapping.value)return;
+  bay.value={style,x:launchSite(x)};
+  refresh();
+  if(composing.value)walk.expose(slow.value);
+  else say(blooms[style]+(desktop.value?' · C 定格取景':' · 点「拍花火」定格'));
+}
+function nextBloom(){
+  launch(fireworks.value%3+1,bay.value.x);
+}
+function shutter(){
+  if(snapping.value)return;
+  slow.value=!slow.value;
+  walk.expose(slow.value);
+}
 const skyShot=computed(()=>!!(atHome.value&&projector.value&&seated.value));
 function holdMeteor(value){
   meteor.value=skyShot.value&&value;
@@ -87,6 +128,7 @@ function holdMeteor(value){
 const slideAction=computed(()=>['点亮星空灯','换银河列车','关闭星空灯'][projector.value]);
 function switchSlide(next){
   if(!atHome.value)return;
+  if(next){bay.value=null;windowOrigin=null;}
   const last=projector.value;
   projector.value=next;
   if(seated.value===true&&(!last||!next))walk.lookUp(!!next);
@@ -113,7 +155,7 @@ watch(inShop,inside=>{
   rainSound.setVolume(rainLevel.value);
   if(!inside)stopRecord();
 });
-const look=computed(()=>atHome.value&&raining.value?1:lighting.value);
+const look=computed(()=>atHome.value&&(raining.value||fireworks.value)?1:lighting.value);
 function syncRain(){
   if(!raining.value || (!audioOn.value&&!preparing.value))return rainSound.stop();
   rainSound.start(rainLevel.value).then(ok=>{
@@ -121,6 +163,7 @@ function syncRain(){
   });
 }
 function weather(on){
+  if(on){bay.value=null;windowOrigin=null;}
   raining.value=on;
   walk?.weather(on);
   refresh();
@@ -176,7 +219,7 @@ function commandFor(id){
     fish:'投喂金鱼',records:'翻唱片箱',soda:'选一罐汽水',train:train.running?'定格电车':train.reduced?'切换电车画面':train.position>0&&train.position<1?'继续行驶':'看电车驶过',return:'回排练室'
   }[id];
   if (atHome.value) return {
-    projector:slideAction.value,board:'看照片墙',window:projector.value?'关闭星空灯':raining.value?'等雨停':lighting.value?'看夕阳':'看月夜',recorder:'写八拍小样',closet:openBox.value?'合上壁橱':'拉开壁橱',
+    projector:slideAction.value,board:'看照片墙',window:projector.value?'关闭星空灯':bay.value?(fireworks.value?'再放一次':'放花火'):raining.value?'等雨停':lighting.value?'看夕阳':'看月夜',recorder:'写八拍小样',closet:openBox.value?'合上壁橱':'拉开壁橱',
     notebook:'翻练习本',door:'去排练室',couch:'坐在床边'
   }[id];
   return {street:raining.value?'等雨停':'看街边夜雨',amp:full.value?'停止合奏':'四轨合奏', lights:'切换灯光', desk:'打开调音台',
@@ -208,6 +251,10 @@ const atStall=computed(()=>outside.value&&(seated.value||stools.includes(focus.v
 const canChangeSlide=computed(()=>atHome.value&&(seated.value||
   projector.value&&focus.value!=='projector'&&!(openBox.value&&focus.value==='closet')));
 const alternate=computed(()=>{
+  if(byWindow.value){
+    if(bay.value)return focus.value==='window'?'合上窗':'回到窗边';
+    return raining.value?'停雨推窗':'推窗看海';
+  }
   if(canChangeSlide.value)return slideAction.value;
   if(atStall.value)return '选面换座';
   if(outside.value&&!seated.value){
@@ -222,6 +269,7 @@ const alternate=computed(()=>{
 });
 function alternateAction(){
   if(!alternate.value)return;
+  if(byWindow.value){pushWindow();return;}
   if(canChangeSlide.value){
     switchSlide((projector.value+1)%slides.length);
     return;
@@ -254,7 +302,7 @@ const composing=ref(false), zoom=ref(1), snapping=ref(false), grid=ref(true);
 const format=ref('native');
 const sunset=ref(false), fishShot=shallowRef(null);
 const canFrameFish=computed(()=>outside.value&&!seated.value&&focus.value==='fish');
-const cameraLabel=computed(()=>canFrameFish.value?'拍金鱼':canFrameTrain.value?'拍电车':'取景');
+const cameraLabel=computed(()=>fireworks.value?'拍花火':canFrameFish.value?'拍金鱼':canFrameTrain.value?'拍电车':'取景');
 function portrait(id){
   if(!fishShot.value||snapping.value)return;
   if(id<0){
@@ -342,6 +390,8 @@ function lens(value,nextFormat=format.value){
   zoom.value=value||1;
   composing.value=!!value;
   if(!value){
+    if(fireworks.value)walk?.expose(null);
+    slow.value=false;
     railway.value=false;
     if(fishShot.value)walk?.freezeFish(false);
     fishShot.value=null;
@@ -350,6 +400,7 @@ function lens(value,nextFormat=format.value){
   walk?.lens(value,printSize(format.value));
 }
 function compose(){
+  if(fireworks.value)walk.expose(slow.value);
   if(canFrameFish.value)fishShot.value=walk.freezeFish(true);
   frameTrain(!fishShot.value&&canFrameTrain.value);
   lens(1);
@@ -384,12 +435,14 @@ async function shoot(){
     ?'末班车 · '+(frame?.label??(train.position*crossingSeconds).toFixed(2)+' s')
     :inShop.value?'B-SIDE · '+records[disc.value].title:raining.value?'夜街小雨':'下北泽夜街';
   if(atHome.value&&projector.value&&!composing.value)holdMeteor(false);
+  if(fireworks.value&&!composing.value)walk.expose(false);
   const shot={
     pose:{...walk.player}, home:atHome.value, street:outside.value, drink:drink.value, disc:disc.value,
     train:train.position, railway:railShot,fish,
     meal:meal.value, stool:stool.value, zoom:zoom.value, format:format.value, rain:raining.value,
     look:lighting.value, open:openBox.value,projector:projector.value,meteor:meteor.value,
-    label:atHome.value&&projector.value?'星空灯 · '+slides[projector.value]:outside.value?streetLabel:raining.value?(atHome.value?'海边雨夜':'下北泽雨夜'):modes.value[lighting.value]
+    bay:bay.value?{...bay.value,slow:slow.value}:null,
+    label:fireworks.value?'海边花火 · '+blooms[fireworks.value]+(slow.value?' · 慢门':''):atHome.value&&projector.value?'星空灯 · '+slides[projector.value]:outside.value?streetLabel:raining.value?(atHome.value?'海边雨夜':'下北泽雨夜'):modes.value[lighting.value]
   };
   let blob;
   try { blob=await walk.photo(); }
@@ -428,13 +481,17 @@ function visit(target){
   }
   lighting.value=target.look;
   projector.value=atHome.value?validSlide(target.projector):0;
+  windowOrigin=null;
+  bay.value=atHome.value?bayFrame(target.bay):null;
+  slow.value=!!bay.value?.slow;
   raining.value=target.rain;
   openBox.value=target.open;
   seated.value=target.pose.seated;
   moved.value=true;
   syncRain();
   lens(target.zoom,target.format);
-  walk.restore(target.pose,look.value,target.open,playing.value,target.rain,projector.value);
+  walk.restore(target.pose,look.value,target.open,playing.value,target.rain,projector.value,bay.value);
+  if(fireworks.value)walk.expose(slow.value);
   if(skyShot.value&&target.meteor)holdMeteor(true);
   frameTrain(outside.value&&target.railway);
   if(sheet.value.open)sheet.value.close();
@@ -611,7 +668,7 @@ watch(()=>[preferences.effects,preferences.muted],()=>{
   else { sound.setVolume(preferences.effects);rainSound.setVolume(rainLevel.value); }
 });
 function refresh(){
-  walk?.update(look.value,openBox.value,playing.value,projector.value);
+  walk?.update(look.value,openBox.value,playing.value,projector.value,bay.value);
 }
 function channel(id){
   if(id==='amp')playing.value=full.value?[]:tracks.map(t=>t.id);
@@ -644,6 +701,7 @@ function resume(){
   if(!document.hidden&&!loading.value)walk?.pause(false);
 }
 function jump(id){
+  windowOrigin=null;
   walk.teleport(id);
   moved.value=true;
   seated.value=false;
@@ -652,6 +710,7 @@ function jump(id){
   say(id==='fish'&&!desktop.value?'点玻璃投食 · 拍金鱼时可以选特写':place.value.presets[id][0]);
 }
 function hideInCloset(){
+  windowOrigin=null;
   seated.value=walk.sit('nook');
   say('这里是秘密练习角 · 移动就能出去');
 }
@@ -696,7 +755,14 @@ function act(id,slot){
   if(isTrack(id)||id==='amp')channel(id);
   if(id==='street'){weather(!raining.value);return;}
   if(id==='projector'){switchSlide((projector.value+1)%slides.length);return;}
+  if(atHome.value&&id==='window'&&bay.value){
+    launch(fireworks.value||1,slot>=0?slot:centre);
+    return;
+  }
   if(id==='lights'||id==='window'){
+    if(fireworks.value){
+      bay.value={style:0,x:centre};refresh();say(modes.value[lighting.value]);return;
+    }
     if(atHome.value&&projector.value){switchSlide(0);return;}
     if(atHome.value&&raining.value){weather(false);return;}
     lighting.value=(lighting.value+1)%modes.value.length;
@@ -762,6 +828,8 @@ function keydown(e){
     if(e.key==='Escape'||e.code==='KeyC')leaveCamera();
     if(e.code==='KeyR')lens(zoom.value,formats[(formats.indexOf(format.value)+1)%formats.length]);
     if(e.code==='KeyG')grid.value=!grid.value;
+    if(fireworks.value&&e.code==='KeyF')shutter();
+    if(fireworks.value&&e.code==='KeyV')nextBloom();
     if(e.code==='KeyF'&&skyShot.value&&!snapping.value)holdMeteor(!meteor.value);
     if(fishShot.value&&/^Digit[0-3]$/.test(e.code))portrait(+e.code.at(-1)-1);
     if(railway.value){
@@ -777,6 +845,7 @@ function keydown(e){
     if(looking.value)walk.input.cursor();
     else exit();
   }
+  if(e.code==='KeyV'&&canLaunch.value)nextBloom();
   if(e.code==='KeyV'&&atHome.value&&projector.value)changeSeat();
   if(e.code==='KeyM')show('map');
   if(e.code==='KeyG')alternateAction();
@@ -809,7 +878,7 @@ async function enter(room,lastRoom){
   document.title='3D '+title.value+' · 一里小屋';
   if(walk){
     walk.pause(true);
-    roomState.set(lastRoom,{pose:{...walk.player},look:lighting.value,open:openBox.value,projector:projector.value});
+    roomState.set(lastRoom,{pose:{...walk.player},look:lighting.value,open:openBox.value,projector:projector.value,bay:bay.value});
   }
   const recall=pending&&photoScene(pending)===room&&!pending.wall?pending:null;
   const saved=recall||roomState.get(room);
@@ -818,6 +887,8 @@ async function enter(room,lastRoom){
   if(recall)raining.value=recall.rain;
   lighting.value=saved?.look??0;
   projector.value=atHome.value?validSlide(saved?.projector):0;
+  windowOrigin=null;
+  bay.value=atHome.value&&!raining.value?bayFrame(saved?.bay):null;
   openBox.value=saved?.open??false;
   seated.value=saved?.pose?.seated??false;
   const loadingRoom=room==='home'?import('./home.js'):room==='street'?import('./street.js'):import('./room.js');
@@ -837,10 +908,17 @@ async function enter(room,lastRoom){
         inShop.value=outside.value&&insideShop(pose);
         towardRail.value=outside.value&&Math.abs(pose.x)<1.8&&Math.cos(pose.yaw)>.88&&pose.pitch>-.2;
       },
-      onMove:()=>{moved.value=true;seated.value=walk.player.seated;},
+      onMove:()=>{
+        if(windowOrigin){
+          const [,x,z]=place.value.presets.window;
+          if(Math.hypot(walk.player.x-x,walk.player.z-z)>.001)windowOrigin=null;
+        }
+        moved.value=true;
+        seated.value=walk.player.seated;
+      },
       lost:()=>failed('3D 画面已中断，可重新进入。')
     });
-    walk.enter(buildRoom,place.value,saved?.pose,look.value,openBox.value,playing.value,notes.value,raining.value,atWindow?'fish':'start',projector.value);
+    walk.enter(buildRoom,place.value,saved?.pose,look.value,openBox.value,playing.value,notes.value,raining.value,atWindow?'fish':'start',projector.value,bay.value);
     if(outside.value){walk.meal(meal.value,stool.value,drink.value);walk.record(disc.value);}
     walk.showPhotos(album.photos.value);
     if (document.hidden||sheet.value.open)walk.pause(true);
@@ -876,9 +954,9 @@ onBeforeUnmount(()=>{
 </script>
 
 <template>
-  <main id="main" class="studio-view" :data-projection="projector" :data-rail="railway" :data-format="format" :style="{'--frame-aspect':aspect}" :data-input="inputMode" :data-locked="locked" :data-scene="scene" :data-shop="inShop" :data-meal="meal" :data-stool="stool" :data-disc="disc" :data-listening="listening" :data-demo="custom" :data-focus="focus" :data-camera="composing" :data-rain="raining" :data-look="look" :data-ready="!loading&&!error" :data-seated="seated" :data-open-box="openBox">
+  <main id="main" class="studio-view" :data-bay="bay?fireworks:-1" :data-projection="projector" :data-rail="railway" :data-format="format" :style="{'--frame-aspect':aspect}" :data-input="inputMode" :data-locked="locked" :data-scene="scene" :data-shop="inShop" :data-meal="meal" :data-stool="stool" :data-disc="disc" :data-listening="listening" :data-demo="custom" :data-focus="focus" :data-camera="composing" :data-rain="raining" :data-look="look" :data-ready="!loading&&!error" :data-seated="seated" :data-open-box="openBox">
     <canvas ref="canvas" :class="{actionable:hoverLabel}" tabindex="0" @wheel="wheelZoom" :aria-label="composing?'取景中。方向键调整视角，滚轮变焦，R 切换比例，G 切换构图线，空格拍照，C 返回漫游。':'3D '+title+'。W A S D 移动，移动鼠标或用方向键转头，F 互动，Q 切换光标后可点击物品，M 导览，C 取景。'"></canvas>
-    <Viewfinder v-if="composing" :sky="skyShot" :meteor="meteor" @meteor="holdMeteor(!meteor)" :fish="!!fishShot" @portrait="portrait" :train="railway?train:null" :next-view="railViews[nextView][0]"
+    <Viewfinder v-if="composing" :festival="!!fireworks" :slow="slow" @shutter="shutter" @bloom="nextBloom" :sky="skyShot" :meteor="meteor" @meteor="holdMeteor(!meteor)" :fish="!!fishShot" @portrait="portrait" :train="railway?train:null" :next-view="railViews[nextView][0]"
       @seek="freezeTrain" @run="runTrain" @view="changeView" v-model:grid="grid" :format="format" @format="lens(zoom,$event)" :desktop="desktop" :looking="looking" :zoom="zoom" :busy="snapping" @zoom="lens" @close="leaveCamera" @shoot="shoot" />
     <div v-show="!loading&&!error" ref="markers" class="studio-markers" aria-hidden="true">
       <span v-for="(label,id) in place.labels" :key="id" hidden :data-id="id" :class="{playing:included(id), current:focus===id, hovered:hoverLabel&&hovered===id}"><i></i></span>
@@ -897,8 +975,8 @@ onBeforeUnmount(()=>{
         <button v-if="outside" type="button" class="street-train" :disabled="loading||!!error" :aria-label="commandFor('train')" @click="act('train')">
           <svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 11h14M12 3v8M9 14h.1M15 14h.1M8 18l-3 4m11-4 3 4"/></svg><span>电车</span>
         </button>
-        <button v-else type="button" :disabled="loading||!!error" :aria-label="atHome&&projector?'关闭星空灯':atHome&&raining?'停雨，恢复原窗景':'切换灯光，当前'+modes[lighting]" @click="act('lights')">
-          <svg viewBox="0 0 24 24"><path d="M8 16c0-3-3-3-3-8a7 7 0 0 1 14 0c0 5-3 5-3 8zM9 19h6m-5 3h4M12 15v-5l2-2m-2 2-2-2"/></svg><span>{{ atHome?(projector?'关星灯':'昼夜'):'灯光' }}</span>
+        <button v-else type="button" :disabled="loading||!!error" :aria-label="fireworks?'收起花火':atHome&&projector?'关闭星空灯':atHome&&raining?'停雨，恢复原窗景':'切换灯光，当前'+modes[lighting]" @click="act('lights')">
+          <svg viewBox="0 0 24 24"><path d="M8 16c0-3-3-3-3-8a7 7 0 0 1 14 0c0 5-3 5-3 8zM9 19h6m-5 3h4M12 15v-5l2-2m-2 2-2-2"/></svg><span>{{ fireworks?'收起花火':atHome?(projector?'关星灯':'昼夜'):'灯光' }}</span>
         </button>
         <button type="button" :disabled="loading" class="studio-audio" :aria-pressed="audioOn" @click="toggleSound">
           <svg viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3z"/><path v-if="audioOn" d="M16 8q4 4 0 8M19 5q7 7 0 14"/><path v-else d="m17 10 5 5m0-5-5 5"/></svg>{{ preparing?'准备中':audioOn?'静音':'开声' }}
@@ -961,8 +1039,11 @@ onBeforeUnmount(()=>{
         <span><svg viewBox="0 0 24 24"><path d="M4 5v14M12 3v18M20 5v14M1 9h6m2 6h6m2-7h6"/></svg>调音台 <b>{{ playing.length }} / 4</b></span>
         <i v-for="t in tracks" :key="t.id" :class="{on:included(t.id)}" :style="{'--channel':t.color, '--level':levels[t.id]/100}"></i>
       </button>
-      <div class="studio-side" :class="{'with-stars':atHome&&projector}">
-        <button v-if="atHome&&projector" type="button" class="sky-view" aria-keyshortcuts="V" @click="changeSeat">
+      <div class="studio-side" :class="{'with-stars':atHome&&(projector||canLaunch)}">
+        <button v-if="canLaunch&&fireworks" type="button" class="sky-view next-bloom" aria-keyshortcuts="V" @click="nextBloom">
+          <kbd v-if="desktop">V</kbd>换{{ blooms[fireworks%3+1] }}
+        </button>
+        <button v-else-if="atHome&&projector" type="button" class="sky-view" aria-keyshortcuts="V" @click="changeSeat">
           <kbd v-if="desktop">V</kbd>{{ seated===true?'壁橱观星':'床边仰望' }}
         </button>
         <button v-if="alternate" type="button" class="studio-hide" aria-keyshortcuts="G" @click="alternateAction">

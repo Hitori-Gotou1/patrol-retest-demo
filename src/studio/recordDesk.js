@@ -267,3 +267,35 @@ export function buildRecordDesk(score) {
   cord(ink,.005,[[-.494,.873,-.03],[-.526,.818,.015],[-.388,.753,.012],[-.394,.753,-.247],[-.325,.751,-.319],[-.325,.719,-.319]]);
   return {group,screen};
 }
+
+// Keep the desk lamp legible against the bay. Paper ribs and a small brass
+// pull should still be visible when the window has a direct line to the sun.
+export function buildDeskLamp(kit){
+  const {rod,mesh,fixed,lit,panel,glow}=kit;
+  const brass='#a4603a',gold='#e5a356',base='#315c64';
+  const x=.51,z=-2.06;
+  for(const [y,r,h,ink] of [
+    [.754,.108,.022,base],[.769,.103,.008,gold],[.78,.092,.013,base],
+    [.799,.037,.032,brass],[.974,.012,.336,base],[1.121,.033,.057,brass],
+    [1.322,.034,.028,gold],[1.341,.014,.013,base]
+  ])rod(x,y,z,r,h,ink);
+  const lamp=new T.MeshBasicMaterial({side:T.DoubleSide,map:print(512,256,(c,w,h)=>{
+    const cloth=c.createLinearGradient(0,0,0,h);
+    ['#ec9262','#ffd695','#fff9c8','#fff0af','#f5b065'].forEach((tone,i)=>cloth.addColorStop(i/4,tone));
+    c.fillStyle=cloth;c.fillRect(0,0,w,h);
+    const pleat=c.createLinearGradient(0,0,16,0);
+    pleat.addColorStop(0,'#ab423f58');pleat.addColorStop(.55,'#fffecc4c');pleat.addColorStop(1,'#ae563434');
+    for(let i=0;i<32;i++){c.fillStyle=pleat;c.fillRect(0,0,16,h);c.translate(16,0);}
+  })});
+  mesh(fixed,new T.CylinderGeometry(.087,.158,.189,64,1,true),lamp,x,1.22,z);
+  rod(x,1.128,z,.154,.006,lit('#fff8be'));
+  for(const [y,r] of [[1.126,.157],[1.314,.087]]){
+    mesh(fixed,new T.TorusGeometry(r,.004,6,48),brass,x,y,z).rotation.x=kit.turn;
+  }
+  rod(x+.092,1.047,z,.002,.163,brass);
+  for(let j=0;j<9;j++)rod(x+.092,1.12-j*.018,z,.004,.007,gold);
+  mesh(fixed,new T.SphereGeometry(.013,12,10),base,x+.092,.967,z);
+  const aura=glow('#ffb361',.25);
+  panel(x,1.13,-1.889,.85,.73,aura);
+  return {lamp,aura};
+}

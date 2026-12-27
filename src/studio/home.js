@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { reducedMotion } from '../room/preferences.js';
-import { buildRecordDesk } from './recordDesk.js';
+import { buildRecordDesk, buildDeskLamp } from './recordDesk.js';
 import { buildStarLamp } from './starLamp.js';
 import { buildNook } from './nook.js';
 import { buildBed } from './bed.js';
@@ -10,6 +10,7 @@ import { home } from './homeLayout.js';
 import { validRiff } from './tapes.js';
 import { buildWall } from './photoWall.js';
 import { wetWindow } from './windowRain.js';
+import { seaWindow } from './seaWindow.js';
 import { horizon } from './horizon.js';
 import { print } from './prints.js';
 import { boards, carpet, decorate } from './homeDecor.js';
@@ -69,9 +70,7 @@ export function buildRoom(scene){
   skies[1].opacity=0;
   skies.forEach((mat,i)=>panel(0,1.79,-2.737+i*.008,2.89,1.75,mat));
   const rain=wetWindow(scene,kit,[0,1.79,-2.716,2.89,1.75,0],(c,w,h)=>horizon(c,w,h,true,true));
-  for(const x of [-1.47,0,1.47])box(x,1.79,-2.68,.056,1.84,.086,wood);
-  for(const y of [.91,2.67])box(0,y,-2.641,3.1,.067,.345,wood);
-  box(0,2.435,-2.68,2.95,.039,.071,wood);
+  const bay=seaWindow(kit,scene);
   box(0,2.78,-2.473,3.76,.063,.069,wood);
   for(const side of [-1,1]){
     // Drawn-back curtains: model the folds and tie rather than a flat decal.
@@ -135,10 +134,7 @@ export function buildRoom(scene){
   for(const dx of [-.143,.143])for(const dz of [-.135,.135])
     rod(-.35+dx,.215,-1.48+dz,.024,.435,wood);
   shadow(-.35,.012,-1.48,.92,.86);
-  rod(.51,.764,-2.06,.105,.035,wood);
-  rod(.51,1,-2.06,.015,.48,wood);
-  mesh(fixed,new T.CylinderGeometry(.087,.158,.189,18),lit('#ffe299'),.51,1.22,-2.06);
-  panel(.51,1.142,-1.888,1.03,1.07,halo);
+  const deskLamp=buildDeskLamp(kit);
   cable([[1.17,.26,-1.73],[1.34,.034,-1.52],[1.03,.02,-1.314],
     [.745,.023,-1.41],[.84,.02,-1.884],[.64,.3,-2.19]],.012,ink);
 
@@ -223,7 +219,8 @@ export function buildRoom(scene){
     starLamp.select(projector,seated===true);
     door(unlatched,seated==='nook');
   }
-  function update(look,open,playing,seated,slideNumber=0){
+  function update(look,open,playing,seated,slideNumber=0,view=null){
+    bay.set(view);
     projector=slideNumber;
     unlatched=open;
     seatChanged(seated);
@@ -235,10 +232,12 @@ export function buildRoom(scene){
     const a=T.MathUtils.smoothstep(now-sky.start,0,600);
     const b=T.MathUtils.smoothstep(now-slide.start,0,410);
     const power=starLamp.advance(now);
+    const shore=bay.advance(now,now===Infinity&&reducedMotion());
     natural=T.MathUtils.lerp(sky.from,sky.to,a);
     const t=T.MathUtils.lerp(natural,1,power);
-    overhead.color.set('#fff4d3').multiplyScalar(1-.87*power);
-    halo.opacity=.74-.41*power;
+    const festival=bay.level();
+    overhead.color.set('#fff4d3').multiplyScalar((1-.87*power)*(1-.47*festival));
+    halo.opacity=.74-.41*power-.38*festival;
     key.intensity=2.24-1.49*power;
     nook.intensity=.82-.63*power;
     closetDoor.position.x=T.MathUtils.lerp(slide.from,slide.to,b);
@@ -252,19 +251,21 @@ export function buildRoom(scene){
     patches.opacity=(.34-.23*t)*(1-.78*rain.amount());
     deskLight.opacity=.28+.28*t;
     bloom.color.lerpColors(amber,blue,t);
-    lamp.intensity=1.16+t*.73+rain.amount()*.85;
+    deskLamp.lamp.color.setScalar(1-.53*festival-.4*power);
+    deskLamp.aura.opacity=.17+.09*t-.15*festival-.13*power;
+    lamp.intensity=.79+t*.56+rain.amount()*.63;
     bloom.opacity=.27-.19*rain.amount();
-    lamp.intensity*=1-.82*power;
-    hemi.intensity*=1-.54*power;
-    bloom.opacity*=1-.89*power;
+    lamp.intensity*=(1-.82*power)*(1-.57*festival);
+    hemi.intensity*=1-.54*power-.18*festival;
+    bloom.opacity*=(1-.89*power)*(1-.75*festival);
     if(a===1)sky.start=-Infinity;
     if(b===1)slide.start=-Infinity;
-    return a<1||b<1||starLamp.moving();
+    return a<1||b<1||starLamp.moving()||shore;
   }
   function holdMeteor(hold){
     // Freeze the whole slide, including room lighting, for a reproducible print.
     starLamp.hold(hold);
     if(projector)animate(Infinity);
   }
-  return {update,animate,setNotes,rain,seatChanged,holdMeteor,showPhotos:wallPhotos.show,slotAt:wallPhotos.slotAt};
+  return {update,animate,bay,setNotes,rain,seatChanged,holdMeteor,showPhotos:wallPhotos.show,slotAt:wallPhotos.slotAt};
 }

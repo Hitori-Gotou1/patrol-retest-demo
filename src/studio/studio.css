@@ -386,7 +386,7 @@ html[data-motion=reduce] .studio-vu{visibility:hidden}
 }
 
 .studio-side{display:contents;pointer-events:auto}
-.studio-view[data-scene=home]:not([data-projection="0"]){--accent:#ffe09b;--glass:#1d1a3ce8}
+.studio-view[data-scene=home]:is(:not([data-projection="0"]),[data-bay="1"],[data-bay="2"],[data-bay="3"]){--accent:#ffe09b;--glass:#1d1a3ce8}
 .studio-side.with-stars {
   position:absolute;right:var(--right);bottom:calc(var(--bottom) + 56px);
   display:flex;gap:6px;

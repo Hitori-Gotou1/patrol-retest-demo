@@ -1,4 +1,5 @@
 import { ref, shallowRef } from 'vue';
+import { bayFrame } from './bay.js';
 import { fishFrame } from './shoal.js';
 import { trainPosition } from './trainRide.js';
 import { printSize } from './framing.js';
@@ -47,7 +48,8 @@ function snapshot(record) {
   const fish=outside&&!seated&&!railway?fishFrame(record.fish):null;
   const projector=atHome?validSlide(record.projector):0;
   const meteor=!!(projector&&seated&&record.meteor===true);
-  return {home:atHome,projector,meteor,street:outside,train,railway,fish,format,drink,disc,meal,stool,look,rain,open,zoom,pose:{x,z,yaw,pitch,seated},label,blob};
+  const bay=atHome&&!rain&&!projector?bayFrame(record.bay):null;
+  return {home:atHome,projector,meteor,bay,street:outside,train,railway,fish,format,drink,disc,meal,stool,look,rain,open,zoom,pose:{x,z,yaw,pitch,seated},label,blob};
 }
 
 function openAlbum() {
