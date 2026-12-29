@@ -49,11 +49,11 @@ function release(scene) {
   }
 }
 
-export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onTrain, onCoast, onPark, action, lost, onMove, onPosition, meters, inputChanged, sensitivity}) {
+export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onTrain, onCoast, onBoat, onPark, action, lost, onMove, onPosition, meters, inputChanged, sensitivity}) {
   const context=canvas.getContext('webgl2',{alpha:false, antialias:true, powerPreference:'high-performance'});
   if (!context) throw new Error('WebGL 2 unavailable');
   const renderer=new T.WebGLRenderer({canvas,context});
-  let ride=null,closeup=null;
+  let ride=null,closeup=null,following=false;
   let room, scene, layout, all, pick, markerNodes, composing=false;
   const motion=motionPreference();
   let reduced=motion.matches;
@@ -94,14 +94,18 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     if(ride){ride.pan(dx*gain,-dy*gain*.82);request();return;}
     player.yaw-=dx*gain;
     player.pitch=clamp(player.pitch-dy*gain*.82,-1.32,1.17);
-    onMove();
+    manualMove();
     request();
   }});
-  function enter(buildRoom, next, previousPose, look, open, playing, notes, raining, initialPoint='start', projector=0,bay=null,journey=0) {
+  function manualMove(){
+    following=false;
+    onMove();
+  }
+  function enter(buildRoom, next, previousPose, look, open, playing, notes, raining, initialPoint='start', projector=0,bay=null,journey=0,boat=null) {
     // Keep the WebGL context and input bindings when moving between locations.
     const fresh=new T.Scene();
     let nextRoom;
-    try { nextRoom=buildRoom(fresh,onTrain,onCoast); }
+    try { nextRoom=buildRoom(fresh,onTrain,onCoast,onBoat); }
     catch (error) { release(fresh); throw error; }
     if(scene){
       leaveCloseup();
@@ -117,6 +121,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     setPose(initialPoint);
     if (previousPose) Object.assign(player, previousPose);
     if(journey)room.journey?.seek(journey);
+    room.pilot?.settle(boat);
     resize();
     room.setNotes?.(notes);
     room.rain.set(raining);
@@ -132,7 +137,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
 
 
   function aim(x,y){
-    if(room.journey&&player.seated)return '';
+    if(player.upper||room.journey&&player.seated)return '';
     cursor.set(x/width*2-1,1-y/height*2);
     raycaster.setFromCamera(cursor,camera);
     return pick(raycaster);
@@ -154,7 +159,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
   }
   function positionCamera(){
     const seatHeight=layout.seats&&player.z===layout.seat.z ? 1.3 : layout.seatHeight??1.04;
-    camera.position.set(player.x,(player.seated?seatHeight:1.51)+layout.stageY(player.z),player.z);
+    camera.position.set(player.x,(player.seated?seatHeight:1.51)+(player.upper?layout.gallery.height:layout.stageY(player.z)),player.z);
     camera.rotation.set(player.pitch,player.yaw,0,'YXZ');
   }
   function openCloseup(subject){
@@ -212,6 +217,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
       room.parkLens().render(renderer,width/height,ride.state,ride.rise,ride.night);
       return;
     }
+    if(following)room.watchBoat(player);
     positionCamera();
     // Only the camera slides between neighbouring stools. The player already
     // owns the destination pose, so saves and input can finish immediately.
@@ -228,12 +234,12 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     // Project the markers only if the camera moved, not on every audio pulse.
     if(previousView && previousView.x===player.x && previousView.z===player.z &&
        previousView.yaw===player.yaw && previousView.pitch===player.pitch &&
-       previousView.seated===player.seated) {
+       previousView.upper===player.upper&&previousView.seated===player.seated) {
       return;
     }
     previousView={...player};
     onPosition?.(player);
-    canvasTarget=aim(width/2,height/2);
+    canvasTarget=player.upper?'down':aim(width/2,height/2);
     // On desktop, only assist just outside a small target, in CSS pixels.
     // A ray stopped by a wall (null) must not search behind it.
     let best=canvasTarget===''?(input.desktop?22:.46):0;
@@ -259,6 +265,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     gaze=null;
     slide=null;
     composing=value>0;
+    if(composing)following=false;
     room.rain.freeze?.(composing);
     if(!composing){room.crane?.decorate();room.bench?.decorate();}
     camera.zoom=composing?value:1;
@@ -345,7 +352,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
       if(t===1)gaze=null;
     }
     const sliding=!!slide;
-    const active=walking||!!drag?.moved||!!turnTimer||sliding||!!gaze||!!room.journey?.running;
+    const active=walking||!!drag?.moved||!!turnTimer||sliding||!!gaze||!!room.journey?.running||!!room.pilot?.running;
     if (walking) {
       player.yaw+=turn*dt*1.85;
       player.pitch=clamp(player.pitch+tilt*dt*1.22,-1.32,1.17);
@@ -354,9 +361,9 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
         const fast=key('ShiftLeft')||key('ShiftRight');
         const step=dt*(fast?4.15:2.56)/Math.max(1,Math.hypot(forward,side));
         const sin=Math.sin(player.yaw),cos=Math.cos(player.yaw);
-        move(player,(cos*side-sin*forward)*step,(-cos*forward-sin*side)*step,layout);
+        move(player,(cos*side-sin*forward)*step,(-cos*forward-sin*side)*step,player.upper?layout.gallery:layout);
       }
-      onMove();
+      manualMove();
     }
     if(active!==moving) setResolution(active);
     const audio=room.react && !reduced ? meters() : null;
@@ -439,6 +446,9 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
   function setPose(name){
     gaze=null;beforeSeat=null;
     room.seatChanged?.(false);
+    delete player.upper;
+    following=!!layout.gallery&&name==='deck';
+    if(following)player.upper=true;
     const [,x,z,yaw,pitch]=layout.presets[name];
     Object.assign(player,{x,z,yaw,pitch,seated:false});
     // In portrait the lanterns sit closer than the glass. Back up enough
@@ -544,7 +554,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     }
     player.yaw=drag.yaw-dx*sensitivity;
     player.pitch=clamp(drag.pitch-dy*sensitivity*.78,-1.32,1.17);
-    onMove();
+    manualMove();
     request();
   });
   function dragEnd(e){
@@ -630,6 +640,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     openBench:()=>openCloseup(room.bench),printBench:()=>printCloseup(1244,1418),
     leaveCloseup,
     get journey(){return room.journey;},
+    get pilot(){return room.pilot;},
     get guitar(){return room.bench?.current;},
     get plush(){return room.crane?.placed;},
     openPark,leavePark,parkCommand,
@@ -642,7 +653,9 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
       if(value!==null)room.animate(Infinity);
       request();
     },
-    restore(pose,look,open,playing,raining,projector=0,bay=null,plush=-1,guitar=0,journey=0){
+    restore(pose,look,open,playing,raining,projector=0,bay=null,plush=-1,guitar=0,journey=0,boat=null){
+      following=false;delete player.upper;
+      room.pilot?.settle(boat);
       room.journey?.seek(journey);
       room.bench?.decorate(guitar);
       room.crane?.decorate(plush);
@@ -702,8 +715,8 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
       else setResolution(false);
       try {
         // Hold a reproducible exposure if the shutter is pressed during dusk.
-        if(room.journey)room.rain.advance(Infinity,true);
-        room.animate(reduced||room.journey?Infinity:performance.now());
+        if(room.journey||room.pilot)room.rain.advance(Infinity,true);
+        room.animate(reduced||room.journey||room.pilot?Infinity:performance.now());
         draw();
         return new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
       } finally {

@@ -433,3 +433,23 @@ html[data-motion=reduce] .studio-vu{visibility:hidden}
   .studio-view:has(.coast-trip) .studio-mix span {font-size:0;gap:0}
   .studio-view:has(.coast-trip) .studio-mix svg {display:block;width:16px}
 }
+.studio-view[data-scene=cape] {--accent:#ffe2a1;--glass:#12273fea}
+.studio-view[data-scene=cape] .house-brand em {text-shadow:2px 2px #b43336}
+.studio-view[data-scene=coast] .cape-trip {background:#82343cfa;color:#fff3cf;border-color:#ffb27d}
+.studio-shortcuts i {font-style:normal}
+@media(max-width:700px) {
+  .studio-shortcuts :is(i,kbd) {display:none}
+}
+@media(max-width:540px) {
+  .studio-view[data-scene=coast] .studio-shortcuts button {font-size:12px;padding-inline:5px}
+}
+@media(max-width:435px) {
+  .studio-view[data-scene=coast] .studio-mix {width:62px;padding:5px}
+  .studio-view[data-scene=coast] .studio-mix span {font-size:0;gap:0}
+  .studio-view[data-scene=coast] .studio-mix svg {display:block;width:16px}
+}
+@media(max-width:350px) {
+  .studio-view[data-scene=coast] .studio-mix {width:44px}
+  .studio-view[data-scene=coast] .studio-mix span {justify-content:center}
+  .studio-view[data-scene=coast] .studio-mix b {display:none}
+}

@@ -8,10 +8,11 @@ import { trainPosition } from './trainRide.js';
 import { printSize } from './framing.js';
 import { stage } from './layout.js';
 import { home, validSlide } from './homeLayout.js';
+import { cape, clearFooting, passageFrame } from './capeLayout.js';
 import { coast, coastPosition } from './coastLayout.js';
 import { street } from './streetLayout.js';
 
-export const photoScene = record => record.coast ? 'coast' : record.street ? 'street' : record.home ? 'home' : 'stage';
+export const photoScene = record => record.cape ? 'cape' : record.coast ? 'coast' : record.street ? 'street' : record.home ? 'home' : 'stage';
 
 const slots = [0,1,2,3,4,5];
 const table = 'photos';
@@ -25,8 +26,10 @@ function snapshot(record) {
   // Photos predating the street have only a boolean home flag.
   const outside = record.street === true;
   const seaside = record.coast === true;
-  if ((outside && atHome) || (seaside && (outside || atHome))) return null;
-  const layout = seaside ? coast : outside ? street : atHome ? home : stage;
+  const headland = record.cape === true;
+  if ([headland,seaside,outside,atHome].filter(Boolean).length>1) return null;
+  if (headland && (seated!==false || !clearFooting(x,z,pose.upper===true))) return null;
+  const layout = headland ? cape : seaside ? coast : outside ? street : atHome ? home : stage;
   const [left, right, back, front] = layout.bounds;
   if (![atHome,rain,open].every(v => typeof v === 'boolean') ||
       !Number.isInteger(look) || !layout.modes[look] ||
@@ -58,7 +61,9 @@ function snapshot(record) {
   const plush=atHome&&validToy(record.plush)?record.plush:-1;
   const guitar=atHome?validSpec(record.guitar):0;
   const journey=seaside&&seated?coastPosition(record.journey):0;
-  return {home:atHome,coast:seaside,journey,guitar,plush,projector,meteor,bay,park,street:outside,train,railway,fish,format,drink,disc,meal,stool,look,rain,open,zoom,pose:{x,z,yaw,pitch,seated},label,blob};
+  const savedPose={x,z,yaw,pitch,seated};
+  if(headland&&pose.upper===true)savedPose.upper=true;
+  return {home:atHome,cape:headland,boat:headland?passageFrame(record.boat):null,coast:seaside,journey,guitar,plush,projector,meteor,bay,park,street:outside,train,railway,fish,format,drink,disc,meal,stool,look,rain,open,zoom,pose:savedPose,label,blob};
 }
 
 function openAlbum() {
