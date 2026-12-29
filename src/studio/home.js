@@ -3,6 +3,7 @@ import { reducedMotion } from '../room/preferences.js';
 import { buildRecordDesk, buildDeskLamp } from './recordDesk.js';
 import { buildStarLamp } from './starLamp.js';
 import { buildNook } from './nook.js';
+import { buildCrane } from './crane.js';
 import { buildBed } from './bed.js';
 import { buildTable } from './practiceTable.js';
 import { buildParkLens } from './parkLens.js';
@@ -155,6 +156,7 @@ export function buildRoom(scene){
     c.fillStyle='#ffcf75';c.textAlign='center';c.font='italic bold 86px sans-serif';c.fillText('STARRY ★',288,125);
   })}),Math.PI);
   decorate(kit);
+  const crane=buildCrane(scene,kit);
   const table=buildTable(score);
   scene.add(table);
   const wallPhotos=buildWall(scene,kit);
@@ -273,5 +275,5 @@ export function buildRoom(scene){
   }
   let park;
   const parkLens=()=>park??=buildParkLens(scene,table);
-  return {parkLens,dispose:release=>park?.dispose(release),update,animate,bay,setNotes,rain,seatChanged,holdMeteor,showPhotos:wallPhotos.show,slotAt:wallPhotos.slotAt};
+  return {crane,parkLens,dispose(release){park?.dispose(release);crane.dispose(release);},update,animate,bay,setNotes,rain,seatChanged,holdMeteor,showPhotos:wallPhotos.show,slotAt:wallPhotos.slotAt};
 }

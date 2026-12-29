@@ -176,3 +176,10 @@ test('the pop-up photograph keeps a private set of eight pitches at home',async 
     assert.equal((await album.pin({...input,...change})).park,null);
   }
 });
+
+test('only bedroom pictures keep a valid bedside plush reference',async t=>{
+  const album=privateAlbum(t);
+  for(const [home,plush,expected] of [[true,0,0],[true,5,5],[false,2,-1],[true,6,-1],[true,undefined,-1]]){
+    assert.equal((await album.pin({...photo(),home,plush})).plush,expected);
+  }
+});
