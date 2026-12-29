@@ -1,27 +1,30 @@
 <script setup>
 import { computed, ref } from 'vue';
+import { coastSeconds, coastStops } from './coastLayout.js';
 import { crossingSeconds, trainFrames } from './trainRide.js';
 
-const props=defineProps({train:Object,desktop:Boolean,nextView:String});
+const props=defineProps({train:Object,coast:Boolean,desktop:Boolean,nextView:String});
 defineEmits(['seek','run','view']);
 const folded=ref(false);
 const action=computed(()=>props.train.reduced?'切换':props.train.running?'定格':
   props.train.position===1?'重播':props.train.position?'继续':'发车');
-const seconds=computed(()=>(props.train.position*crossingSeconds).toFixed(2));
+const frames=computed(()=>props.coast?coastStops:trainFrames);
+const seconds=computed(()=>(props.train.position*(props.coast?coastSeconds:crossingSeconds)).toFixed(2));
 </script>
 
 <template>
-  <div class="train-strip" :class="{folded}" role="group" aria-label="末班车取景">
+  <div class="train-strip" :class="{folded,'coast-strip':coast}" role="group" :aria-label="coast?'海风号沿途取景':'末班车取景'">
     <div class="rail-line">
       <button type="button" class="train-fold" :aria-expanded="!folded" @click="folded=!folded">
-        末班车 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>
+        {{ coast?'海风号':'末班车' }} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>
       </button>
-      <input type="range" aria-label="电车位置" min="0" max="1000" step="1"
+      <input type="range" :aria-label="coast?'沿途位置':'电车位置'" min="0" max="1000" step="1"
         :value="Math.round(train.position*1000)" :aria-valuetext="seconds+' 秒'"
         :style="{'--pass':100*train.position+'%'}" @input="$emit('seek',+$event.target.value/1000)">
       <span>{{ seconds }} s</span>
     </div>
-    <button type="button" class="train-run" aria-keyshortcuts="F" @click="$emit('run')">
+    <button v-if="coast" type="button" class="train-view" aria-keyshortcuts="0" :aria-pressed="!train.position||train.position===1" @click="$emit('seek',0)"><kbd v-if="desktop">0</kbd>站台</button>
+    <button v-else type="button" class="train-run" aria-keyshortcuts="F" @click="$emit('run')">
       <kbd v-if="desktop">F</kbd>
       <svg v-else viewBox="0 0 24 24" aria-hidden="true">
         <path v-if="train.running" d="M8 5v14m8-14v14" stroke-width="4"/>
@@ -29,10 +32,10 @@ const seconds=computed(()=>(props.train.position*crossingSeconds).toFixed(2));
         <path v-else d="M6 4v16l13-8z" fill="currentColor"/>
       </svg>{{ action }}
     </button>
-    <button v-for="({at,label},i) in trainFrames" :key="at" type="button" :data-time="at"
+    <button v-for="({at,label},i) in frames" :key="at" type="button" :data-time="at"
       :aria-keyshortcuts="String(i+1)" :aria-pressed="!train.running&&Math.abs(train.position-at)<.0005"
       @click="$emit('seek',at)"><kbd v-if="desktop">{{ i+1 }}</kbd>{{ label }}</button>
-    <button type="button" class="train-view" aria-keyshortcuts="V" :aria-label="'换机位，去'+nextView" @click="$emit('view')">
+    <button v-if="!coast" type="button" class="train-view" aria-keyshortcuts="V" :aria-label="'换机位，去'+nextView" @click="$emit('view')">
       <kbd v-if="desktop">V</kbd>
       <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h17l-4-4m5 12H4l4 4"/></svg>{{ nextView }}
     </button>
@@ -117,5 +120,10 @@ const seconds=computed(()=>(props.train.position*crossingSeconds).toFixed(2));
   .studio-view[data-rail=true] .finder-base .shutter {width:46px;height:46px}
   .train-strip {bottom:calc(var(--bottom) + 65px);padding-block:0 2px}
   .studio-view[data-rail=true]:not([data-format=native]) {--frame-base:calc(var(--bottom) + 184px)}
+}
+.train-strip.coast-strip {grid-template-columns: .82fr 1fr 1fr 1.25fr}
+@media(max-width:1050px){
+  .studio-view .coast-strip button {font-size:13px}
+  .studio-view .coast-strip kbd {display:none}
 }
 </style>

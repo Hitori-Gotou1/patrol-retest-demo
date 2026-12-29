@@ -1,3 +1,4 @@
+import { coastSeconds } from './coastLayout.js';
 import { crossingSeconds } from './trainRide.js';
 import { pluck, rate } from './pluck.js';
 
@@ -17,7 +18,9 @@ export function recordSide(pattern){
   return out;
 }
 
+let wheelNoise;
 export function streetCue(id){
+  if(id==='coast')return wheelNoise??=coastCue();
   const train=id==='train';
   const out=new Float32Array(Math.round(rate*(train?crossingSeconds:.86)));
   let low=0, rumble=0;
@@ -55,4 +58,26 @@ export function playOnce(context,destination,pcm,progress=0){
   player.onended=()=>player.disconnect();
   player.start(0,progress*buffer.duration);
   return player;
+}
+
+// One carriage heard from the inside. Two bogies hit the same rail joints
+// as the car accelerates and coasts to a stop. No loop or separate mixer.
+function coastCue(){
+  const out=new Float32Array(rate*coastSeconds);
+  let filtered=0,body=0;
+  for(let i=1;i<out.length-1;i++){
+    const t=i/out.length,seconds=t*coastSeconds;
+    const u=Math.max(0,Math.min(1,(t-.045)/.91));
+    const speed=4*u*(1-u);
+    const joint=(180*u*u*(3-2*u))%10;
+    const tap=Math.exp(-joint*4.5)+.87*Math.exp(-Math.abs(joint-2.65)*4.8);
+    filtered+=.186*(Math.random()*2-1-filtered);
+    body+=.045*(filtered-body);
+    const doors=Math.min(seconds,coastSeconds-seconds);
+    const air=Math.sin(Math.PI*Math.min(1,doors/.86));
+    const click=Math.exp(-Math.abs(doors-.82)*40);
+    out[i]=Math.max(-.58,Math.min(.58,
+      speed*(body*1.52+filtered*(.21+tap*.98)) + filtered*(air*.24+click*.71)));
+  }
+  return out;
 }
