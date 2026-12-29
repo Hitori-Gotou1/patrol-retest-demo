@@ -4,7 +4,7 @@ import { print, wash } from './prints.js';
 
 // Most of the room is stationary. Bake local transforms once so that every
 // knob and fret doesn't cost a draw call, including on low-power phones.
-export function batch(root, palette) {
+export function batch(root, palette, cellSize=5) {
   root.updateMatrixWorld(true);
   const batches = new Map();
   const cells = new Map();
@@ -20,7 +20,7 @@ export function batch(root, palette) {
       // colours together, but let the frustum cull distant shop interiors.
       geometry.computeBoundingBox();
       geometry.boundingBox.getCenter(centre);
-      const cell = Math.floor(centre.x / 5) + ',' + Math.floor(centre.z / 5);
+      const cell = Math.floor(centre.x / cellSize) + ',' + Math.floor(centre.z / cellSize);
       if (!cells.has(cell)) cells.set(cell, new T.MeshLambertMaterial({vertexColors:true}));
       const rgb = new Float32Array(geometry.attributes.position.count * 3);
       for (let i=0; i<rgb.length; i+=3) material.color.toArray(rgb,i);

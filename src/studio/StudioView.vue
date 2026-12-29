@@ -9,6 +9,8 @@ import { bayFrame, blooms, centre, launchSite } from './bay.js';
 import { home, slides, validSlide } from './homeLayout.js';
 import FloorGuide from './FloorGuide.vue';
 import PracticeBook from './PracticeBook.vue';
+import PaperPark from './PaperPark.vue';
+import { parkStart, views } from './parkState.js';
 import TapeDeck from './TapeDeck.vue';
 import { motionPreference } from '../room/preferences.js';
 import { validRiff } from './tapes.js';
@@ -247,10 +249,30 @@ function hover(id,slot,x,y){
   hoverTip.value.style.top=y+'px';
   hoverTip.value.style.translate=(x>window.innerWidth/2?'calc(-100% - 16px)':'16px')+(y<80?' 16px':' -115%');
 }
+const park=shallowRef(null);
+const byBook=computed(()=>atHome.value&&!seated.value&&focus.value==='notebook');
+function openPark(){
+  if(!walk||!atHome.value||seated.value||park.value)return;
+  if(sheet.value.open)sheet.value.close();
+  resume();
+  moved.value=true;
+  windowOrigin=null;
+  walk.openPark(parkStart(notes.value));
+  canvas.value.focus({preventScroll:true});
+}
+function parkAction(key){
+  if(!park.value||park.value.closing||snapping.value)return;
+  if(key==='photo'){shoot();return;}
+  if(key==='cursor'){walk.input.toggle();return;}
+  const toggle=key==='ride'||key==='horses';
+  walk.parkCommand(toggle&&park.value.view===key?'full':key);
+}
+const parkKeys={KeyG:'close',KeyV:'ride',KeyR:'horses',KeyL:'light',KeyC:'photo',KeyF:'run'};
 const atStall=computed(()=>outside.value&&(seated.value||stools.includes(focus.value)));
 const canChangeSlide=computed(()=>atHome.value&&(seated.value||
   projector.value&&focus.value!=='projector'&&!(openBox.value&&focus.value==='closet')));
 const alternate=computed(()=>{
+  if(byBook.value)return '展开乐园';
   if(byWindow.value){
     if(bay.value)return focus.value==='window'?'合上窗':'回到窗边';
     return raining.value?'停雨推窗':'推窗看海';
@@ -269,6 +291,7 @@ const alternate=computed(()=>{
 });
 function alternateAction(){
   if(!alternate.value)return;
+  if(byBook.value){openPark();return;}
   if(byWindow.value){pushWindow();return;}
   if(canChangeSlide.value){
     switchSlide((projector.value+1)%slides.length);
@@ -407,7 +430,13 @@ function compose(){
   canvas.value.focus({preventScroll:true});
 }
 function wheelZoom(e){
-  if(!composing.value||sheet.value?.open||e.ctrlKey||e.metaKey||!e.deltaY)return;
+  if(sheet.value?.open||e.ctrlKey||e.metaKey||!e.deltaY)return;
+  if(park.value){
+    e.preventDefault();
+    walk.zoomPark(-Math.sign(e.deltaY)*.1);
+    return;
+  }
+  if(!composing.value)return;
   e.preventDefault();
   // A touchpad sends many sub-pixel changes per gesture. Treat a full
   // wheel notch as one step while accumulating small movements.
@@ -434,15 +463,16 @@ async function shoot(){
   const streetLabel=fish?'金鱼屋 · '+(fish.light<.5?'月夜':'晚霞'):railShot&&train.position>0&&train.position<1
     ?'末班车 · '+(frame?.label??(train.position*crossingSeconds).toFixed(2)+' s')
     :inShop.value?'B-SIDE · '+records[disc.value].title:raining.value?'夜街小雨':'下北泽夜街';
-  if(atHome.value&&projector.value&&!composing.value)holdMeteor(false);
-  if(fireworks.value&&!composing.value)walk.expose(false);
+  const miniature=walk.freezePark();
+  if(!miniature&&atHome.value&&projector.value&&!composing.value)holdMeteor(false);
+  if(!miniature&&fireworks.value&&!composing.value)walk.expose(false);
   const shot={
     pose:{...walk.player}, home:atHome.value, street:outside.value, drink:drink.value, disc:disc.value,
     train:train.position, railway:railShot,fish,
-    meal:meal.value, stool:stool.value, zoom:zoom.value, format:format.value, rain:raining.value,
+    meal:meal.value, stool:stool.value, park:miniature, zoom:miniature?.zoom??zoom.value, format:format.value, rain:raining.value,
     look:lighting.value, open:openBox.value,projector:projector.value,meteor:meteor.value,
     bay:bay.value?{...bay.value,slow:slow.value}:null,
-    label:fireworks.value?'海边花火 · '+blooms[fireworks.value]+(slow.value?' · 慢门':''):atHome.value&&projector.value?'星空灯 · '+slides[projector.value]:outside.value?streetLabel:raining.value?(atHome.value?'海边雨夜':'下北泽雨夜'):modes.value[lighting.value]
+    label:miniature?'八拍游乐园 · '+(miniature.view==='ride'?'座舱 0'+(miniature.seat+1):views[miniature.view]):fireworks.value?'海边花火 · '+blooms[fireworks.value]+(slow.value?' · 慢门':''):atHome.value&&projector.value?'星空灯 · '+slides[projector.value]:outside.value?streetLabel:raining.value?(atHome.value?'海边雨夜':'下北泽雨夜'):modes.value[lighting.value]
   };
   let blob;
   try { blob=await walk.photo(); }
@@ -456,7 +486,7 @@ async function shoot(){
   discardPhoto();
   photo.value={...shot,blob,url:URL.createObjectURL(blob)};
   show('photo');
-  lens(0);
+  if(!miniature)lens(0);
 }
 function visit(target){
   if(photoScene(target)!==scene.value){
@@ -464,6 +494,7 @@ function visit(target){
     travel(photoScene(target));
     return;
   }
+  walk.leavePark();
   if(target.wall){
     jump('board');
     return;
@@ -489,9 +520,10 @@ function visit(target){
   seated.value=target.pose.seated;
   moved.value=true;
   syncRain();
-  lens(target.zoom,target.format);
+  lens(target.park?0:target.zoom,target.format);
   walk.restore(target.pose,look.value,target.open,playing.value,target.rain,projector.value,bay.value);
-  if(fireworks.value)walk.expose(slow.value);
+  if(target.park)walk.openPark(target.park,true);
+  else if(fireworks.value)walk.expose(slow.value);
   if(skyShot.value&&target.meteor)holdMeteor(true);
   frameTrain(outside.value&&target.railway);
   if(sheet.value.open)sheet.value.close();
@@ -701,6 +733,7 @@ function resume(){
   if(!document.hidden&&!loading.value)walk?.pause(false);
 }
 function jump(id){
+  walk.leavePark();
   windowOrigin=null;
   walk.teleport(id);
   moved.value=true;
@@ -799,6 +832,7 @@ function stopPage(){
   silence();walk?.pause(true);
 }
 function failed(reason){
+  park.value=null;
   onTrain(0,false);
   silence();
   if(sheet.value?.open)sheet.value.close();
@@ -824,6 +858,11 @@ function keydown(e){
   if(!walk||loading.value){if(e.key==='Escape')exit();return;}
   if(e.code==='KeyQ'&&desktop.value){e.preventDefault();walk.input.toggle();return;}
   if(e.key==='Escape'&&walk.input.locked){walk.input.cursor();return;}
+  if(park.value){
+    const key=e.key==='Escape'?'close':/^Digit[1-8]$/.test(e.code)?Number(e.code.slice(-1))-1:parkKeys[e.code];
+    if(key!==undefined){e.preventDefault();parkAction(key);}
+    return;
+  }
   if(composing.value){
     if(e.key==='Escape'||e.code==='KeyC')leaveCamera();
     if(e.code==='KeyR')lens(zoom.value,formats[(formats.indexOf(format.value)+1)%formats.length]);
@@ -903,7 +942,7 @@ async function enter(room,lastRoom){
   try{
     walk??=createWalk({
       canvas:canvas.value,joystick:joystick.value,markers:markers.value,meters:sound.meters,
-      action:act,hover,onTrain,onZoom:value=>{zoom.value=value;},inputChanged,sensitivity:()=>sensitivity.value,focus:id=>{focus.value=id;},
+      action:act,hover,onTrain,onPark:state=>{park.value=state;},onZoom:value=>{zoom.value=value;},inputChanged,sensitivity:()=>sensitivity.value,focus:id=>{focus.value=id;},
       onPosition:pose=>{
         inShop.value=outside.value&&insideShop(pose);
         towardRail.value=outside.value&&Math.abs(pose.x)<1.8&&Math.cos(pose.yaw)>.88&&pose.pitch>-.2;
@@ -954,8 +993,9 @@ onBeforeUnmount(()=>{
 </script>
 
 <template>
-  <main id="main" class="studio-view" :data-bay="bay?fireworks:-1" :data-projection="projector" :data-rail="railway" :data-format="format" :style="{'--frame-aspect':aspect}" :data-input="inputMode" :data-locked="locked" :data-scene="scene" :data-shop="inShop" :data-meal="meal" :data-stool="stool" :data-disc="disc" :data-listening="listening" :data-demo="custom" :data-focus="focus" :data-camera="composing" :data-rain="raining" :data-look="look" :data-ready="!loading&&!error" :data-seated="seated" :data-open-box="openBox">
-    <canvas ref="canvas" :class="{actionable:hoverLabel}" tabindex="0" @wheel="wheelZoom" :aria-label="composing?'取景中。方向键调整视角，滚轮变焦，R 切换比例，G 切换构图线，空格拍照，C 返回漫游。':'3D '+title+'。W A S D 移动，移动鼠标或用方向键转头，F 互动，Q 切换光标后可点击物品，M 导览，C 取景。'"></canvas>
+  <main id="main" class="studio-view" :data-park="park?.view" :data-bay="bay?fireworks:-1" :data-projection="projector" :data-rail="railway" :data-format="format" :style="{'--frame-aspect':aspect}" :data-input="inputMode" :data-locked="locked" :data-scene="scene" :data-shop="inShop" :data-meal="meal" :data-stool="stool" :data-disc="disc" :data-listening="listening" :data-demo="custom" :data-focus="focus" :data-camera="composing" :data-rain="raining" :data-look="look" :data-ready="!loading&&!error" :data-seated="seated" :data-open-box="openBox">
+    <canvas ref="canvas" :class="{actionable:hoverLabel}" tabindex="0" @wheel="wheelZoom" :aria-label="park?'八拍游乐园。用方向键转头，F 转动，V 乘坐，R 看木马，L 换灯，C 拍照，G 合上。':composing?'取景中。方向键调整视角，滚轮变焦，R 切换比例，G 切换构图线，空格拍照，C 返回漫游。':'3D '+title+'。W A S D 移动，移动鼠标或用方向键转头，F 互动，Q 切换光标后可点击物品，M 导览，C 取景。'"></canvas>
+    <PaperPark v-if="park" :park="park" :desktop="desktop" :looking="looking" :busy="snapping" @act="parkAction"/>
     <Viewfinder v-if="composing" :festival="!!fireworks" :slow="slow" @shutter="shutter" @bloom="nextBloom" :sky="skyShot" :meteor="meteor" @meteor="holdMeteor(!meteor)" :fish="!!fishShot" @portrait="portrait" :train="railway?train:null" :next-view="railViews[nextView][0]"
       @seek="freezeTrain" @run="runTrain" @view="changeView" v-model:grid="grid" :format="format" @format="lens(zoom,$event)" :desktop="desktop" :looking="looking" :zoom="zoom" :busy="snapping" @zoom="lens" @close="leaveCamera" @shoot="shoot" />
     <div v-show="!loading&&!error" ref="markers" class="studio-markers" aria-hidden="true">
@@ -1066,7 +1106,7 @@ onBeforeUnmount(()=>{
           @listen="listen" @mount="placeRecord" @take="take" @mixer="show('mix')" />
         <StudioPhotos v-else-if="panel==='photo'||panel==='album'" :album="album" :shot="photo" :slot="photoSlot"
           @compose="visit" @wall="visit({wall:true,home:true})" />
-        <PracticeBook v-else-if="panel==='notes'" :pages="sketches" :draft="draftTitle"
+        <PracticeBook v-else-if="panel==='notes'" :pages="sketches" :draft="draftTitle" :notes="notes" @park="openPark"
           @choose="edit($event);show('riff')" @resume="show('riff')" />
         <RiffPad v-else-if="panel==='riff'" :can-undo="!!undo.length" :can-redo="!!redo.length" :name="draftTitle" @step="step"
           :notes="notes" :home="!onStage" :active="custom" :meters="sound.meters"

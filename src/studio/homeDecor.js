@@ -57,48 +57,7 @@ function gigPrint(c,w,h) {
   c.font='22px monospace';c.fillText('SIDE A    /    BEDROOM SESSIONS',50,729);
 }
 
-function paper(c,w,h,notes){
-  const ink='#4e2947', berry='#bd3158';
-  c.fillStyle='#fff1d5';c.fillRect(0,0,w,h);
-  const fold=c.createLinearGradient(220,0,296,0);
-  fold.addColorStop(0,'#e49f6f00');fold.addColorStop(.5,'#9158559e');fold.addColorStop(1,'#e49f6f00');
-  c.fillStyle=fold;c.fillRect(220,0,76,h);
-  c.fillStyle='#a77061';c.fillRect(254,0,4,h);
-  c.fillStyle='#ffd091';c.fillRect(14,47,202,26);
-  c.fillStyle=berry;c.font='900 37px sans-serif';c.fillText('練習ノート',19,59);
-  c.font='italic 900 35px sans-serif';c.fillText('♩ 120',279,60);
-  c.font='bold 30px sans-serif';c.fillText('4/4',431,60);
-  c.lineCap='round';
-  c.textAlign='center';
-  // One bar on each page. Concert pitch on a treble staff, with each
-  // diatonic step moving half a line. Beats without a note get a rest.
-  const heights=[0,236,216,196,156,136];  // G4, A4, B4, D5, E5
-  for(const x of [18,274]){
-    for(let i=0;i<5;i++){
-      const y=116+i*40;
-      c.strokeStyle='#845969';c.lineWidth=3;c.beginPath();
-      c.moveTo(x,y);c.quadraticCurveTo(x+111,y+i-4,x+220,y+2-i);c.stroke();
-    }
-  }
-  notes.forEach((n,i)=>{
-    const x=47+i*54+(i<4?0:40), y=heights[n];
-    if(n){
-      const stem=n<3?1:-1;
-      c.strokeStyle=ink;c.lineWidth=6;
-      c.beginPath();c.moveTo(x+15*stem,y);c.lineTo(x+17*stem,y-76*stem);c.stroke();
-      c.fillStyle='#ffad65';c.beginPath();c.ellipse(x,y,26,21,-.34,0,Math.PI*2);c.fill();
-      c.fillStyle=ink;c.beginPath();c.ellipse(x,y,20,15,-.34,0,Math.PI*2);c.fill();
-    }else{
-      c.strokeStyle=ink;c.lineWidth=8;
-      c.beginPath();c.moveTo(x-9,145);c.lineTo(x+11,174);c.lineTo(x-8,195);
-      c.lineTo(x+12,216);c.quadraticCurveTo(x-21,208,x-5,238);c.stroke();
-    }
-    c.fillStyle=berry;c.font='italic 900 38px sans-serif';
-    c.fillText('–GABDE'[n],x,353);
-  });
-}
-
-export function decorate(kit,score) {
+export function decorate(kit) {
   const { fixed, panel, rod, box, mesh, up, turn, shadow }=kit;
   const wood='#af7057', brown='#784057', cream='#fff1cf', peach='#ffb6bf', ink='#392c47';
   const colors=[peach,'#72adba',cream,'#ffc968',brown,'#9b768f'];
@@ -157,31 +116,4 @@ export function decorate(kit,score) {
     rod(disc.position.x,disc.position.y,2.69,.017,.016,cream).rotation.x=turn;
   }
   for(let i=0;i<7;i++)box(1.54+i*.049,.773,2.43,.044,.372,.4,colors[i%6]);
-  // Diary, pencils and a tea mug on the low table.
-  const [tx,tz]=[-.75,.64];
-  shadow(tx,.012,tz,1.83,1.26);
-  for(const dx of [-.443,.443])for(const dz of [-.28,.28])box(tx+dx,.19,tz+dz,.07,.38,.07,wood);
-  box(tx,.366,tz,1.12,.07,.73,'#dd9b6a');
-  box(tx,.402,tz,1.12,.014,.73,'#f9d099');
-  // Layer the pages over a bound cover, with two index tabs at the top.
-  box(tx,.414,tz,.544,.01,.405,brown,-.14);
-  box(tx,.429,tz,.525,.02,.389,cream,-.14);
-  panel(tx,.44,tz,.525,.389,new T.MeshLambertMaterial({map:score(512,384,paper)}),-.14,up);
-  box(tx+.13,.431,tz-.187,.062,.003,.051,'#72adba',-.14);
-  box(tx+.204,.428,tz-.177,.062,.003,.051,peach,-.14);
-  // Cedar pencil, turned so the nib points at the notebook.
-  const pencil=new T.Group();
-  fixed.add(pencil);pencil.position.set(tx+.348,.421,tz);pencil.rotation.y=.18;
-  box(0,0,0,.019,.018,.244,ink,0,pencil);
-  box(0,.01,0,.007,.002,.237,'#ffc968',0,pencil);
-  box(0,0,.132,.021,.02,.024,'#72adba',0,pencil);
-  box(0,0,.156,.019,.018,.024,peach,0,pencil);
-  mesh(pencil,new T.ConeGeometry(.013,.041,8),wood,0,0,-.142).rotation.x=up;
-  mesh(pencil,new T.ConeGeometry(.003,.01,8),ink,0,0,-.161).rotation.x=up;
-  const mug=tx-.391;
-  shadow(mug,.403,.46,.256,.236);
-  shadow(tx,.403,tz,.894,.588);
-  rod(mug,.485,.46,.072,.154,peach);
-  rod(mug,.564,.46,.061,.004,brown);
-  mesh(fixed,new T.TorusGeometry(.046,.012,7,18),peach,mug-.071,.484,.46);
 }

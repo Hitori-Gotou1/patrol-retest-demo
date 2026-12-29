@@ -1,11 +1,17 @@
 <script setup>
-defineProps({ pages:Array, draft:String });
-defineEmits(['choose','resume']);
+import { pitchColors } from './tapes.js';
+defineProps({ pages:Array, draft:String, notes:Array });
+defineEmits(['choose','resume','park']);
 </script>
 
 <template>
   <div class="practice-book">
-    <p>翻一页，带到录音桌改成自己的旋律。</p>
+    <button type="button" class="park-pass" @click="$emit('park')">
+      <span>★　八拍游乐园</span>
+      <i aria-hidden="true"><b v-for="(n,i) in notes" :key="i" :style="{background:pitchColors[n]||'#8782a6'}"></b></i>
+      <span>展开 ↗</span>
+    </button>
+    <p>选一页写小样，或把现在的八拍变成摩天轮。</p>
     <button v-for="(song,i) in pages" :key="song.title" type="button" class="studio-page" @click="$emit('choose',song.notes)">
       <span class="song-title"><small>0{{ i+1 }}</small>{{ song.title }} <span aria-hidden="true">↗</span></span>
       <svg class="song-drawing" viewBox="0 0 100 60" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
@@ -90,5 +96,35 @@ defineEmits(['choose','resume']);
   .practice-book .studio-page .song-drawing{grid-area:2/1;width:76px;margin:auto}
   .practice-book .studio-page .song-staff{height:24px}
   .practice-book .keep-writing {grid-column:1/-1;margin:0;min-height:39px}
+}
+.studio-sheet .park-pass{
+  background:#3f2c56;color:#fff3d3;width:100%;padding:6px 12px;gap:6px;justify-content:space-between;
+  font-weight:800;letter-spacing:.06em;border:2px solid #633b63;box-shadow:inset 0 0 0 1px #ffce8588;
+}
+.park-pass i{display:flex;gap:3px;transform:rotate(-4deg)}
+.park-pass b{display:block;width:10px;height:13px;border-radius:5px 5px 2px 2px}
+.park-pass b:nth-child(even){transform:translateY(3px)}
+.park-pass span:last-child{color:#ffdf9f;border-left:1px dashed #ffe6ba99;padding-left:12px}
+@media(max-width:400px){
+  .studio-sheet .park-pass{font-size:13px;padding:4px 7px;letter-spacing:0}
+  .park-pass i{gap:2px}
+  .park-pass b{width:6px;height:10px}
+  .park-pass span:last-child{padding-left:6px}
+  .practice-book .keep-writing{margin-top:9px}
+}
+@media(max-width:539px) and (max-height:680px){.studio-sheet .practice-book p{display:none}}
+@media(min-width:540px) and (max-height:540px){
+  .studio-sheet .park-pass{grid-column:1/-1;min-height:36px;padding-block:3px}
+  .practice-book .keep-writing{margin-top:0}
+  .studio-sheet[data-panel=notes] header{margin-bottom:6px}
+}
+@media(min-width:540px) and (max-height:365px){
+  .studio-sheet[data-panel=notes] header{padding-bottom:2px;margin-bottom:4px}
+  .studio-sheet[data-panel=notes] header button{min-height:36px}
+  .studio-sheet[data-panel=notes] h2{font-size:19px}
+  .practice-book{row-gap:3px}
+  .studio-sheet .studio-page{grid-template-rows:20px 36px auto 19px;line-height:1.36}
+  .practice-book .studio-page .song-drawing{width:60px}
+  .practice-book .studio-page .song-staff{height:19px}
 }
 </style>
