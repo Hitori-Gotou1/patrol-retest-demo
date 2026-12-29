@@ -104,16 +104,26 @@ export function decorate(kit) {
   };
   plant(-2.57,1.727,1.12,1.24);
   plant(-1.28,.939,-2.531,.94);
-  plant(2.51,.594,2.32,1.22);
+  plant(2.719,.594,2.43,.725);
   // A narrow chest, record sleeves and vinyl on the wall by the exit.
   box(2.1,.298,2.44,1.4,.577,.594,wood);
   for(let i=0;i<2;i++) {
     box(2.1,.18+i*.26,2.14,1.36,.24,.03,'#f8d2a1');
-    box(2.1,.19+i*.26,2.11,.16,.04,.052,brown);
-    const disc=rod(1.84+.5*i,1.64+i*.29,2.742,.31,.046,ink);
+    const y=.19+i*.26;
+    box(2.1,y,2.11,.224,.063,.052,brown);
+    box(2.1,y,2.08,.172,.029,.018,'#f8b85c');
+    for(const x of [1.48,2.72])rod(x,y,2.114,.018,.024,'#ffe492').rotation.x=turn;
+    const disc=rod(1.73+.614*i,2.211+i*.218,2.742,.293,.046,ink);
     disc.rotation.x=turn;
+    for(const r of [.153,.184,.224,.257,.268])
+      mesh(fixed,new T.TorusGeometry(r,.0025,5,48),'#655068',disc.position.x,disc.position.y,2.713);
     rod(disc.position.x,disc.position.y,2.71,.113,.03,colors[i]).rotation.x=turn;
     rod(disc.position.x,disc.position.y,2.69,.017,.016,cream).rotation.x=turn;
   }
-  for(let i=0;i<7;i++)box(1.54+i*.049,.773,2.43,.044,.372,.4,colors[i%6]);
+  box(2.1,.574,2.43,1.445,.04,.642,'#f5b87c');
+  box(2.1,.56,2.104,1.425,.016,.009,'#f9d684');
+  shadow(2.075,.59,2.37,1.52,.815);
+  panel(2.078,1.375,2.775,2.16,2.44,kit.glow('#f64157',.46),Math.PI);
+  panel(2.08,.025,2.08,1.64,.78,kit.glow('#ff534a',.26),0,up);
+  for(let i=0;i<3;i++)box(1.439+i*.041,.741,2.43,.037,.299,.39,colors[i]);
 }

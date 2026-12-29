@@ -9,6 +9,7 @@ import { bayFrame, blooms, centre, launchSite } from './bay.js';
 import { home, slides, validSlide } from './homeLayout.js';
 import FloorGuide from './FloorGuide.vue';
 import PracticeBook from './PracticeBook.vue';
+import CraneGame from './CraneGame.vue';
 import PaperPark from './PaperPark.vue';
 import { parkStart, views } from './parkState.js';
 import TapeDeck from './TapeDeck.vue';
@@ -222,7 +223,7 @@ function commandFor(id){
   }[id];
   if (atHome.value) return {
     projector:slideAction.value,board:'看照片墙',window:projector.value?'关闭星空灯':bay.value?(fireworks.value?'再放一次':'放花火'):raining.value?'等雨停':lighting.value?'看夕阳':'看月夜',recorder:'写八拍小样',closet:openBox.value?'合上壁橱':'拉开壁橱',
-    notebook:'翻练习本',door:'去排练室',couch:'坐在床边'
+    crane:'玩抓娃娃机',notebook:'翻练习本',door:'去排练室',couch:'坐在床边'
   }[id];
   return {street:raining.value?'等雨停':'看街边夜雨',amp:full.value?'停止合奏':'四轨合奏', lights:'切换灯光', desk:'打开调音台',
     couch:'坐一会儿', box:openBox.value?'翻看排练带':'打开纸箱', door:'离开排练室'}[id];
@@ -248,6 +249,14 @@ function hover(id,slot,x,y){
   hoverTip.value.style.left=x+'px';
   hoverTip.value.style.top=y+'px';
   hoverTip.value.style.translate=(x>window.innerWidth/2?'calc(-100% - 16px)':'16px')+(y<80?' 16px':' -115%');
+}
+const catcher=shallowRef(null);
+function closeCatcher(bed=false,temporary=false){
+  walk.leaveCatcher();
+  catcher.value=null;
+  canvas.value.focus({preventScroll:true});
+  if(bed)jump('couch');
+  if(temporary)say('浏览器未开放存储 · 摆放仅在本次进房有效');
 }
 const park=shallowRef(null);
 const byBook=computed(()=>atHome.value&&!seated.value&&focus.value==='notebook');
@@ -467,7 +476,7 @@ async function shoot(){
   if(!miniature&&atHome.value&&projector.value&&!composing.value)holdMeteor(false);
   if(!miniature&&fireworks.value&&!composing.value)walk.expose(false);
   const shot={
-    pose:{...walk.player}, home:atHome.value, street:outside.value, drink:drink.value, disc:disc.value,
+    pose:{...walk.player}, plush:walk.plush, home:atHome.value, street:outside.value, drink:drink.value, disc:disc.value,
     train:train.position, railway:railShot,fish,
     meal:meal.value, stool:stool.value, park:miniature, zoom:miniature?.zoom??zoom.value, format:format.value, rain:raining.value,
     look:lighting.value, open:openBox.value,projector:projector.value,meteor:meteor.value,
@@ -521,7 +530,7 @@ function visit(target){
   moved.value=true;
   syncRain();
   lens(target.park?0:target.zoom,target.format);
-  walk.restore(target.pose,look.value,target.open,playing.value,target.rain,projector.value,bay.value);
+  walk.restore(target.pose,look.value,target.open,playing.value,target.rain,projector.value,bay.value,target.plush);
   if(target.park)walk.openPark(target.park,true);
   else if(fireworks.value)walk.expose(slow.value);
   if(skyShot.value&&target.meteor)holdMeteor(true);
@@ -813,6 +822,11 @@ function act(id,slot){
     say(openBox.value?'壁橱里藏着一个练习角':'壁橱收好了');
   }
   if(id==='board')show('album',slot);
+  if(atHome.value&&id==='crane'){
+    moved.value=true;
+    catcher.value=walk.openCatcher();
+    return;
+  }
   if(id==='recorder')show('riff');
   if(id==='notebook')show('notes');
   if(id==='desk')show('mix');
@@ -832,6 +846,7 @@ function stopPage(){
   silence();walk?.pause(true);
 }
 function failed(reason){
+  catcher.value=null;
   park.value=null;
   onTrain(0,false);
   silence();
@@ -844,6 +859,7 @@ function failed(reason){
   walk=null;
 }
 function keydown(e){
+  if(catcher.value)return;
   if(panel.value==='riff' && (e.metaKey||e.ctrlKey) && e.code==='KeyZ' && !e.altKey && !e.isComposing){
     e.preventDefault();
     step(!e.shiftKey);
@@ -903,6 +919,7 @@ onMounted(()=>{
   watch(scene,enter,{immediate:true,flush:'pre'});
 });
 async function enter(room,lastRoom){
+  catcher.value=null;
   onTrain(0,false);
   towardRail.value=false;
   sunset.value=false;fishShot.value=null;
@@ -993,8 +1010,9 @@ onBeforeUnmount(()=>{
 </script>
 
 <template>
-  <main id="main" class="studio-view" :data-park="park?.view" :data-bay="bay?fireworks:-1" :data-projection="projector" :data-rail="railway" :data-format="format" :style="{'--frame-aspect':aspect}" :data-input="inputMode" :data-locked="locked" :data-scene="scene" :data-shop="inShop" :data-meal="meal" :data-stool="stool" :data-disc="disc" :data-listening="listening" :data-demo="custom" :data-focus="focus" :data-camera="composing" :data-rain="raining" :data-look="look" :data-ready="!loading&&!error" :data-seated="seated" :data-open-box="openBox">
+  <main id="main" class="studio-view" :data-catcher="catcher?true:null" :data-park="park?.view" :data-bay="bay?fireworks:-1" :data-projection="projector" :data-rail="railway" :data-format="format" :style="{'--frame-aspect':aspect}" :data-input="inputMode" :data-locked="locked" :data-scene="scene" :data-shop="inShop" :data-meal="meal" :data-stool="stool" :data-disc="disc" :data-listening="listening" :data-demo="custom" :data-focus="focus" :data-camera="composing" :data-rain="raining" :data-look="look" :data-ready="!loading&&!error" :data-seated="seated" :data-open-box="openBox">
     <canvas ref="canvas" :class="{actionable:hoverLabel}" tabindex="0" @wheel="wheelZoom" :aria-label="park?'八拍游乐园。用方向键转头，F 转动，V 乘坐，R 看木马，L 换灯，C 拍照，G 合上。':composing?'取景中。方向键调整视角，滚轮变焦，R 切换比例，G 切换构图线，空格拍照，C 返回漫游。':'3D '+title+'。W A S D 移动，移动鼠标或用方向键转头，F 互动，Q 切换光标后可点击物品，M 导览，C 取景。'"></canvas>
+    <CraneGame v-if="catcher" :game="catcher" :desktop="desktop" :print="walk.printCatcher" @close="closeCatcher"/>
     <PaperPark v-if="park" :park="park" :desktop="desktop" :looking="looking" :busy="snapping" @act="parkAction"/>
     <Viewfinder v-if="composing" :festival="!!fireworks" :slow="slow" @shutter="shutter" @bloom="nextBloom" :sky="skyShot" :meteor="meteor" @meteor="holdMeteor(!meteor)" :fish="!!fishShot" @portrait="portrait" :train="railway?train:null" :next-view="railViews[nextView][0]"
       @seek="freezeTrain" @run="runTrain" @view="changeView" v-model:grid="grid" :format="format" @format="lens(zoom,$event)" :desktop="desktop" :looking="looking" :zoom="zoom" :busy="snapping" @zoom="lens" @close="leaveCamera" @shoot="shoot" />
