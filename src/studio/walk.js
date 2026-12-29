@@ -49,7 +49,7 @@ function release(scene) {
   }
 }
 
-export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onTrain, onPark, action, lost, onMove, onPosition, meters, inputChanged, sensitivity}) {
+export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onTrain, onCoast, onPark, action, lost, onMove, onPosition, meters, inputChanged, sensitivity}) {
   const context=canvas.getContext('webgl2',{alpha:false, antialias:true, powerPreference:'high-performance'});
   if (!context) throw new Error('WebGL 2 unavailable');
   const renderer=new T.WebGLRenderer({canvas,context});
@@ -97,11 +97,11 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     onMove();
     request();
   }});
-  function enter(buildRoom, next, previousPose, look, open, playing, notes, raining, initialPoint='start', projector=0,bay=null) {
+  function enter(buildRoom, next, previousPose, look, open, playing, notes, raining, initialPoint='start', projector=0,bay=null,journey=0) {
     // Keep the WebGL context and input bindings when moving between locations.
     const fresh=new T.Scene();
     let nextRoom;
-    try { nextRoom=buildRoom(fresh,onTrain); }
+    try { nextRoom=buildRoom(fresh,onTrain,onCoast); }
     catch (error) { release(fresh); throw error; }
     if(scene){
       leaveCloseup();
@@ -116,6 +116,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     markerNodes=new Map([...markers.children].map(el=>[el.dataset.id,el]));
     setPose(initialPoint);
     if (previousPose) Object.assign(player, previousPose);
+    if(journey)room.journey?.seek(journey);
     resize();
     room.setNotes?.(notes);
     room.rain.set(raining);
@@ -131,6 +132,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
 
 
   function aim(x,y){
+    if(room.journey&&player.seated)return '';
     cursor.set(x/width*2-1,1-y/height*2);
     raycaster.setFromCamera(cursor,camera);
     return pick(raycaster);
@@ -257,6 +259,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     gaze=null;
     slide=null;
     composing=value>0;
+    room.rain.freeze?.(composing);
     if(!composing){room.crane?.decorate();room.bench?.decorate();}
     camera.zoom=composing?value:1;
     printSize=size;
@@ -282,7 +285,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     width=canvas.clientWidth||1; height=canvas.clientHeight||1;
     camera.aspect=printSize?printSize[0]/printSize[1]:width/height;
     // Give both outside instruments breathing room in portrait.
-    const horizontal=2*Math.atan(.50/camera.aspect)*180/Math.PI;
+    const horizontal=2*Math.atan((layout?.minHalfWidth??.50)/camera.aspect)*180/Math.PI;
     camera.fov=clamp(Math.max(59+30*(1.15-camera.aspect),horizontal),54,103);
     camera.updateProjectionMatrix();
     ratio=Math.min(devicePixelRatio||1,1.85,Math.sqrt(2200000/(width*height)));
@@ -342,7 +345,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
       if(t===1)gaze=null;
     }
     const sliding=!!slide;
-    const active=walking||!!drag?.moved||!!turnTimer||sliding||!!gaze;
+    const active=walking||!!drag?.moved||!!turnTimer||sliding||!!gaze||!!room.journey?.running;
     if (walking) {
       player.yaw+=turn*dt*1.85;
       player.pitch=clamp(player.pitch+tilt*dt*1.22,-1.32,1.17);
@@ -626,6 +629,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     openCatcher:()=>openCloseup(room.crane),printCatcher:()=>printCloseup(1200,1200),
     openBench:()=>openCloseup(room.bench),printBench:()=>printCloseup(1244,1418),
     leaveCloseup,
+    get journey(){return room.journey;},
     get guitar(){return room.bench?.current;},
     get plush(){return room.crane?.placed;},
     openPark,leavePark,parkCommand,
@@ -638,7 +642,8 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
       if(value!==null)room.animate(Infinity);
       request();
     },
-    restore(pose,look,open,playing,raining,projector=0,bay=null,plush=-1,guitar=0){
+    restore(pose,look,open,playing,raining,projector=0,bay=null,plush=-1,guitar=0,journey=0){
+      room.journey?.seek(journey);
       room.bench?.decorate(guitar);
       room.crane?.decorate(plush);
       gaze=null;beforeSeat=null;
@@ -696,7 +701,9 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
       if(capture)renderer.setDrawingBufferSize(...capture,1);
       else setResolution(false);
       try {
-        room.animate(reduced?Infinity:performance.now());
+        // Hold a reproducible exposure if the shutter is pressed during dusk.
+        if(room.journey)room.rain.advance(Infinity,true);
+        room.animate(reduced||room.journey?Infinity:performance.now());
         draw();
         return new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
       } finally {

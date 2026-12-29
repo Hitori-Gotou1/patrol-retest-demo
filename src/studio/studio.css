@@ -410,3 +410,26 @@ html[data-motion=reduce] .studio-vu{visibility:hidden}
 @media(max-height:540px) and (min-width:541px){
   .studio-side.with-stars button{font-size:13px;padding-inline:8px}
 }
+
+.studio-view[data-scene=coast] {--accent:#ffe395;--glass:#13243deb}
+.studio-view[data-scene=coast] .house-brand em {text-shadow:2px 2px #036966}
+.studio-view .coast-trip {background:#124454eb;color:#fff7cf;border-color:#94ecdb}
+@media(max-width:540px) {
+  .studio-view:has(.coast-trip) .studio-shortcuts {gap:4px}
+  .studio-view:has(.coast-trip) .studio-travel {padding-inline:7px}
+  .studio-view:has(.coast-trip) .studio-travel svg,
+  .studio-view:has(.coast-trip) .studio-rain span {display:none}
+  .studio-view:has(.coast-trip) .studio-rain {padding:0}
+  .studio-view[data-scene=coast][data-input=touch] .studio-side.with-stars {bottom:calc(var(--bottom) + 86px)}
+}
+@media(max-width:365px){
+  .studio-view:has(.coast-trip) .studio-shortcuts button {padding-inline:4px;font-size:12px}
+  .studio-view:has(.coast-trip) .studio-shortcuts {gap:3px}
+  .studio-view:has(.coast-trip) .studio-mix {padding-inline:4px}
+}
+@media(max-width:389px){
+  /* Leave both destinations, the shutter and the weather target unobscured. */
+  .studio-view:has(.coast-trip) .studio-mix {width:62px;padding:5px}
+  .studio-view:has(.coast-trip) .studio-mix span {font-size:0;gap:0}
+  .studio-view:has(.coast-trip) .studio-mix svg {display:block;width:16px}
+}

@@ -2,7 +2,7 @@
 import { fishNames } from './shoal.js';
 import TrainStrip from './TrainStrip.vue';
 import { formats, printSize } from './framing.js';
-defineProps({festival:Boolean,slow:Boolean,sky:Boolean,meteor:Boolean,fish:Boolean,train:Object,nextView:String,format:String,zoom:Number,busy:Boolean,desktop:Boolean,looking:Boolean});
+defineProps({festival:Boolean,slow:Boolean,sky:Boolean,meteor:Boolean,fish:Boolean,coast:Boolean,train:Object,nextView:String,format:String,zoom:Number,busy:Boolean,desktop:Boolean,looking:Boolean});
 defineEmits(['shutter','bloom','meteor','portrait','seek','run','view','zoom','format','close','shoot']);
 const grid=defineModel('grid',{type:Boolean,required:true});
 </script>
@@ -48,7 +48,7 @@ const grid=defineModel('grid',{type:Boolean,required:true});
         </svg>{{ name }}
       </button>
     </div>
-    <TrainStrip v-if="train" :train="train" :desktop="desktop" :next-view="nextView"
+    <TrainStrip v-if="train" :train="train" :coast="coast" :desktop="desktop" :next-view="nextView"
       @seek="$emit('seek',$event)" @run="$emit('run')" @view="$emit('view')" />
     <div class="finder-base">
       <button type="button" aria-label="恢复一倍镜头" @click="$emit('zoom',1)">{{ zoom.toFixed(1) }}×</button>

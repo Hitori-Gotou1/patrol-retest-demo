@@ -194,3 +194,20 @@ test('only home photos can lend a guitar finish to the viewfinder',async t=>{
     assert.equal((await album.pin({...original,...change})).guitar,0);
   }
 });
+
+test('seaside photos restore only a valid passenger pose, not a moving platform', async t => {
+  const {coast}=await import('../src/studio/coastLayout.js');
+  const {photoScene}=await import('../src/studio/album.js');
+  const album=privateAlbum(t);
+  const shot={...photo(),home:false,coast:true,journey:.51,pose:{...coast.seat,seated:true}};
+  const passenger=await album.pin(shot);
+  assert.equal(photoScene(passenger),'coast');
+  assert.equal(passenger.journey,.51);
+  assert.equal((await album.pin({...shot,journey:NaN})).journey,0);
+  assert.equal((await album.pin({...shot,journey:1.24})).journey,0);
+  assert.equal((await album.pin({...shot,pose:photo().pose})).journey,0);
+  assert.equal((await album.pin({...photo(),journey:.44})).journey,0);
+  assert.equal(await album.pin({...shot,street:true}),null);
+  assert.equal(await album.pin({...shot,home:true}),null);
+  assert.equal(await album.pin({...shot,pose:{...shot.pose,x:-3}}),null);
+});

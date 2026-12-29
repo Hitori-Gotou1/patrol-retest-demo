@@ -2,23 +2,25 @@
 import { computed } from 'vue';
 
 const props=defineProps({
-  place:Object, home:Boolean, outside:Boolean, position:Object,
+  place:Object, home:Boolean, outside:Boolean, seaside:Boolean, position:Object,
   desktop:Boolean, sensitivity:{type:Number,default:100},
 });
 defineEmits(['jump','sensitivity']);
 const hint=computed(()=>{
+  if(props.seaside)return props.desktop?'从两扇车门走进车厢，G 坐窗边发车，V 切换沿途风景。站钟换昼夜，望远镜看海岛。':'点车头上车，点座位发车。站钟换昼夜，望远镜看海岛。沿途照片可以印成车票。';
   if(props.outside)return props.desktop?'金鱼屋按 F 投食、G 换灯、C 拍鱼。唱片店按 F 选碟。面摊按 G 点单。铁道口按 C 拍电车。':'金鱼屋点玻璃投食，点「拍金鱼」定格。唱片行点封套选碟。面摊点红凳入座。铁道口点「拍电车」。';
   if(props.home)return props.desktop?'吉他旁按 G 换漆、试弦。F 玩抓娃娃机。练习本 G 展开乐园。窗边 G 推窗、F 放花火。坐下 G 点星灯。':'去吉他工房换漆、试弦。门边抓娃娃，练习本展开乐园，推窗放花火，坐下点星灯。';
   return props.desktop?'对准音箱按 F 开合奏，对准招牌按 F 换灯光。':'点音箱开合奏，点招牌换灯光。沙发后面的街窗可以看雨。';
 });
-const size=computed(()=>props.outside?[20,20]:props.home?[6.2,6]:[12,9.4]);
+const viewBox=computed(()=>props.seaside?'-13 -12 24 24':props.outside?'-10 -7.5 20 20':props.home?'-3.1 -3 6.2 6':'-6 -4.7 12 9.4');
+const size=computed(()=>props.seaside?[24,24]:props.outside?[20,20]:props.home?[6.2,6]:[12,9.4]);
 const pointer=computed(()=>{
   const {x,z,yaw}=props.position;
   return 'translate('+x+' '+z+') rotate('+(-yaw*180/Math.PI)+') scale('+(props.home ? .62 : 1)+')';
 });
 function pin(id){
   const [x,z]=props.place.landmarks[id];
-  return {left:(50+100*x/size.value[0])+'%',top:(50+100*(z-(props.outside?2.5:0))/size.value[1])+'%'};
+  return {left:(50+100*(x+(props.seaside?1:0))/size.value[0])+'%',top:(50+100*(z-(props.outside?2.5:0))/size.value[1])+'%'};
 }
 </script>
 
@@ -26,8 +28,22 @@ function pin(id){
   <div class="floor-guide" :class="{'with-keys':desktop}">
     <p class="guide-legend">点地名直接过去。<span>▲ 你的位置</span></p>
     <div class="studio-jumps" :style="{'aspect-ratio':size[0]+'/'+size[1]}">
-      <svg class="studio-plan" :viewBox="outside?'-10 -7.5 20 20':home?'-3.1 -3 6.2 6':'-6 -4.7 12 9.4'" aria-hidden="true">
-        <g v-if="outside" stroke="#f3cabb" stroke-width=".055" fill="#53394b">
+      <svg class="studio-plan" :viewBox="viewBox" aria-hidden="true">
+        <g v-if="seaside" fill="#9b6851" stroke="#ffdeae" stroke-width=".06">
+          <path d="M-13 -12H11V12H-13Z" fill="#292a47"/>
+          <path d="M3.4 -12H11V12H3.4Z" fill="#15556a"/>
+          <path v-for="i in 12" :key="i" :d="'M4 '+(i*2-13)+'q1.5 -1 3 0t3 0'" fill="none" stroke="#81cfc7"/>
+          <path d="M-2.56 -11H3.4V11H-2.56Z"/>
+          <path d="M-2 -11V11" stroke-dasharray=".3 .18" stroke-width=".38"/>
+          <path v-for="i in 34" :key="i" :d="'M-5.4 '+(i*.7-12)+'h2.8'" stroke="#a1868e" stroke-width=".18"/>
+          <path d="M-4.6 -12V12M-3.4 -12V12" stroke-width=".13"/>
+          <rect x="-5.3" y="-8.45" width="2.68" height="11.4" rx=".32" fill="#187163"/>
+          <path d="M-2.72 -6.45h.4M-2.72 .95h.4" stroke-width="1.45"/>
+          <path d="M-1.1 -10.9H3.3V-7H-1.1Z" fill="#593945"/>
+          <circle cx="2.71" cy="-3.2" r=".49" fill="#dd734a"/>
+          <path d="M.84 3.55H2.84" stroke-width=".28"/>
+        </g>
+        <g v-else-if="outside" stroke="#f3cabb" stroke-width=".055" fill="#53394b">
           <path d="M-6.8 -6.6H6.8V12.4H-6.8Z" fill="#38324f"/>
           <path d="M-5.8 0H-6.8V-5.35H-1.8V0H-4.38" fill="#bc5577"/>
           <path d="M6.8 0H1.8V-5.35H6.8Z" fill="#c9814f"/>
@@ -83,7 +99,7 @@ function pin(id){
           <rect x="-.8" y="4.23" width="1.6" height=".24" fill="#85d9b4"/>
         </g>
       </svg>
-      <svg class="studio-plan heading" :viewBox="outside?'-10 -7.5 20 20':home?'-3.1 -3 6.2 6':'-6 -4.7 12 9.4'" aria-hidden="true">
+      <svg class="studio-plan heading" :viewBox="viewBox" aria-hidden="true">
         <g v-if="position">
           <circle :cx="position.x" :cy="position.z" :r="home ? .25 : .45" fill="#fff58922" stroke="#ffde77" stroke-width=".03"/>
           <path :transform="pointer" d="M0-.38 .25.26 0 .14 -.25.26Z" fill="#ffdd68" stroke="#20142b" stroke-width=".05"/>

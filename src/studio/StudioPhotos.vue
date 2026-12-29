@@ -13,7 +13,7 @@ const clips=computed(()=>Array.from({length:6},(_,i)=>photos.value.find(item=>it
 const current=computed(()=>showingShot.value?props.shot:clips.value[selected.value]);
 const mounted=computed(()=>photos.value.find(item=>item.stamp===saved.value));
 const ticket=ref(''), printing=ref(false);
-const ticketLabel=computed(()=>current.value?.park?'游乐园票根':
+const ticketLabel=computed(()=>current.value?.coast?'沿海一日券':current.value?.park?'游乐园票根':
   current.value?.street&&current.value.pose.seated&&dishes[current.value.meal]?'夜食纪念券':'');
 let revision=0;
 function clearTicket(){
@@ -30,7 +30,7 @@ async function toggleTicket(){
   printing.value=true;
   notice.value='';
   try{
-    const render=shot.park?(await import('./parkTicket.js')).printParkTicket:
+    const render=shot.coast?(await import('./coastTicket.js')).printCoastTicket:shot.park?(await import('./parkTicket.js')).printParkTicket:
       (await import('./sobaTicket.js')).printSobaTicket;
     const blob=await render(shot);
     if(token===revision)ticket.value=URL.createObjectURL(blob);
@@ -64,7 +64,7 @@ async function takeDown(){
     <template v-if="current">
       <figure :class="{souvenir:ticket}">
         <img class="snapshot" :src="ticket||current.url" :alt="ticket?ticketLabel:current.label+'的无界面照片'">
-        <figcaption v-if="!ticket"><b>{{ current.label }}</b><span>{{ current.street?'夜街':current.home?'一里的家':'STARRY' }} · {{ current.format==='native'?'':current.format+' · ' }}{{ current.zoom.toFixed(1) }}×</span></figcaption>
+        <figcaption v-if="!ticket"><b>{{ current.label }}</b><span>{{ current.coast?'海风站':current.street?'夜街':current.home?'一里的家':'STARRY' }} · {{ current.format==='native'?'':current.format+' · ' }}{{ current.zoom.toFixed(1) }}×</span></figcaption>
       </figure>
       <div class="print-tools">
         <template v-if="confirm">
@@ -73,7 +73,7 @@ async function takeDown(){
           <button type="button" class="remove-print" :disabled="busy" @click="takeDown">确认取下</button>
         </template>
         <template v-else>
-          <a class="studio-download" :href="ticket||current.url" :download="(ticket?ticketLabel+'-'+(current.park?current.label:dishes[current.meal].name):current.label)+'.png'">
+          <a class="studio-download" :href="ticket||current.url" :download="(ticket?ticketLabel+'-'+(current.coast||current.park?current.label:dishes[current.meal].name):current.label)+'.png'">
             {{ ticket?(current.park?'保存票根':'保存纪念券'):'保存照片' }} ↓
           </a>
           <button v-if="ticketLabel" class="ticket-toggle" type="button" :disabled="printing" :aria-pressed="!!ticket" @click="toggleTicket">
@@ -86,7 +86,7 @@ async function takeDown(){
           </template>
           <button v-else type="button" class="remove-print" @click="confirm=true">从墙上取下</button>
           <button type="button" class="view-album" @click="choose(-1)">相册 · {{ photos.length }}/6</button>
-          <p role="status">{{ notice || (ticket?'纪念券可单独保存，照片墙保留原图。':showingShot?(mounted?'已挂在房门旁 · 0'+(mounted.slot+1):photos.length===6?'墙已挂满，可去相册取下一张':'可长按保存，或挂到一里的房间。'):current.park?'回到机位会保留当时的八拍，不会改动现在的小样。':current.bay?.style?'回到机位，花火的位置和曝光方式会一起恢复。':current.meteor?'回到原机位，流星也会停在同一处。':current.projector?'回到原机位，星空灯会亮起拍照时的图案。':current.fish?'回到拍照的瞬间，保留鱼的位置和缸灯。':current.railway?'回到拍照时的机位，电车停在按下快门的那一刻。':'回到拍照时的位置、光线和天气。') }}</p>
+          <p role="status">{{ notice || (ticket?'纪念券可单独保存，照片墙保留原图。':showingShot?(mounted?'已挂在房门旁 · 0'+(mounted.slot+1):photos.length===6?'墙已挂满，可去相册取下一张':'可长按保存，或挂到一里的房间。'):current.coast?'回到机位会停在这段海岸，退出取景后可继续漫游。':current.park?'回到机位会保留当时的八拍，不会改动现在的小样。':current.bay?.style?'回到机位，花火的位置和曝光方式会一起恢复。':current.meteor?'回到原机位，流星也会停在同一处。':current.projector?'回到原机位，星空灯会亮起拍照时的图案。':current.fish?'回到拍照的瞬间，保留鱼的位置和缸灯。':current.railway?'回到拍照时的机位，电车停在按下快门的那一刻。':'回到拍照时的位置、光线和天气。') }}</p>
         </template>
       </div>
     </template>
