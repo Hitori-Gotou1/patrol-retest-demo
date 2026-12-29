@@ -9,6 +9,7 @@ import { bayFrame, blooms, centre, launchSite } from './bay.js';
 import { home, slides, validSlide } from './homeLayout.js';
 import FloorGuide from './FloorGuide.vue';
 import PracticeBook from './PracticeBook.vue';
+import GuitarBench from './GuitarBench.vue';
 import CraneGame from './CraneGame.vue';
 import PaperPark from './PaperPark.vue';
 import { parkStart, views } from './parkState.js';
@@ -250,9 +251,17 @@ function hover(id,slot,x,y){
   hoverTip.value.style.top=y+'px';
   hoverTip.value.style.translate=(x>window.innerWidth/2?'calc(-100% - 16px)':'16px')+(y<80?' 16px':' -115%');
 }
-const catcher=shallowRef(null);
+const bench=shallowRef(null),catcher=shallowRef(null);
+const byGuitar=computed(()=>atHome.value&&!seated.value&&focus.value==='guitar');
+function closeBench(apply){
+  const stored=apply&&bench.value.commit();
+  walk.leaveCloseup();
+  bench.value=null;
+  canvas.value.focus({preventScroll:true});
+  say(!apply?'已保留原来的琴':stored?'已装回琴架':'存储不可用 · 本次进房有效');
+}
 function closeCatcher(bed=false,temporary=false){
-  walk.leaveCatcher();
+  walk.leaveCloseup();
   catcher.value=null;
   canvas.value.focus({preventScroll:true});
   if(bed)jump('couch');
@@ -281,6 +290,7 @@ const atStall=computed(()=>outside.value&&(seated.value||stools.includes(focus.v
 const canChangeSlide=computed(()=>atHome.value&&(seated.value||
   projector.value&&focus.value!=='projector'&&!(openBox.value&&focus.value==='closet')));
 const alternate=computed(()=>{
+  if(byGuitar.value)return '六弦工房';
   if(byBook.value)return '展开乐园';
   if(byWindow.value){
     if(bay.value)return focus.value==='window'?'合上窗':'回到窗边';
@@ -300,6 +310,11 @@ const alternate=computed(()=>{
 });
 function alternateAction(){
   if(!alternate.value)return;
+  if(byGuitar.value){
+    moved.value=true;
+    bench.value=walk.openBench();
+    return;
+  }
   if(byBook.value){openPark();return;}
   if(byWindow.value){pushWindow();return;}
   if(canChangeSlide.value){
@@ -476,7 +491,7 @@ async function shoot(){
   if(!miniature&&atHome.value&&projector.value&&!composing.value)holdMeteor(false);
   if(!miniature&&fireworks.value&&!composing.value)walk.expose(false);
   const shot={
-    pose:{...walk.player}, plush:walk.plush, home:atHome.value, street:outside.value, drink:drink.value, disc:disc.value,
+    pose:{...walk.player}, plush:walk.plush,guitar:walk.guitar, home:atHome.value, street:outside.value, drink:drink.value, disc:disc.value,
     train:train.position, railway:railShot,fish,
     meal:meal.value, stool:stool.value, park:miniature, zoom:miniature?.zoom??zoom.value, format:format.value, rain:raining.value,
     look:lighting.value, open:openBox.value,projector:projector.value,meteor:meteor.value,
@@ -530,7 +545,7 @@ function visit(target){
   moved.value=true;
   syncRain();
   lens(target.park?0:target.zoom,target.format);
-  walk.restore(target.pose,look.value,target.open,playing.value,target.rain,projector.value,bay.value,target.plush);
+  walk.restore(target.pose,look.value,target.open,playing.value,target.rain,projector.value,bay.value,target.plush,target.guitar);
   if(target.park)walk.openPark(target.park,true);
   else if(fireworks.value)walk.expose(slow.value);
   if(skyShot.value&&target.meteor)holdMeteor(true);
@@ -846,7 +861,7 @@ function stopPage(){
   silence();walk?.pause(true);
 }
 function failed(reason){
-  catcher.value=null;
+  catcher.value=bench.value=null;
   park.value=null;
   onTrain(0,false);
   silence();
@@ -859,7 +874,7 @@ function failed(reason){
   walk=null;
 }
 function keydown(e){
-  if(catcher.value)return;
+  if(catcher.value||bench.value)return;
   if(panel.value==='riff' && (e.metaKey||e.ctrlKey) && e.code==='KeyZ' && !e.altKey && !e.isComposing){
     e.preventDefault();
     step(!e.shiftKey);
@@ -919,7 +934,7 @@ onMounted(()=>{
   watch(scene,enter,{immediate:true,flush:'pre'});
 });
 async function enter(room,lastRoom){
-  catcher.value=null;
+  catcher.value=bench.value=null;
   onTrain(0,false);
   towardRail.value=false;
   sunset.value=false;fishShot.value=null;
@@ -1010,8 +1025,9 @@ onBeforeUnmount(()=>{
 </script>
 
 <template>
-  <main id="main" class="studio-view" :data-catcher="catcher?true:null" :data-park="park?.view" :data-bay="bay?fireworks:-1" :data-projection="projector" :data-rail="railway" :data-format="format" :style="{'--frame-aspect':aspect}" :data-input="inputMode" :data-locked="locked" :data-scene="scene" :data-shop="inShop" :data-meal="meal" :data-stool="stool" :data-disc="disc" :data-listening="listening" :data-demo="custom" :data-focus="focus" :data-camera="composing" :data-rain="raining" :data-look="look" :data-ready="!loading&&!error" :data-seated="seated" :data-open-box="openBox">
+  <main id="main" class="studio-view" :data-bench="bench?true:null" :data-catcher="catcher?true:null" :data-park="park?.view" :data-bay="bay?fireworks:-1" :data-projection="projector" :data-rail="railway" :data-format="format" :style="{'--frame-aspect':aspect}" :data-input="inputMode" :data-locked="locked" :data-scene="scene" :data-shop="inShop" :data-meal="meal" :data-stool="stool" :data-disc="disc" :data-listening="listening" :data-demo="custom" :data-focus="focus" :data-camera="composing" :data-rain="raining" :data-look="look" :data-ready="!loading&&!error" :data-seated="seated" :data-open-box="openBox">
     <canvas ref="canvas" :class="{actionable:hoverLabel}" tabindex="0" @wheel="wheelZoom" :aria-label="park?'八拍游乐园。用方向键转头，F 转动，V 乘坐，R 看木马，L 换灯，C 拍照，G 合上。':composing?'取景中。方向键调整视角，滚轮变焦，R 切换比例，G 切换构图线，空格拍照，C 返回漫游。':'3D '+title+'。W A S D 移动，移动鼠标或用方向键转头，F 互动，Q 切换光标后可点击物品，M 导览，C 取景。'"></canvas>
+    <GuitarBench v-if="bench" :bench="bench" :desktop="desktop" :print="walk.printBench" @close="closeBench"/>
     <CraneGame v-if="catcher" :game="catcher" :desktop="desktop" :print="walk.printCatcher" @close="closeCatcher"/>
     <PaperPark v-if="park" :park="park" :desktop="desktop" :looking="looking" :busy="snapping" @act="parkAction"/>
     <Viewfinder v-if="composing" :festival="!!fireworks" :slow="slow" @shutter="shutter" @bloom="nextBloom" :sky="skyShot" :meteor="meteor" @meteor="holdMeteor(!meteor)" :fish="!!fishShot" @portrait="portrait" :train="railway?train:null" :next-view="railViews[nextView][0]"

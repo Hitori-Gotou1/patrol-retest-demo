@@ -53,7 +53,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
   const context=canvas.getContext('webgl2',{alpha:false, antialias:true, powerPreference:'high-performance'});
   if (!context) throw new Error('WebGL 2 unavailable');
   const renderer=new T.WebGLRenderer({canvas,context});
-  let ride=null,catcher=null;
+  let ride=null,closeup=null;
   let room, scene, layout, all, pick, markerNodes, composing=false;
   const motion=motionPreference();
   let reduced=motion.matches;
@@ -104,7 +104,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     try { nextRoom=buildRoom(fresh,onTrain); }
     catch (error) { release(fresh); throw error; }
     if(scene){
-      leaveCatcher();
+      leaveCloseup();
       leavePark();
       room.dispose?.(release);
       release(scene);
@@ -155,36 +155,37 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     camera.position.set(player.x,(player.seated?seatHeight:1.51)+layout.stageY(player.z),player.z);
     camera.rotation.set(player.pitch,player.yaw,0,'YXZ');
   }
-  function openCatcher(){
+  function openCloseup(subject){
     resetInput();
     input.pause(true);
     cancelBeat();
     slide=gaze=null;
-    try{catcher=room.crane.open(request,reduced,renderer);}
+    try{closeup=subject.open(request,reduced,renderer);}
     finally{setResolution(false);}
     request();
-    return catcher;
+    return closeup;
   }
-  function leaveCatcher(){
-    if(!catcher)return;
-    catcher.close();
-    catcher=null;
+  function leaveCloseup(){
+    if(!closeup)return;
+    closeup.close();
+    closeup=null;
     input.pause(paused);
     previousView=null;
     resetInput();
   }
-  function printCatcher(){
-    renderer.setDrawingBufferSize(1200,1200,1);
-    try{return catcher.print(renderer);}
+  function printCloseup(w,h){
+    renderer.setDrawingBufferSize(w,h,1);
+    try{return closeup.print(renderer);}
     finally{
       setResolution(false);
-      catcher.draw(renderer,width,height);
+      closeup.draw(renderer,width,height);
     }
   }
   function leavePark(){
     if(!ride)return;
     room.parkLens().close();
     room.crane.decorate();
+    room.bench.decorate();
     ride=null;
     onPark(null);
     resetInput();
@@ -256,7 +257,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     gaze=null;
     slide=null;
     composing=value>0;
-    if(!composing)room.crane?.decorate();
+    if(!composing){room.crane?.decorate();room.bench?.decorate();}
     camera.zoom=composing?value:1;
     printSize=size;
     resetInput();
@@ -310,10 +311,10 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     frame=0;
     const dt=previous ? clamp((now-previous)/1000,.001,.075) : 1/60;
     previous=now;
-    if(catcher){
-      const active=catcher.tick(now,reduced);
+    if(closeup){
+      const active=closeup.tick(now,reduced);
       if(active!==moving)setResolution(active);
-      catcher.draw(renderer,width,height);
+      closeup.draw(renderer,width,height);
       if(active)request();
       return;
     }
@@ -448,7 +449,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
   const steps=['KeyW','KeyS','KeyA','KeyD'];
   const arrows=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
   listen(window,'keydown',e=>{
-    if(catcher||paused||e.defaultPrevented||e.ctrlKey||e.altKey||e.metaKey||e.isComposing||e.target.isContentEditable||
+    if(closeup||paused||e.defaultPrevented||e.ctrlKey||e.altKey||e.metaKey||e.isComposing||e.target.isContentEditable||
        e.target.matches?.('input,textarea,select'))return;
     if(e.code==='Tab'){input.cursor();return;}
     if(composing&&(!arrows.includes(e.code)||e.target!==canvas))return;
@@ -485,7 +486,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     drag={...point,x:point.lastX,y:point.lastY,yaw:player.yaw,pitch:player.pitch,moved};
   }
   listen(canvas,'pointerdown',e=>{
-    if(catcher||paused||e.button!==0)return;
+    if(closeup||paused||e.button!==0)return;
     const point={id:e.pointerId,lastX:e.clientX,lastY:e.clientY,mouse:e.pointerType==='mouse'};
     if(drag){
       if((!composing&&!ride)||pinch||drag.mouse||point.mouse||drag.id===point.id)return;
@@ -607,9 +608,9 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
   }
   function pause(value) {
     if(value){slide=null;gaze=null;}
-    if(!value){ride?.resume();catcher?.resume();}
+    if(!value){ride?.resume();closeup?.resume();}
     paused=value;
-    input.pause(value||!!catcher);
+    input.pause(value||!!closeup);
     cancelBeat();
     cancelAnimationFrame(frame);frame=0;
     resetInput();
@@ -622,7 +623,10 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
   resize();
   return {
     enter, sit, takeSeat, lookUp, player, pause, request, lens, input,
-    openCatcher,leaveCatcher,printCatcher,
+    openCatcher:()=>openCloseup(room.crane),printCatcher:()=>printCloseup(1200,1200),
+    openBench:()=>openCloseup(room.bench),printBench:()=>printCloseup(1244,1418),
+    leaveCloseup,
+    get guitar(){return room.bench?.current;},
     get plush(){return room.crane?.placed;},
     openPark,leavePark,parkCommand,
     freezePark(){return ride?.freeze();},
@@ -634,7 +638,8 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
       if(value!==null)room.animate(Infinity);
       request();
     },
-    restore(pose,look,open,playing,raining,projector=0,bay=null,plush=-1){
+    restore(pose,look,open,playing,raining,projector=0,bay=null,plush=-1,guitar=0){
+      room.bench?.decorate(guitar);
       room.crane?.decorate(plush);
       gaze=null;beforeSeat=null;
       Object.assign(player,pose);
