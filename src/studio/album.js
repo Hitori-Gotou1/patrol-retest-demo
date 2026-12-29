@@ -1,4 +1,5 @@
 import { ref, shallowRef } from 'vue';
+import { validSpec } from './guitarSpec.js';
 import { validToy } from './catcher.js';
 import { parkFrame } from './parkState.js';
 import { bayFrame } from './bay.js';
@@ -53,7 +54,8 @@ function snapshot(record) {
   const bay=atHome&&!rain&&!projector?bayFrame(record.bay):null;
   const park=atHome&&!seated?parkFrame(record.park):null;
   const plush=atHome&&validToy(record.plush)?record.plush:-1;
-  return {home:atHome,plush,projector,meteor,bay,park,street:outside,train,railway,fish,format,drink,disc,meal,stool,look,rain,open,zoom,pose:{x,z,yaw,pitch,seated},label,blob};
+  const guitar=atHome?validSpec(record.guitar):0;
+  return {home:atHome,guitar,plush,projector,meteor,bay,park,street:outside,train,railway,fish,format,drink,disc,meal,stool,look,rain,open,zoom,pose:{x,z,yaw,pitch,seated},label,blob};
 }
 
 function openAlbum() {

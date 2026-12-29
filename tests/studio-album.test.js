@@ -183,3 +183,14 @@ test('only bedroom pictures keep a valid bedside plush reference',async t=>{
     assert.equal((await album.pin({...photo(),home,plush})).plush,expected);
   }
 });
+
+test('only home photos can lend a guitar finish to the viewfinder',async t=>{
+  const album=privateAlbum(t);
+  const original=photo();
+  const custom=await album.pin({...original,guitar:35,plush:4});
+  assert.equal(custom.guitar,35);
+  assert.equal(custom.plush,4);
+  for(const change of [{},{guitar:'1'},{guitar:36},{guitar:3,home:false},{guitar:9,home:false,street:true,look:0}]){
+    assert.equal((await album.pin({...original,...change})).guitar,0);
+  }
+});

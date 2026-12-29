@@ -8,7 +8,7 @@ const props=defineProps({
 defineEmits(['jump','sensitivity']);
 const hint=computed(()=>{
   if(props.outside)return props.desktop?'金鱼屋按 F 投食、G 换灯、C 拍鱼。唱片店按 F 选碟。面摊按 G 点单。铁道口按 C 拍电车。':'金鱼屋点玻璃投食，点「拍金鱼」定格。唱片行点封套选碟。面摊点红凳入座。铁道口点「拍电车」。';
-  if(props.home)return props.desktop?'按 F 玩抓娃娃机。练习本 G 展开乐园。窗边 G 推窗、F 放花火。壁橱 G 躲进去。坐下 G 点星灯。':'门边可以抓娃娃。练习本能展开乐园。推窗后点天空放花火。坐下可点星空灯。';
+  if(props.home)return props.desktop?'吉他旁按 G 换漆、试弦。F 玩抓娃娃机。练习本 G 展开乐园。窗边 G 推窗、F 放花火。坐下 G 点星灯。':'去吉他工房换漆、试弦。门边抓娃娃，练习本展开乐园，推窗放花火，坐下点星灯。';
   return props.desktop?'对准音箱按 F 开合奏，对准招牌按 F 换灯光。':'点音箱开合奏，点招牌换灯光。沙发后面的街窗可以看雨。';
 });
 const size=computed(()=>props.outside?[20,20]:props.home?[6.2,6]:[12,9.4]);

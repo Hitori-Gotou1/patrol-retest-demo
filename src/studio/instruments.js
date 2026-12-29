@@ -27,7 +27,7 @@ function speakerCloth() {
 }
 
 // Metres, Y-up, audience facing +Z. The caller owns placement, batching and disposal.
-export function buildInstruments(guitarOnly = false) {
+export function buildInstruments(standOnly = false) {
   const paint = color => new THREE.MeshLambertMaterial({ color });
   const metal = (color, metalness = .25) => new THREE.MeshStandardMaterial({ color, metalness, roughness: .34 });
   const rubber = paint(0x18141e), black = paint(0x272633), charcoal = paint(0x41404c);
@@ -108,7 +108,7 @@ export function buildInstruments(guitarOnly = false) {
     }
     return base;
   }
-  if (guitarOnly) return { guitar: strings(false) };
+  if (standOnly) return { guitar: guitarRack() };
   function shell(x, y, z, r, h, tilt, kick = false, finish = red) {
     const drum = group(drums, x, y, z);
     drum.rotation.x = tilt;
@@ -177,7 +177,7 @@ export function buildInstruments(guitarOnly = false) {
   cymbal(.757, .289, 1.194, .255, .255);
   cymbal(-.743, -.28, .905, .177, 0, true);
 
-  function strings(bass) {
+  function guitarRack() {
     const root = new THREE.Group();
     const rack = stand(root, 0, -.125, .694, .16, charcoal);
     rack.rotation.y = PI;
@@ -188,6 +188,10 @@ export function buildInstruments(guitarOnly = false) {
       rod(root, rubber, [x,.124,.135], [x,.173,.152], .018);
       rod(root, rubber, [0,.677,-.125], [side*.058,.677,.061], .013);
     }
+    return root;
+  }
+  function strings(bass) {
+    const root = guitarRack();
     const body = group(root, 0, .098, .074);
     body.rotation.x = -.153;
     const finish = bass ? blue : rubber;

@@ -3,6 +3,7 @@ import { reducedMotion } from '../room/preferences.js';
 import { buildRecordDesk, buildDeskLamp } from './recordDesk.js';
 import { buildStarLamp } from './starLamp.js';
 import { buildNook } from './nook.js';
+import { buildBench } from './guitarBench.js';
 import { buildCrane } from './crane.js';
 import { buildBed } from './bed.js';
 import { buildTable } from './practiceTable.js';
@@ -138,7 +139,13 @@ export function buildRoom(scene){
     rod(-.35+dx,.215,-1.48+dz,.024,.435,wood);
   shadow(-.35,.012,-1.48,.92,.86);
   const deskLamp=buildDeskLamp(kit);
-  cable([[1.17,.26,-1.73],[1.34,.034,-1.52],[1.03,.02,-1.314],
+  // A right-angle plug sits just outside the lower bout. Keep the lead
+  // clear of the volume pots, even from the low end of the window.
+  const jack=rod(1.327,.194,-1.715,.013,.064,'#291d30');
+  jack.rotation.set(0,-.3,1.93,'YXZ');
+  const collar=rod(1.309,.201,-1.721,.015,.025,'#fec879');
+  collar.rotation.copy(jack.rotation);
+  cable([[1.35,.184,-1.707],[1.398,.143,-1.674],[1.37,.036,-1.51],[1.03,.02,-1.314],
     [.745,.023,-1.41],[.84,.02,-1.884],[.64,.3,-2.19]],.012,ink);
 
   const closetDoor=buildNook(kit,scene);
@@ -157,6 +164,7 @@ export function buildRoom(scene){
   })}),Math.PI);
   decorate(kit);
   const crane=buildCrane(scene,kit);
+  const bench=buildBench(scene,home.items.guitar);
   const table=buildTable(score);
   scene.add(table);
   const wallPhotos=buildWall(scene,kit);
@@ -275,5 +283,5 @@ export function buildRoom(scene){
   }
   let park;
   const parkLens=()=>park??=buildParkLens(scene,table);
-  return {crane,parkLens,dispose(release){park?.dispose(release);crane.dispose(release);},update,animate,bay,setNotes,rain,seatChanged,holdMeteor,showPhotos:wallPhotos.show,slotAt:wallPhotos.slotAt};
+  return {bench,crane,parkLens,dispose(release){bench.dispose();park?.dispose(release);crane.dispose(release);},update,animate,bay,setNotes,rain,seatChanged,holdMeteor,showPhotos:wallPhotos.show,slotAt:wallPhotos.slotAt};
 }
