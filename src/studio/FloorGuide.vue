@@ -2,18 +2,19 @@
 import { computed } from 'vue';
 
 const props=defineProps({
-  place:Object, home:Boolean, outside:Boolean, seaside:Boolean, position:Object,
+  place:Object, home:Boolean, outside:Boolean, seaside:Boolean, cape:Boolean, position:Object,
   desktop:Boolean, sensitivity:{type:Number,default:100},
 });
 defineEmits(['jump','sensitivity']);
 const hint=computed(()=>{
+  if(props.cape)return props.desktop?'F 登塔或下楼，G 引船或定格，V 回到塔顶看船。C 取景，照片能印成明信片。B 返回海风站。':'点灯塔登高，点「引船进港」看星砂丸靠岸。拖动自由转头，点「看船」重新跟随。去邮筒写明信片。';
   if(props.seaside)return props.desktop?'从两扇车门走进车厢，G 坐窗边发车，V 切换沿途风景。站钟换昼夜，望远镜看海岛。':'点车头上车，点座位发车。站钟换昼夜，望远镜看海岛。沿途照片可以印成车票。';
   if(props.outside)return props.desktop?'金鱼屋按 F 投食、G 换灯、C 拍鱼。唱片店按 F 选碟。面摊按 G 点单。铁道口按 C 拍电车。':'金鱼屋点玻璃投食，点「拍金鱼」定格。唱片行点封套选碟。面摊点红凳入座。铁道口点「拍电车」。';
   if(props.home)return props.desktop?'吉他旁按 G 换漆、试弦。F 玩抓娃娃机。练习本 G 展开乐园。窗边 G 推窗、F 放花火。坐下 G 点星灯。':'去吉他工房换漆、试弦。门边抓娃娃，练习本展开乐园，推窗放花火，坐下点星灯。';
   return props.desktop?'对准音箱按 F 开合奏，对准招牌按 F 换灯光。':'点音箱开合奏，点招牌换灯光。沙发后面的街窗可以看雨。';
 });
-const viewBox=computed(()=>props.seaside?'-13 -12 24 24':props.outside?'-10 -7.5 20 20':props.home?'-3.1 -3 6.2 6':'-6 -4.7 12 9.4');
-const size=computed(()=>props.seaside?[24,24]:props.outside?[20,20]:props.home?[6.2,6]:[12,9.4]);
+const viewBox=computed(()=>props.cape?'-12 -12 24 24':props.seaside?'-13 -12 24 24':props.outside?'-10 -7.5 20 20':props.home?'-3.1 -3 6.2 6':'-6 -4.7 12 9.4');
+const size=computed(()=>props.cape||props.seaside?[24,24]:props.outside?[20,20]:props.home?[6.2,6]:[12,9.4]);
 const pointer=computed(()=>{
   const {x,z,yaw}=props.position;
   return 'translate('+x+' '+z+') rotate('+(-yaw*180/Math.PI)+') scale('+(props.home ? .62 : 1)+')';
@@ -29,7 +30,21 @@ function pin(id){
     <p class="guide-legend">点地名直接过去。<span>▲ 你的位置</span></p>
     <div class="studio-jumps" :style="{'aspect-ratio':size[0]+'/'+size[1]}">
       <svg class="studio-plan" :viewBox="viewBox" aria-hidden="true">
-        <g v-if="seaside" fill="#9b6851" stroke="#ffdeae" stroke-width=".06">
+        <g v-if="cape" fill="#976254" stroke="#ffdfac" stroke-width=".085">
+          <path d="M-12 -12H12V12H-12Z" fill="#104661"/>
+          <path v-for="i in 11" :key="i" :d="'M-12 '+(i*2-12)+'q1.5 -.7 3 0t3 0m12 0q1.5 -.7 3 0t3 0'" fill="none" stroke="#4898ad"/>
+          <path d="M-2 12V-2.5H-3.8V-10.6H3.8V-2.5H2V12"/>
+          <path v-for="i in 23" :key="'beam'+i" :d="'M-2 '+(i*.61-2.5)+'h4'" stroke="#ca8664"/>
+          <rect x="-3.54" y="-8.69" width="4.58" height="4.58" fill="#392e45"/>
+          <circle cx="-1.25" cy="-6.4" r="1.32" fill="#d14246" stroke-width=".27"/>
+          <path d="M-1.25 -6.4L11 -10V-6Z" fill="#f7c879" opacity=".48" stroke="none"/>
+          <circle cx="-1.25" cy="-6.4" r=".62" fill="#fff7b6"/>
+          <circle cx="2.99" cy="-2.48" r=".49" fill="#ffdfa0"/>
+          <circle cx="-1.6" cy="3.3" r=".47" fill="#e44231"/>
+          <path d="M7 -12Q5 -7 5 2" stroke-dasharray=".4 .3" stroke-width=".14" fill="none"/>
+          <path d="M4.2 1h1.6v2L5 4.4 4.2 3Z" fill="#c43d33"/>
+        </g>
+        <g v-else-if="seaside" fill="#9b6851" stroke="#ffdeae" stroke-width=".06">
           <path d="M-13 -12H11V12H-13Z" fill="#292a47"/>
           <path d="M3.4 -12H11V12H3.4Z" fill="#15556a"/>
           <path v-for="i in 12" :key="i" :d="'M4 '+(i*2-13)+'q1.5 -1 3 0t3 0'" fill="none" stroke="#81cfc7"/>

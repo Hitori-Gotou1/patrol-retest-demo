@@ -244,3 +244,24 @@
 @media(max-width:539px){
   .finder-top:has(.festival-shot) button{padding-inline:8px;gap:4px}
 }
+.studio-download[aria-disabled=true] {pointer-events:none;opacity:.74}
+.studio-sheet .cape-note {grid-column:1/-1;display:flex;margin-top:0;gap:8px;font-size:13px;color:#ffdcac}
+.studio-sheet .cape-note input {
+  height:44px;
+  font:500 16px/1.5 var(--font);min-width:0;padding:8px;border:1px solid #e5be98;border-radius:4px;
+  background:#fff2d8;color:#194360;user-select:text;touch-action:auto;
+}
+.cape-note input::placeholder {color:#6d6462;font-size:13px}
+.cape-note input:focus-visible {outline:2px solid #ffb26b;outline-offset:2px}
+@media(min-width:800px) and (min-height:511px){
+  .prints.reviewing:has(.cape-note) {grid-template-columns:minmax(0,1fr) 235px}
+  .studio-sheet .cape-note {display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+}
+@media(max-width:799px) and (min-height:611px),(max-width:524px){
+  .prints:has(.cape-note) .snapshot {max-height:max(96px,min(55dvh,calc(92dvh - 395px)))}
+  .prints:has(.cape-note) .souvenir .snapshot {max-height:max(96px,min(60dvh,calc(92dvh - 360px)))}
+}
+@media(min-width:525px) and (max-height:510px){
+  .studio-sheet .cape-note input {height:38px}
+  .prints.reviewing:has(.cape-note) {grid-template-columns:minmax(0,1fr) 270px}
+}

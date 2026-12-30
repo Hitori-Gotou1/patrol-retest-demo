@@ -211,3 +211,20 @@ test('seaside photos restore only a valid passenger pose, not a moving platform'
   assert.equal(await album.pin({...shot,home:true}),null);
   assert.equal(await album.pin({...shot,pose:{...shot.pose,x:-3}}),null);
 });
+
+test('the lighthouse stores a safe deck pose and boat frame without the private message',async t=>{
+  const {lookout}=await import('../src/studio/capeLayout.js');
+  const {photoScene}=await import('../src/studio/album.js');
+  const album=privateAlbum(t);
+  const shot={...photo(),home:false,cape:true,boat:{at:.59,out:true},pose:{...lookout,seated:false}};
+  const saved=await album.pin({...shot,postcard:true,greeting:'private'});
+  assert.equal(photoScene(saved),'cape');
+  assert.deepEqual(saved.pose,shot.pose);
+  assert.deepEqual(saved.boat,shot.boat);
+  assert.ok(!('postcard' in saved)&&!('greeting' in saved));
+  assert.equal(await album.pin({...shot,coast:true}),null);
+  assert.equal(await album.pin({...shot,pose:{...shot.pose,z:7}}),null);
+  assert.equal(await album.pin({...shot,pose:{...shot.pose,x:-1.25,z:-6.4}}),null);
+  assert.deepEqual((await album.pin({...shot,boat:{at:NaN}})).boat,{at:0,out:false});
+  assert.equal((await album.pin({...photo(),boat:shot.boat})).boat,null);
+});

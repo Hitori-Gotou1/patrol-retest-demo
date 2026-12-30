@@ -30,7 +30,12 @@ export function streetCue(id){
     low+=.17*(noise-low);
     rumble+=.08*(low-rumble);
     let sample;
-    if(train){
+    if(id==='horn'){
+      // A brief puff of air, with the pressure dropping as the valve shuts.
+      const air=Math.min(1,t*12)*Math.min(1,(1-progress)*3.1);
+      const phase=turn*(171*t-4*t*t+.009*Math.sin(turn*4*t));
+      sample=air*(.155*Math.sin(phase)+.08*Math.sin(2.018*phase)+.21*rumble);
+    }else if(train){
       const near=Math.sin(progress*Math.PI);
       // Two wheelsets cross each rail joint. The crossing bell is nearby.
       const offset=(10*(3-2*progress)*progress*progress)%1;

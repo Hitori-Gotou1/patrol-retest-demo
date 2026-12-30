@@ -1,0 +1,72 @@
+import { letter } from './coastArt.js';
+
+// Only the paper adapts to the photograph. Keep the entire exposure, even
+// on portrait screens, and leave space for the message underneath the view.
+export async function printPostcard(shot,message){
+  const photo=new Image();
+  photo.src=shot.url;
+  await photo.decode();
+  const canvas=document.createElement('canvas');
+  const w=1200,view=Math.round(1100*photo.height/photo.width),h=view+396;
+  const scale=Math.min(1.7,3960/h,Math.max(1,photo.width/1100));
+  canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
+  const c=canvas.getContext('2d');
+  c.scale(canvas.width/w,canvas.height/h);
+  const blue='#194360',red='#b73737',paper='#fff2d8',sand='#dbbda0';
+  const rect=(x,y,w,h,ink)=>{c.fillStyle=ink;c.fillRect(x,y,w,h);};
+  function circle(x,y,r,ink){
+    c.fillStyle=ink;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();
+  }
+  function shape(path,ink){
+    c.fillStyle=ink;c.fill(new Path2D(path));
+  }
+  rect(0,0,w,h,paper);
+  for(let x=-48;x<w;x+=48){
+    const ink=x%96?red:blue;
+    for(const y of [0,h-17])shape('M'+x+' '+y+'h30l-13 17h-30Z',ink);
+  }
+  rect(47,47,1106,view+6,blue);
+  c.drawImage(photo,50,50,1100,view);
+  c.save();c.translate(0,view+50);
+  letter(c,'白 灯 塔',165,104,56,blue,'serif');
+  letter(c,'SHIRO    /    LIGHTHOUSE',485,100,24,blue,'monospace');
+  rect(66,130,655,2,sand);
+  rect(66,232,655,2,sand);
+  c.fillStyle=blue;c.textAlign='left';c.font='600 38px serif';
+  c.fillText(message.trim()||'灯塔亮了，海上也回了一盏灯。',68,201,650);
+  letter(c,'一 里 小 屋     •     海 风 站',236,284,24,red);
+  letter(c,'A I R    M A I L',587,284,22,blue,'monospace');
+
+  // A little perforated, two-colour version of the tower on the stamp.
+  c.save();c.translate(940,52);c.rotate(.039);
+  rect(0,0,210,230,sand);rect(2,2,206,226,'#fffcf1');
+  for(let i=5;i<230;i+=10){
+    if(i<210)for(const y of [0,230])circle(i,y,3.6,paper);
+    for(const x of [0,210])circle(x,i,3.6,paper);
+  }
+  rect(12,12,186,206,shot.look?'#44467e':'#fd926b');
+  circle(81,96,48,'#ffdf85');
+  shape('M12 127L80 110 127 128 198 89V218H12Z','#216981');
+  shape('M12 142L66 134 109 158 198 121V218H12Z',blue);
+  shape('M107 179L119 77H144L155 179Z',paper);
+  shape('M114 119L117 96H146L149 119Z',red);
+  rect(109,72,45,8,blue);rect(118,51,27,21,'#fff3a6');
+  shape('M109 51L131 29 154 51Z',red);
+  shape('M12 181L54 157 127 148 198 168V218H12Z','#142f46');
+  letter(c,'海　風　郵　便',105,202,20,paper);
+  c.restore();
+  c.translate(859,180);c.rotate(-.204);
+  c.globalAlpha=.91;c.lineWidth=5;c.strokeStyle=red;
+  for(const r of [101,110]){
+    c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.stroke();c.lineWidth=2;
+  }
+  for(const y of [-34,34])rect(-94,y,188,3,red);
+  letter(c,'白 灯 塔',0,-51,25,red,'serif');
+  const {at,out}=shot.boat;
+  letter(c,at===1?'靠岸':at===0?'外海':out?'离港':'进港',0,20,48,red,'serif');
+  letter(c,shot.rain?'RAIN':shot.look?'NIGHT':'SUNSET',0,71,20,red,'monospace');
+  for(const y of [-18,0,18])c.stroke(new Path2D('M112 '+y+'q17 -9 34 0t34 0t34 0t34 0'));
+  c.restore();
+  for(let y=0;y<h;y+=4)rect(0,y,w,1,'#8e432308');
+  return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('Empty postcard')),'image/png'));
+}

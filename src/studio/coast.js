@@ -2,13 +2,13 @@ import * as T from 'three';
 import { print } from './prints.js';
 import { createKit } from './kit.js';
 import { carX, carZ, coastFrame, coastStops, createJourney } from './coastLayout.js';
-import { coastSky, seeded } from './coastSky.js';
+import { coastSky, seeded, shower } from './coastSky.js';
 import { buildCar } from './coastCar.js';
 import { buildStation } from './coastStation.js';
 
 const iron='#31354c', light='#ffedbb', paint='#bf3d38';
 function shoreline(scene){
-  // Six repeated spans keep the live scene bounded even on a long ride.
+  // Five repeated spans keep the live scene bounded even on a long ride.
   const kit=createKit();
   const {box,rod,cable,lit,mesh,fixed}=kit;
   const lamp=lit('#ffcd7e');
@@ -175,50 +175,6 @@ function vista(scene,id){
     const z=carZ+(offset+270)%180-90;
     fixed.visible=Math.abs(z)<77;
     fixed.position.set(id===1?12.9:16.1,0,z);
-  };
-}
-
-// Keep the rain out of the car. The same streaks are held still for reduced
-// motion, a photograph, and a return from the wall.
-function shower(scene){
-  const rand=seeded(81),points=[];
-  for(let i=0;i<2200;i++){
-    const x=rand()*20-2.51,y=rand()*11-1.68,z=rand()*36-18;
-    points.push(x,y,z,x+.017,y,z+.015);
-  }
-  const geometry=new T.BufferGeometry();
-  geometry.setAttribute('position',new T.Float32BufferAttribute(points,3));
-  const clock={value:0},wet={value:0};
-  const field=new T.LineSegments(geometry,new T.ShaderMaterial({
-    uniforms:{clock,wet},transparent:true,depthWrite:false,
-    vertexShader:`
-      uniform float clock;
-      void main(){
-        vec3 p=position;
-        float tip=float(gl_VertexID%2);
-        p.y=mod(p.y-clock*(6.1+.89*sin(p.z)),11.)-1.72+tip*.15;
-        p.x+=.12*(p.y+1.72);
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
-      }`,
-    fragmentShader:`
-      uniform float wet;
-      void main(){gl_FragColor=vec4(.83,.91,1.,.39*wet);}`
-  }));
-  scene.add(field);
-  let held=false,target=0,start=0,from=0;
-  return {
-    set(on){from=wet.value;target=Number(on);start=performance.now();},
-    get wet(){return wet.value;},
-    freeze(value){held=value;},
-    advance(now,reduced){
-      const t=reduced||held||!Number.isFinite(now)?1:T.MathUtils.smoothstep(now-start,0,430);
-      if(t===1)from=target;
-      wet.value=T.MathUtils.lerp(from,target,t);
-      field.visible=wet.value>0;
-      clock.value=held||reduced||!Number.isFinite(now)?0:now/1000;
-      return from!==target&&t<1;
-    },
-    visible(){return field.visible&&!held;},
   };
 }
 
