@@ -30,7 +30,11 @@ export function streetCue(id){
     low+=.17*(noise-low);
     rumble+=.08*(low-rumble);
     let sample;
-    if(id==='horn'){
+    if(id==='shipBell'){
+      // A single metal strike. The upper partials fade before the rim.
+      sample=.094*Math.exp(-4.6*t)*(Math.sin(turn*684*t)+.41*Math.sin(turn*1012*t))
+        +.071*Math.exp(-11.8*t)*Math.sin(turn*1729*t)+.14*noise*Math.exp(-156*t);
+    }else if(id==='horn'){
       // A brief puff of air, with the pressure dropping as the valve shuts.
       const air=Math.min(1,t*12)*Math.min(1,(1-progress)*3.1);
       const phase=turn*(171*t-4*t*t+.009*Math.sin(turn*4*t));

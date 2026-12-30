@@ -140,7 +140,8 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     if(player.upper||room.journey&&player.seated)return '';
     cursor.set(x/width*2-1,1-y/height*2);
     raycaster.setFromCamera(cursor,camera);
-    return pick(raycaster);
+    const target=pick(raycaster);
+    return target===''&&room.pickBoat?.(raycaster.ray)?'ferry':target;
   }
   function slotFor(id){
     if(id==='window')return windowPoint(raycaster.ray);
@@ -234,10 +235,10 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     // Project the markers only if the camera moved, not on every audio pulse.
     if(previousView && previousView.x===player.x && previousView.z===player.z &&
        previousView.yaw===player.yaw && previousView.pitch===player.pitch &&
-       previousView.upper===player.upper&&previousView.seated===player.seated) {
+       previousView.docked===room.docked&&previousView.upper===player.upper&&previousView.seated===player.seated) {
       return;
     }
-    previousView={...player};
+    previousView={...player,docked:room.docked};
     onPosition?.(player);
     canvasTarget=player.upper?'down':aim(width/2,height/2);
     // On desktop, only assist just outside a small target, in CSS pixels.
@@ -290,6 +291,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
   function resize(){
     previousView=null;
     width=canvas.clientWidth||1; height=canvas.clientHeight||1;
+    camera.far=layout?.far??62;
     camera.aspect=printSize?printSize[0]/printSize[1]:width/height;
     // Give both outside instruments breathing room in portrait.
     const horizontal=2*Math.atan((layout?.minHalfWidth??.50)/camera.aspect)*180/Math.PI;
@@ -639,6 +641,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     openCatcher:()=>openCloseup(room.crane),printCatcher:()=>printCloseup(1200,1200),
     openBench:()=>openCloseup(room.bench),printBench:()=>printCloseup(1244,1418),
     leaveCloseup,
+    ringBell(){room.ringBell(reduced);request();},
     get journey(){return room.journey;},
     get pilot(){return room.pilot;},
     get guitar(){return room.bench?.current;},

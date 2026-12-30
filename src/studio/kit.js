@@ -48,7 +48,7 @@ export function batch(root, palette, cellSize=5) {
 export function createKit() {
   const fixed = new T.Group();
   const palette = new Map();
-  const bake = () => batch(fixed, new Set(palette.values()));
+  const bake = cellSize => batch(fixed, new Set(palette.values()), cellSize);
   const paint = ink => {
     if (typeof ink !== 'string') return ink;
     if (!palette.has(ink)) palette.set(ink, new T.MeshLambertMaterial({color:ink}));

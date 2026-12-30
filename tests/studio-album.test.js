@@ -228,3 +228,23 @@ test('the lighthouse stores a safe deck pose and boat frame without the private 
   assert.deepEqual((await album.pin({...shot,boat:{at:NaN}})).boat,{at:0,out:false});
   assert.equal((await album.pin({...photo(),boat:shot.boat})).boat,null);
 });
+
+test('boat photos store a safe standing pose and a single passage time',async t=>{
+  const {photoScene}=await import('../src/studio/album.js');
+  const album=privateAlbum(t);
+  const pose={x:0,z:-4.87,yaw:0,pitch:.072,seated:false};
+  const shot={...photo(),home:false,voyage:true,pose,journey:.77};
+  const saved=await album.pin({...shot,greeting:'private'});
+  assert.equal(photoScene(saved),'voyage');
+  assert.equal(saved.journey,.77);
+  assert.deepEqual(saved.pose,pose);
+  assert.equal(saved.boat,null);
+  assert.ok(!('greeting' in saved));
+  for(const change of [{cape:true},{coast:true},{street:true},{home:true}]){
+    assert.equal(await album.pin({...shot,...change}),null);
+  }
+  for(const change of [{x:3},{z:1.03},{seated:true},{upper:true}]){
+    assert.equal(await album.pin({...shot,pose:{...pose,...change}}),null);
+  }
+  assert.equal((await album.pin({...shot,journey:Infinity})).journey,0);
+});

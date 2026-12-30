@@ -18,12 +18,15 @@ export function buildRoom(scene,_onTrain,_onCoast,onBoat){
   const sand=new T.Color(0xffae74),deep=new T.Color(0x725593);
   const gold=new T.Color(0xffd299),cool=new T.Color(0x949cff);
   let night=0,goal=0,last=0,position=0;
+  const hull=new T.Box3(new T.Vector3(3.86,-1.72,-.18),new T.Vector3(6.18,2.5,5.73));
   const pilot=createPilot(at=>{
     position=at;
     beacon(at,night);lamp(at);boat(at);
   },onBoat);
   return {
     pilot,rain,
+    get docked(){return position===1&&!pilot.running;},
+    pickBoat(ray){return this.docked&&ray.intersectsBox(hull);},
     watchBoat(player){
       const {x,z}=vessel(position);
       const dx=x-player.x,dz=z-player.z;

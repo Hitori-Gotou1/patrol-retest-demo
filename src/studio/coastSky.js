@@ -153,7 +153,7 @@ function paintSky(c,w,h,night){
 
 // The ocean is a ray/plane intersection. Distant glints follow the sun,
 // near ripples move past the window together with the pier and boats.
-export function coastSky(scene){
+export function coastSky(scene, bend=1.265){
   const sky=night=>print(4096,1024,(c,w,h)=>paintSky(c,w,h,night));
   const day=sky(false), dusk=sky(true);
   day.wrapS=dusk.wrapS=T.RepeatWrapping;
@@ -169,7 +169,7 @@ export function coastSky(scene){
   });
   shimmer.wrapS=shimmer.wrapT=T.RepeatWrapping;
   const uniforms={day:{value:day},night:{value:dusk},ripples:{value:shimmer},
-    phase:{value:0},travel:{value:0},wet:{value:0}};
+    phase:{value:0},curve:{value:bend},travel:{value:0},wet:{value:0}};
   const material=new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,uniforms,
     vertexShader:`
@@ -182,12 +182,12 @@ export function coastSky(scene){
     fragmentShader:`
       varying vec3 ray;
       uniform sampler2D day, night, ripples;
-      uniform float phase,travel,wet;
+      uniform float phase,curve,travel,wet;
       void main(){
         vec3 d=normalize(ray);
         // The track bends around the headland, turning towards the sunset
         // in the middle of the bay. Keep the reflected strip in register.
-        float bend=1.265*pow(max(0.,sin(travel*.017453293)),3.);
+        float bend=curve*pow(max(0.,sin(travel*.017453293)),3.);
         float a=atan(d.x,-d.z)-bend;
         vec2 uv=vec2(.5+a/6.2831853,.06836+asin(d.y)/1.5707963);
         vec3 color;
@@ -230,10 +230,12 @@ export function coastSky(scene){
 
 // Keep the rain out of the car. The same streaks are held still for reduced
 // motion, a photograph, and a return from the wall.
-export function shower(scene, pier=false){
+export function shower(scene, pier=false, cabin=false){
   const rand=seeded(81),points=[];
   for(let i=0;i<2200;i++){
     const x=rand()*(pier?24:20)-(pier?10:2.51),y=rand()*11-1.68,z=rand()*36-18;
+    // Remove both ends of a streak that can cross the cabin under the roof.
+    if(cabin&&x> -2.51&&x<1.99&&z>-.29&&z<4.43)continue;
     points.push(x,y,z,x+.017,y,z+.015);
   }
   const geometry=new T.BufferGeometry();
