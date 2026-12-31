@@ -713,6 +713,13 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
     },
     weather(on){room.rain.set(on);request();},
     teleport(name) {
+      const route=!paused&&!reduced&&layout.approach?.(name,player);
+      if(route){
+        resetInput();
+        turnTo(route);
+        gaze.route=route;
+        return;
+      }
       setPose(name);
       // Re-sample street motion after a view that was asleep or behind the map.
       room.animate(reduced?Infinity:performance.now());

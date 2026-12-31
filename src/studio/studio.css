@@ -475,3 +475,9 @@ html[data-motion=reduce] .studio-vu{visibility:hidden}
   .studio-sheet:has(.reef-log)>div {padding:10px}
   .studio-sheet:has(.reef-log) h2 {font-size:18px}
 }
+
+.studio-view[data-scene=dive] {--accent:#ffe0a1;--glass:#0a2439ed}
+.studio-view[data-scene=dive] .house-brand em {text-shadow:2px 2px #167c83}
+@media(max-width:540px){
+  .studio-view[data-scene=dive][data-input=touch] .studio-side.with-stars {bottom:calc(var(--bottom) + 86px)}
+}

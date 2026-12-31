@@ -4,7 +4,7 @@ import { seeded } from './coastSky.js';
 const {sin,cos,PI}=Math,tau=2*PI;
 
 // Build one tapered branching plant, then stamp it onto the outer ledges.
-function fronds(type){
+export function fronds(type){
   const rand=seeded(784),p=[],colors=[],index=[];
   function stem(path,n=6){
     path.forEach(([x,y,z,r,w=r,tip=0],j)=>{
@@ -53,7 +53,7 @@ function fronds(type){
 
 // Keep each side of the tunnel separately cullable. In particular the
 // upward view should not submit the entire sea floor.
-function scatter(scene,geo,items){
+export function scatter(scene,geo,items){
   const zones=new Map();
   for(const item of items){
     const [x,,z]=item,key=(x>0?4:0)+(z< -8?0:z<0?1:z<6?2:3);
@@ -150,7 +150,7 @@ export function garden(scene){
 }
 
 // The shoals follow closed elliptical paths outside the walking volume.
-export function shoals(scene){
+export function shoals(scene,deep=false){
   const rand=seeded(207),rows=[],fish=[];
   function school(n,cx,cy,cz,rx,rz,span,size,ink){
     for(let i=0;i<n;i++){
@@ -160,7 +160,7 @@ export function shoals(scene){
     }
   }
   school(81,0,6.43,-19,9,3,4.8,.42,0x84d6eb);
-  school(48,0,-.33,-16,7.1,4.17,4.11,.34,0xffce4b);
+  school(48,0,-.33,deep?-7:-16,7.1,deep?1.2:4.17,4.11,.34,0xffce4b);
   school(44,0,7.18,1,6.34,5.46,3.85,.37,0x9dd9e1);
   for(const s of [-1,1]){
     school(29,s*9.81,.91,3,3,6.21,3.6,.46,0xffcd57);

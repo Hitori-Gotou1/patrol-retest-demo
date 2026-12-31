@@ -13,8 +13,8 @@ export const stations=[
   ['shark',-2.08,-7.42,0],['ray',-2.53,-2.18,Math.PI/2],
   ['jelly',2.53,.61,-Math.PI/2],['clown',-2.53,2.45,Math.PI/2]
 ];
-const items={hatch:[0,7.68,2.44,.31,2.78],lights:[1.81,7.55,.59,.26,1.12]};
-const labels={hatch:'升降舱',lights:'潮光开关'},bottom={lights:.88},anchors={hatch:[0,1.46,7.5]};
+const items={sub:[-1.818,7.55,.738,.26,1.12],hatch:[0,7.68,2.44,.31,2.78],lights:[1.81,7.55,.59,.26,1.12]};
+const labels={sub:'萤火号',hatch:'升降舱',lights:'潮光开关'},bottom={lights:.88,sub:.88},anchors={hatch:[0,1.46,7.5]};
 for(const [id,x,z,ry] of stations){
   items[id]=[x,z,ry?.49:1.08,ry?1.08:.49,.56];
   labels[id]=specimen(id).label;
@@ -30,7 +30,8 @@ export const reef={
     ray:['蝠鲼',0,.48,0,1.162],
     jelly:['水母',1.55,-.81,-Math.PI/2,.132],
     clown:['小丑鱼',-1.55,3.93,Math.PI/2,-.045],
-    hatch:['升降舱',0,5.35,Math.PI,-.04]
+    // Frame the light, wheel and boarding plate even on narrow screens.
+    hatch:['升降舱',0,2.93,Math.PI,.057]
   },
   landmarks:{start:[.43,2.75],shark:[0,-6.46],ray:[-2.86,-1.46],jelly:[3.72,-.61],clown:[-3.71,4.57],hatch:[.46,6.36]},
   // At 13 s the tail bends towards the glass. Step back on narrow screens
