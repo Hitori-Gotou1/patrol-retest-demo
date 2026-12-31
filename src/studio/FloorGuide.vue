@@ -1,13 +1,15 @@
 <script setup>
+import { pierPoints } from './moonLayout.js';
 import { computed } from 'vue';
 
 const props=defineProps({
-  place:Object, home:Boolean, outside:Boolean, seaside:Boolean, dive:Boolean, reef:Boolean, voyage:Boolean, cape:Boolean, position:Object,
+  place:Object, home:Boolean, outside:Boolean, seaside:Boolean, moon:Boolean, arrived:Boolean, dive:Boolean, reef:Boolean, voyage:Boolean, cape:Boolean, position:Object,
   desktop:Boolean, sensitivity:{type:Number,default:100},
 });
 defineEmits(['jump','sensitivity']);
 const hint=computed(()=>{
-  if(props.dive)return props.desktop?'F 操纵杆下潜，V 在前窗和驾驶位之间切换，G 随时暂停或继续。到站后按 G 接车、送行，再按 G 上浮。C 取景，0 至 3 选景。B 回回廊。':'点操纵杆下潜，点「去前窗」看海。到海月站后接车，等水母下车再送行。点深度表选景拍照，后舱门通往回廊。';
+  if(props.moon)return props.desktop?'G 发车或暂停，V 去展望窗。到站后 V 去站台，G 唤鲸，再按 G 送行。C 取景，0 至 3 选景。车内 N 重乘，B 回萤火号。':'点发车柄，去展望窗看星门。到站后从右侧下车，点钟唤鲸。星鲸停下时取景，可印明信片。回车厢后可以重乘。';
+  if(props.dive)return props.desktop?'F 操纵杆下潜，V 在前窗和驾驶位之间切换，G 随时暂停或继续。到站 G 接车，开门后 N 上车或 G 送行，再按 G 上浮。C 取景，0 至 3 选景。B 回回廊。':'点操纵杆下潜，点「去前窗」看海。到海月站后接车，等水母下车后上车或送行。点深度表选景拍照，后舱门通往回廊。';
   if(props.reef)return props.desktop?'F 对准观察牌拍照，V 换观察点。G 流动或定格，C 取景时按 1 至 4 换动物，空格拍照。I 看图鉴，N 登艇，B 回船。':'点观察牌拍照，点「取景」后选动物，拖动潮汐条，拍照后可收入图鉴。升降舱回船，点「登艇」去萤火号。';
   if(props.voyage)return props.desktop?'WASD 走动，F 操作船舵、船钟或海图。G 出港或暂停，到鲸见湾后 G 看鲸，N 下潜。V 换到船头，C 取景，B 回白灯塔。':'点船舵出港，可绕过船舵走到甲板。到鲸见湾后可敲钟看鲸或下潜。点「取景」可拖动时间轴回看。';
   if(props.cape)return props.desktop?'F 登塔或下楼，G 引船或定格，V 回到塔顶看船。C 取景，照片能印成明信片。靠岸后 N 登船，B 返回海风站。':'点灯塔登高，点「引船进港」看星砂丸靠岸。拖动自由转头，靠岸后可登船。';
@@ -16,15 +18,18 @@ const hint=computed(()=>{
   if(props.home)return props.desktop?'吉他旁按 G 换漆、试弦。F 玩抓娃娃机。练习本 G 展开乐园。窗边 G 推窗、F 放花火。坐下 G 点星灯。':'去吉他工房换漆、试弦。门边抓娃娃，练习本展开乐园，推窗放花火，坐下点星灯。';
   return props.desktop?'对准音箱按 F 开合奏，对准招牌按 F 换灯光。':'点音箱开合奏，点招牌换灯光。沙发后面的街窗可以看雨。';
 });
-const viewBox=computed(()=>props.dive?'-4.5 -4.5 9 9':props.reef?'-9 -9 18 18':props.voyage?'-7 -7 14 14':props.cape?'-12 -12 24 24':props.seaside?'-13 -12 24 24':props.outside?'-10 -7.5 20 20':props.home?'-3.1 -3 6.2 6':'-6 -4.7 12 9.4');
-const size=computed(()=>props.dive?[9,9]:props.reef?[18,18]:props.voyage?[14,14]:props.cape||props.seaside?[24,24]:props.outside?[20,20]:props.home?[6.2,6]:[12,9.4]);
+const points=computed(()=>props.moon&&!props.arrived
+  ?Object.fromEntries(Object.entries(props.place.presets).filter(([id])=>!pierPoints.includes(id)))
+  :props.place.presets);
+const viewBox=computed(()=>props.moon?'-5 -7 16 14':props.dive?'-4.5 -4.5 9 9':props.reef?'-9 -9 18 18':props.voyage?'-7 -7 14 14':props.cape?'-12 -12 24 24':props.seaside?'-13 -12 24 24':props.outside?'-10 -7.5 20 20':props.home?'-3.1 -3 6.2 6':'-6 -4.7 12 9.4');
+const size=computed(()=>props.moon?[16,14]:props.dive?[9,9]:props.reef?[18,18]:props.voyage?[14,14]:props.cape||props.seaside?[24,24]:props.outside?[20,20]:props.home?[6.2,6]:[12,9.4]);
 const pointer=computed(()=>{
   const {x,z,yaw}=props.position;
   return 'translate('+x+' '+z+') rotate('+(-yaw*180/Math.PI)+') scale('+(props.home ? .62 : 1)+')';
 });
 function pin(id){
   const [x,z]=props.place.landmarks[id];
-  return {left:(50+100*(x+(props.seaside?1:0))/size.value[0])+'%',top:(50+100*(z-(props.outside?2.5:0))/size.value[1])+'%'};
+  return {left:(50+100*(x+(props.moon?-3:props.seaside?1:0))/size.value[0])+'%',top:(50+100*(z-(props.outside?2.5:0))/size.value[1])+'%'};
 }
 </script>
 
@@ -33,7 +38,18 @@ function pin(id){
     <p class="guide-legend">点地名直接过去。<span>▲ 你的位置</span></p>
     <div class="studio-jumps" :style="{'aspect-ratio':size[0]+'/'+size[1]}">
       <svg class="studio-plan" :viewBox="viewBox" aria-hidden="true">
-        <g v-if="dive" stroke="#8adcd5" fill="#174761" stroke-width=".065">
+        <g v-if="moon" fill="#15444b" stroke="#ffda92" stroke-width=".089">
+          <g :opacity="arrived?1:.27">
+            <rect x="1.55" y="-6.1" width="7.55" height="12.2" fill="#695064" rx=".18"/>
+            <path d="M2 -5.8H8.8V5.7H2M2.1 5.7V-5.8" fill="none"/>
+            <circle cx="3.7" cy="-4.88" r=".38"/><circle cx="7.68" cy="2.28" r=".41" fill="#af4947"/>
+            <rect x="2.68" y="4.47" width="3.09" height=".77"/>
+          </g>
+          <rect x="-1.45" y="-5.95" width="2.9" height="11.9" rx=".42"/>
+          <path d="M-1 -4V-1.2M1 -4V-1.2M-1 1.2V4M1 1.2V4" stroke="#c76a5b" stroke-width=".45"/>
+          <path v-if="arrived" d="M.45 0H3.43L3 -.41M3.43 0L3 .41" stroke-width=".16"/>
+        </g>
+        <g v-else-if="dive" stroke="#8adcd5" fill="#174761" stroke-width=".065">
           <rect x="-2.13" y="-2.84" width="4.26" height="6.38" rx=".82"/>
           <path d="M-1.35 -2.84h2.7M-2.13 -.5v1.7M2.13 -.5v1.7M-.87 3.54H.87" stroke="#ffd89d" stroke-width=".14"/>
           <rect x="-1.5" y="-2.17" width="3" height=".87" rx=".12" fill="#a55e3c"/>
@@ -146,7 +162,7 @@ function pin(id){
           <path :transform="pointer" d="M0-.38 .25.26 0 .14 -.25.26Z" fill="#ffdd68" stroke="#20142b" stroke-width=".05"/>
         </g>
       </svg>
-      <button v-for="(point,id) in place.presets" :key="id" type="button" :style="pin(id)" :data-point="id" @click="$emit('jump',id)"><span>{{ point[0] }}</span></button>
+      <button v-for="(point,id) in points" :key="id" type="button" :style="pin(id)" :data-point="id" @click="$emit('jump',id)"><span>{{ point[0] }}</span></button>
     </div>
     <p>{{ hint }}<template v-if="!desktop">点「取景」可变焦、换比例。</template></p>
     <section v-if="desktop" class="guide-keys" aria-label="键鼠操作">

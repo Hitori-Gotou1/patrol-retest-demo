@@ -3,7 +3,7 @@ import { seeded } from './coastSky.js';
 
 // Generate one seamless caustic field. The two channels carry the light
 // trapped between refracted cells and the quieter pooled light inside.
-function ripples(){
+export function ripples(){
   const size=256,rand=seeded(194),cells=10;
   const data=new Uint8Array(size*size*2);
   const grain=Array.from({length:cells*cells},()=>[rand()*.74+.13,rand()*.74+.13]);

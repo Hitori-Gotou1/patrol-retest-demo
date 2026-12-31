@@ -279,3 +279,16 @@ test('submarine prints keep the signal, pose and direction and reject invalid co
     assert.equal(await album.pin({...shot,...patch}),null);
   }
 });
+
+test('a star train photo can only put the visitor on the platform after arrival',async t=>{
+  const album=privateAlbum(t);
+  const shot={...photo(),home:false,rain:false,moon:true,journey:.87,pose:{...photo().pose,x:5.52,z:-2.997}};
+  const kept=await album.pin(shot);
+  assert.equal(photoScene(kept),'moon');
+  assert.equal(kept.journey,.87);
+  assert.deepEqual(kept.pose,shot.pose);
+  for(const patch of [{dive:true},{journey:.719},{journey:NaN},{rain:true},{pose:{...shot.pose,x:0,z:-3.17}},
+    {pose:{...shot.pose,upper:true}},{pose:{...shot.pose,seated:true}}]){
+    assert.equal(await album.pin({...shot,...patch}),null);
+  }
+});

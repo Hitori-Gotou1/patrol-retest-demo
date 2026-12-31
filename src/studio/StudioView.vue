@@ -26,6 +26,7 @@ import { street, insideShop, fishWindow } from './streetLayout.js';
 import RecordBin from './RecordBin.vue';
 import { records } from './recordCatalog.js';
 import { createAlbum,photoScene } from './album.js';
+import { moon, moonAction, lineFrames, skyFrames, moonLabel, arrival, crossing, onPier, pierPoints } from './moonLayout.js';
 import { dive, diveAction, diveFrames, diveLabel, platform, doors } from './diveLayout.js';
 import { reef, species, specimen } from './reefLayout.js';
 import { createReefBook } from './reefBook.js';
@@ -40,16 +41,18 @@ import './photography.css';
 const SobaMenu=defineAsyncComponent(()=>import('./SobaMenu.vue'));
 const StreetDrinks=defineAsyncComponent(()=>import('./StreetDrinks.vue'));
 const router=useRouter(), route=useRoute();
-const scene=computed(()=>['home','street','coast','cape','voyage','reef','dive'].includes(route.query.scene)?route.query.scene:'stage');
+const scene=computed(()=>['home','street','coast','cape','voyage','reef','dive','moon'].includes(route.query.scene)?route.query.scene:'stage');
 const atHome=computed(()=>scene.value==='home');
 const outside=computed(()=>scene.value==='street');
 const seaside=computed(()=>scene.value==='coast');
 const atCape=computed(()=>scene.value==='cape');
 const atSea=computed(()=>scene.value==='voyage');
 const inReef=computed(()=>scene.value==='reef');
+const inMoon=computed(()=>scene.value==='moon');
+const atPier=ref(false),nearNose=ref(false);
 const inDive=computed(()=>scene.value==='dive');
 const nearGlass=ref(false);
-const onPassage=computed(()=>inDive.value||inReef.value||atSea.value);
+const onPassage=computed(()=>inMoon.value||inDive.value||inReef.value||atSea.value);
 const offshore=computed(()=>onPassage.value||atCape.value);
 const marine=computed(()=>offshore.value||seaside.value);
 const nearBow=ref(false);
@@ -57,6 +60,11 @@ const above=ref(false), ship=reactive({at:0,out:false,running:false});
 const docked=computed(()=>atCape.value&&ship.at===1&&!ship.running);
 const aboard=ref(false);
 const passage=reactive({position:0,running:false,rising:false});
+const canBoardMoon=computed(()=>inDive.value&&passage.position===doors&&!passage.running);
+const arrived=computed(()=>inMoon.value&&passage.position>=arrival);
+const canRepeat=computed(()=>arrived.value&&!atPier.value&&!passage.running);
+const moonControl=computed(()=>moonAction(passage.position,passage.running,train.reduced));
+const moonView=computed(()=>arrived.value?(atPier.value?'start':'view'):(nearNose.value?'start':'nose'));
 const diveControl=computed(()=>diveAction(passage.position,passage.running,train.reduced,passage.rising));
 const canDive=computed(()=>atSea.value&&!passage.running&&passage.position>=moored);
 const book=createReefBook(),sighting=ref('');
@@ -75,8 +83,8 @@ const meal=ref(0), stool=ref(1);
 const draftOrder=ref(null);
 const jackets=new Map([['night',0],['shelf',1],['last',2],['binNight',0],['binSea',1],['binLast',2]]);
 const onStage=computed(()=>scene.value==='stage');
-const place=computed(()=>inDive.value?dive:inReef.value?reef:atSea.value?voyage:atCape.value?cape:seaside.value?coast:atHome.value?home:outside.value?street:stage);
-const title=computed(()=>inDive.value?'萤火号':inReef.value?'海底回廊':atSea.value?'星砂丸':atCape.value?'白灯塔':seaside.value?'海风站':atHome.value?'一里的家':outside.value?'下北泽':'排练室');
+const place=computed(()=>inMoon.value?moon:inDive.value?dive:inReef.value?reef:atSea.value?voyage:atCape.value?cape:seaside.value?coast:atHome.value?home:outside.value?street:stage);
+const title=computed(()=>inMoon.value?'星海列车':inDive.value?'萤火号':inReef.value?'海底回廊':atSea.value?'星砂丸':atCape.value?'白灯塔':seaside.value?'海风站':atHome.value?'一里的家':outside.value?'下北泽':'排练室');
 const roomState=reactive(new Map());
 const custom=ref(false), notes=ref(loadNotes());
 const sketches=[
@@ -248,8 +256,13 @@ const isTrack=id=>tracks.some(t=>t.id===id);
 const included=id=>playing.value.includes(id);
 const full=computed(()=>playing.value.length===tracks.length);
 function commandFor(id){
+  if(inMoon.value)return {
+    lever:canRepeat.value?'再乘一趟':moonControl.value,lights:lighting.value?'开琥珀灯':'换观星灯',
+    chart:'沿途取景',exit:'回萤火号',gate:arrived.value?(atPier.value?'回车厢':'去站台'):'去展望窗',
+    bell:moonControl.value,post:'拍照写明信片'
+  }[id];
   if(inDive.value)return {
-    ballast:diveControl.value,scope:'去前窗',depth:'潜航取景',hatch:'回海底回廊',lights:lighting.value?'开暖灯':'换夜航灯'
+    trainDoor:'登上星海列车',ballast:diveControl.value,scope:'去前窗',depth:'潜航取景',hatch:'回海底回廊',lights:lighting.value?'开暖灯':'换夜航灯'
   }[id];
   if(inReef.value)return id==='sub'?'登上萤火号':id==='lights'?(lighting.value?'看日光潮':'看荧光潮'):id==='hatch'?'回星砂丸':specimen(id)?'拍'+specimen(id).label:'';
   if(atSea.value)return {
@@ -355,6 +368,7 @@ const sailLabel=computed(()=>{
   return position<voyageFrames[2].at?'看尾鳍':'看海面';
 });
 const alternate=computed(()=>{
+  if(inMoon.value)return command.value===moonControl.value?'':moonControl.value;
   if(inDive.value)return focus.value==='ballast'?'':diveControl.value;
   if(inReef.value)return train.reduced?'下一刻':passage.running?'定格潮汐':passage.position===1?'重播潮汐':passage.position?'继续潮汐':'潮汐流动';
   if(atSea.value)return command.value===sailLabel.value?'':sailLabel.value;
@@ -382,7 +396,23 @@ const alternate=computed(()=>{
   if(atHome.value&&focus.value==='closet')return '躲进去';
   return '';
 });
+function rideAgain(){
+  if(!canRepeat.value)return;
+  walk.journey.seek(0);
+  jump('start');
+}
 function alternateAction(){
+  if(inMoon.value){
+    const ring=!passage.running&&(passage.position===arrival||passage.position===1);
+    if(ring){
+      jump('view');
+      if(audioOn.value)sound.cue('shipBell');
+    }
+    moved.value=true;
+    walk.journey.toggle(train.reduced);
+    walk.request();
+    return;
+  }
   if(inReef.value||inDive.value){
     walk.journey.toggle(train.reduced);
     if(inDive.value&&train.reduced)say(diveLabel(passage.position));
@@ -440,7 +470,7 @@ const fromSeat=computed(()=>!!(seaside.value&&seated.value));
 function selectFrame(value){
   if(snapping.value)return;
   if(!fromSeat.value&&!onPassage.value)return freezeTrain(value);
-  walk.journey.seek(value);
+  walk.journey.seek(inMoon.value&&atPier.value?Math.max(arrival,value):value);
   walk.request();
 }
 const cameraLabel=computed(()=>fromSeat.value?'拍车窗':fireworks.value?'拍花火':canFrameFish.value?'拍金鱼':canFrameTrain.value?'拍电车':'取景');
@@ -470,9 +500,14 @@ function trainMotion(){
   if(train.reduced)pauseCoast();
 }
 function onCoast(position,running,rising=false){
+  if(inMoon.value&&!running&&!loading.value&&(passage.running||train.reduced)&&!composing.value){
+    if(position===arrival)say('星见台到了 · 右侧下车');
+    else if(position===crossing)say('星鲸停在月下了 · 可以取景');
+    else if(train.reduced)say(moonLabel(position));
+  }
   if(inDive.value&&passage.running&&!running&&!loading.value){
     if(position===platform&&!rising)say('海月站 · 等你放行');
-    if(position===doors)say('水母下车了 · 可以取景');
+    if(position===doors)say('水母下车了 · 上车或送行');
     if(position===1)say('末班车开走了 · 可以上浮');
   }
   passage.rising=rising;
@@ -708,12 +743,12 @@ async function shoot(postcard=false){
   const lightLabel=raining.value?'海上阵雨':modes.value[lighting.value];
   const aim=inReef.value?walk.sighting():null;
   const subject=aim?.id??'';
-  const location=inDive.value?diveLabel(passage.position,passage.rising):inReef.value?specimen(subject)?.label??'海底回廊':atSea.value?voyageLabel(passage.position):seaside.value?scenery(passage.position):
+  const location=inMoon.value?moonLabel(passage.position):inDive.value?diveLabel(passage.position,passage.rising):inReef.value?specimen(subject)?.label??'海底回廊':atSea.value?voyageLabel(passage.position):seaside.value?scenery(passage.position):
     walk.player.upper?'塔顶':postcard===true?'海边邮筒':'白灯塔';
   const shot={
     pose:{...walk.player}, plush:walk.plush,guitar:walk.guitar, home:atHome.value, street:outside.value, drink:drink.value, disc:disc.value,
     train:train.position, railway:railShot,fish,
-    dive:inDive.value,rising:passage.rising,reef:inReef.value,subject,aim,voyage:atSea.value,coast:seaside.value, journey:passage.position,
+    moon:inMoon.value,dive:inDive.value,rising:passage.rising,reef:inReef.value,subject,aim,voyage:atSea.value,coast:seaside.value, journey:passage.position,
     cape:atCape.value,boat:walk.pilot?.frame,postcard:postcard===true,
     meal:meal.value, stool:stool.value, park:miniature, zoom:miniature?.zoom??zoom.value, format:format.value, rain:raining.value,
     look:lighting.value, open:openBox.value,projector:projector.value,meteor:meteor.value,
@@ -768,6 +803,7 @@ function visit(target){
   syncRain();
   lens(target.park?0:target.zoom,target.format);
   walk.restore(target.pose,look.value,target.open,playing.value,target.rain,projector.value,bay.value,target.plush,target.guitar,target.journey,target.boat);
+  atPier.value=inMoon.value&&onPier(target.pose);
   if(inDive.value&&target.rising)walk.journey.seek(target.journey,true);
   if(target.park)walk.openPark(target.park,true);
   else if(fireworks.value)walk.expose(slow.value);
@@ -982,6 +1018,7 @@ function resume(){
   if(!document.hidden&&!loading.value)walk?.pause(false);
 }
 function jump(id){
+  if(inMoon.value&&pierPoints.includes(id)&&!arrived.value)return;
   walk.leavePark();
   windowOrigin=null;
   walk.teleport(id);
@@ -998,8 +1035,19 @@ function hideInCloset(){
 }
 function act(id,slot){
   if(!id||loading.value)return;
+  if(inMoon.value){
+    if(id==='lever'&&canRepeat.value)rideAgain();
+    else if(id==='lever'||id==='bell')alternateAction();
+    else if(id==='chart')compose();
+    else if(id==='exit')travel('dive');
+    else if(id==='gate')jump(arrived.value?moonView.value:'nose');
+    else if(id==='lights')coastAction(id);
+    else if(id==='post'&&arrived.value)shoot(true);
+    return;
+  }
   if(inDive.value){
-    if(id==='ballast')alternateAction();
+    if(id==='trainDoor'&&canBoardMoon.value)travel('moon');
+    else if(id==='ballast')alternateAction();
     else if(id==='scope')jump('glass');
     else if(id==='depth')compose();
     else if(id==='lights')coastAction(id);
@@ -1147,9 +1195,9 @@ function keydown(e){
     if(e.code==='KeyF'&&skyShot.value&&!snapping.value)holdMeteor(!meteor.value);
     if(fishShot.value&&/^Digit[0-3]$/.test(e.code))portrait(+e.code.at(-1)-1);
     if(inReef.value&&/^Digit[1-4]$/.test(e.code))observe(species[Number(e.code.at(-1))-1].id);
-    if((fromSeat.value||atSea.value||inDive.value)&&!snapping.value){
+    if((fromSeat.value||atSea.value||inDive.value||inMoon.value)&&!snapping.value){
       if(e.code==='Digit0')selectFrame(0);
-      const stop=(inDive.value?diveFrames:atSea.value?voyageFrames:coastStops).find((_,i)=>e.code==='Digit'+(i+1));
+      const stop=(inMoon.value?(atPier.value?skyFrames:lineFrames):inDive.value?diveFrames:atSea.value?voyageFrames:coastStops).find((_,i)=>e.code==='Digit'+(i+1));
       if(stop)selectFrame(stop.at);
     }
     if(railway.value){
@@ -1165,6 +1213,9 @@ function keydown(e){
     if(looking.value)walk.input.cursor();
     else exit();
   }
+  if(e.code==='KeyN'&&canBoardMoon.value)travel('moon');
+  if(e.code==='KeyN'&&canRepeat.value)rideAgain();
+  if(e.code==='KeyV'&&inMoon.value)jump(moonView.value);
   if(e.code==='KeyN'&&inReef.value)travel('dive');
   if(e.code==='KeyV'&&inDive.value)jump(nearGlass.value?'start':'glass');
   if(e.code==='KeyN'&&canDive.value)travel('reef');
@@ -1172,7 +1223,7 @@ function keydown(e){
   if(e.code==='KeyV'&&inReef.value)observe(species[nextAnimal.value].id);
   if(e.code==='KeyN'&&docked.value)travel('voyage');
   if(e.code==='KeyV'&&atSea.value)deckView();
-  if(e.code==='KeyB'&&marine.value)travel(inDive.value?'reef':inReef.value?'voyage':atCape.value?'coast':'cape');
+  if(e.code==='KeyB'&&marine.value)travel(inMoon.value?'dive':inDive.value?'reef':inReef.value?'voyage':atCape.value?'coast':'cape');
   if(e.code==='KeyV'&&atCape.value)goUp();
   if(e.code==='KeyV'&&seaside.value&&seated.value)rideCoast(true);
   if(e.code==='KeyV'&&canLaunch.value)nextBloom();
@@ -1198,7 +1249,7 @@ async function enter(room,lastRoom){
   onTrain(0,false);
   towardRail.value=false;
   sunset.value=false;fishShot.value=null;
-  if(['coast','cape','voyage','reef','dive'].includes(lastRoom))pauseCoast();
+  if(['coast','cape','voyage','reef','dive','moon'].includes(lastRoom))pauseCoast();
   above.value=false;
   aboard.value=false;
   if(lastRoom==='street'){stopRecord();sound.endCue();inShop.value=false;}
@@ -1217,10 +1268,10 @@ async function enter(room,lastRoom){
   const recall=pending&&photoScene(pending)===room&&!pending.wall?pending:null;
   const saved=recall||roomState.get(room);
   const atWindow=room==='street'&&!saved&&route.query.spot==='fish';
-  moved.value=(room==='street'&&atWindow)||(['street','cape','voyage','reef','dive'].includes(room)&&!!saved?.pose);
+  moved.value=(room==='street'&&atWindow)||(['street','cape','voyage','reef','dive','moon'].includes(room)&&!!saved?.pose);
   if(recall)raining.value=recall.rain;
-  const submerged=room==='reef'||room==='dive';
-  const wasSubmerged=lastRoom==='reef'||lastRoom==='dive';
+  const submerged=room==='reef'||room==='dive'||room==='moon';
+  const wasSubmerged=lastRoom==='reef'||lastRoom==='dive'||lastRoom==='moon';
   if(room==='reef'){
     book.load();
     nextAnimal.value=0;
@@ -1228,14 +1279,14 @@ async function enter(room,lastRoom){
   if(submerged)raining.value=false;
   else if(wasSubmerged&&!recall)raining.value=!!saved?.rain;
   if(submerged||wasSubmerged)syncRain();
-  const sameBay=marine.value&&['cape','coast','voyage','reef','dive'].includes(lastRoom);
+  const sameBay=marine.value&&['cape','coast','voyage','reef','dive','moon'].includes(lastRoom);
   lighting.value=saved?.look??(sameBay?lighting.value:0);
   projector.value=atHome.value?validSlide(saved?.projector):0;
   windowOrigin=null;
   bay.value=atHome.value&&!raining.value?bayFrame(saved?.bay):null;
   openBox.value=saved?.open??false;
   seated.value=saved?.pose?.seated??false;
-  const loadingRoom=room==='dive'?import('./dive.js'):room==='reef'?import('./reef.js'):room==='voyage'?import('./voyage.js'):room==='cape'?import('./cape.js'):room==='coast'?import('./coast.js'):room==='home'?import('./home.js'):room==='street'?import('./street.js'):import('./room.js');
+  const loadingRoom=room==='moon'?import('./moon.js'):room==='dive'?import('./dive.js'):room==='reef'?import('./reef.js'):room==='voyage'?import('./voyage.js'):room==='cape'?import('./cape.js'):room==='coast'?import('./coast.js'):room==='home'?import('./home.js'):room==='street'?import('./street.js'):import('./room.js');
   let modules;
   try {
     modules=await Promise.all([import('./walk.js'),loadingRoom,nextTick()]);
@@ -1249,6 +1300,8 @@ async function enter(room,lastRoom){
       canvas:canvas.value,joystick:joystick.value,markers:markers.value,meters:sound.meters,
       action:act,hover,onTrain,onCoast,onSighting:id=>{sighting.value=id;},onBoat,onPark:state=>{park.value=state;},onZoom:value=>{zoom.value=value;},inputChanged,sensitivity:()=>sensitivity.value,focus:id=>{focus.value=id;},
       onPosition:(pose,destination)=>{
+        atPier.value=inMoon.value&&onPier(pose);
+        nearNose.value=inMoon.value&&(destination?destination==='nose':pose.z<-4);
         nearGlass.value=inDive.value&&(destination?destination==='glass':pose.z<-.45);
         nearBow.value=atSea.value&&pose.z< -3.3;
         above.value=!!pose.upper;
@@ -1268,7 +1321,8 @@ async function enter(room,lastRoom){
     });
     const boat=room==='cape'&&lastRoom==='voyage'&&!recall?{at:1}:saved?.boat;
     const surfacing=lastRoom==='reef'&&room==='voyage'&&!saved;
-    walk.enter(buildRoom,place.value,saved?.pose,look.value,openBox.value,playing.value,notes.value,raining.value,atWindow?'fish':surfacing?'bow':'start',projector.value,bay.value,surfacing?moored:saved?.journey,boat);
+    const backToSub=lastRoom==='moon'&&room==='dive'&&!saved;
+    walk.enter(buildRoom,place.value,saved?.pose,look.value,openBox.value,playing.value,notes.value,raining.value,backToSub?'glass':atWindow?'fish':surfacing?'bow':'start',projector.value,bay.value,backToSub?doors:surfacing?moored:saved?.journey,boat);
     if(room==='dive'&&saved?.rising)walk.journey.seek(saved.journey,true);
     if(room==='reef'&&!saved&&!train.reduced&&!document.hidden&&!sheet.value.open){
       walk.journey.toggle(false);
@@ -1309,12 +1363,12 @@ onBeforeUnmount(()=>{
 </script>
 
 <template>
-  <main id="main" class="studio-view" :data-upper="atCape?above:null" :data-dive="inDive?passage.position:null" :data-tide="inReef?passage.position:null" :data-voyage="atSea?passage.position:null" :data-sailing="onPassage?passage.running:atCape?ship.running:null" :data-aboard="seaside?aboard:null" :data-riding="seaside?passage.running:null" :data-bench="bench?true:null" :data-catcher="catcher?true:null" :data-park="park?.view" :data-bay="bay?fireworks:-1" :data-projection="projector" :data-rail="railway||((fromSeat||onPassage)&&composing)" :data-format="format" :style="{'--frame-aspect':aspect}" :data-input="inputMode" :data-locked="locked" :data-scene="scene" :data-shop="inShop" :data-meal="meal" :data-stool="stool" :data-disc="disc" :data-listening="listening" :data-demo="custom" :data-focus="focus" :data-camera="composing" :data-rain="raining" :data-look="look" :data-ready="!loading&&!error" :data-seated="seated" :data-open-box="openBox">
+  <main id="main" class="studio-view" :data-upper="atCape?above:null" :data-moon="inMoon?passage.position:null" :data-pier="inMoon?atPier:null" :data-dive="inDive?passage.position:null" :data-tide="inReef?passage.position:null" :data-voyage="atSea?passage.position:null" :data-sailing="onPassage?passage.running:atCape?ship.running:null" :data-aboard="seaside?aboard:null" :data-riding="seaside?passage.running:null" :data-bench="bench?true:null" :data-catcher="catcher?true:null" :data-park="park?.view" :data-bay="bay?fireworks:-1" :data-projection="projector" :data-rail="railway||((fromSeat||onPassage)&&composing)" :data-format="format" :style="{'--frame-aspect':aspect}" :data-input="inputMode" :data-locked="locked" :data-scene="scene" :data-shop="inShop" :data-meal="meal" :data-stool="stool" :data-disc="disc" :data-listening="listening" :data-demo="custom" :data-focus="focus" :data-camera="composing" :data-rain="raining" :data-look="look" :data-ready="!loading&&!error" :data-seated="seated" :data-open-box="openBox">
     <canvas ref="canvas" :class="{actionable:hoverLabel}" tabindex="0" @wheel="wheelZoom" :aria-label="park?'八拍游乐园。用方向键转头，F 转动，V 乘坐，R 看木马，L 换灯，C 拍照，G 合上。':composing?'取景中。方向键调整视角，滚轮变焦，R 切换比例，G 切换构图线，空格拍照，C 返回漫游。':'3D '+title+'。W A S D 移动，移动鼠标或用方向键转头，F 互动，Q 切换光标后可点击物品，M 导览，C 取景。'"></canvas>
     <GuitarBench v-if="bench" :bench="bench" :desktop="desktop" :print="walk.printBench" @close="closeBench"/>
     <CraneGame v-if="catcher" :game="catcher" :desktop="desktop" :print="walk.printCatcher" @close="closeCatcher"/>
     <PaperPark v-if="park" :park="park" :desktop="desktop" :looking="looking" :busy="snapping" @act="parkAction"/>
-    <Viewfinder v-if="composing" :festival="!!fireworks" :slow="slow" @shutter="shutter" @bloom="nextBloom" :sky="skyShot" :meteor="meteor" @meteor="holdMeteor(!meteor)" :fish="!!fishShot" @portrait="portrait" :voyage="atSea" :reef="inReef" :dive="inDive" :subject="sighting" :coast="fromSeat||onPassage" :train="fromSeat||onPassage?passage:railway?train:null" :next-view="railViews[nextView][0]"
+    <Viewfinder v-if="composing" :pier="atPier" :festival="!!fireworks" :slow="slow" @shutter="shutter" @bloom="nextBloom" :sky="skyShot" :meteor="meteor" @meteor="holdMeteor(!meteor)" :fish="!!fishShot" @portrait="portrait" :voyage="atSea" :reef="inReef" :moon="inMoon" :dive="inDive" :subject="sighting" :coast="fromSeat||onPassage" :train="fromSeat||onPassage?passage:railway?train:null" :next-view="railViews[nextView][0]"
       @seek="selectFrame" @run="runTrain" @view="changeView" v-model:grid="grid" :format="format" @format="lens(zoom,$event)" :desktop="desktop" :looking="looking" :zoom="zoom" :busy="snapping" @zoom="lens" @close="leaveCamera" @shoot="shoot" />
     <div v-show="!loading&&!error" ref="markers" class="studio-markers" aria-hidden="true">
       <span v-for="(label,id) in place.labels" :key="id" hidden :data-id="id" :class="{playing:included(id), current:focus===id, hovered:hoverLabel&&hovered===id}"><i></i></span>
@@ -1323,6 +1377,7 @@ onBeforeUnmount(()=>{
     <div v-if="desktop&&!loading&&!error&&!composing&&!panel" class="studio-aim" :class="{target:command&&!seated}" aria-hidden="true"></div>
     <div class="studio-top">
       <h1 v-if="atHome" class="house-brand"><em>一里的家</em><small>BEDROOM</small></h1>
+      <h1 v-else-if="inMoon" class="house-brand"><em>星海列车</em><small>HOSHIMI</small></h1>
       <h1 v-else-if="inDive" class="house-brand"><em>萤火号</em><small>HOTARU</small></h1>
       <h1 v-else-if="inReef" class="house-brand"><em>海底回廊</em><small>BLUE TUNNEL</small></h1>
       <h1 v-else-if="atSea" class="house-brand"><em>星砂丸</em><small>HOSHIZUNA</small></h1>
@@ -1338,8 +1393,8 @@ onBeforeUnmount(()=>{
         <button v-if="outside" type="button" class="street-train" :disabled="loading||!!error" :aria-label="commandFor('train')" @click="act('train')">
           <svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 11h14M12 3v8M9 14h.1M15 14h.1M8 18l-3 4m11-4 3 4"/></svg><span>电车</span>
         </button>
-        <button v-else type="button" :disabled="loading||!!error" :aria-label="fireworks?'收起花火':atHome&&projector?'关闭星空灯':atHome&&raining?'停雨，恢复原窗景':(marine?'切换时刻，当前':'切换灯光，当前')+modes[lighting]" @click="act('lights')">
-          <svg viewBox="0 0 24 24"><path d="M8 16c0-3-3-3-3-8a7 7 0 0 1 14 0c0 5-3 5-3 8zM9 19h6m-5 3h4M12 15v-5l2-2m-2 2-2-2"/></svg><span>{{ inDive?'舱灯':inReef?'潮光':marine?'昼夜':fireworks?'收起花火':atHome?(projector?'关星灯':'昼夜'):'灯光' }}</span>
+        <button v-else type="button" :disabled="loading||!!error" :aria-label="fireworks?'收起花火':atHome&&projector?'关闭星空灯':atHome&&raining?'停雨，恢复原窗景':(marine&&!inMoon?'切换时刻，当前':'切换灯光，当前')+modes[lighting]" @click="act('lights')">
+          <svg viewBox="0 0 24 24"><path d="M8 16c0-3-3-3-3-8a7 7 0 0 1 14 0c0 5-3 5-3 8zM9 19h6m-5 3h4M12 15v-5l2-2m-2 2-2-2"/></svg><span>{{ inMoon?'车灯':inDive?'舱灯':inReef?'潮光':marine?'昼夜':fireworks?'收起花火':atHome?(projector?'关星灯':'昼夜'):'灯光' }}</span>
         </button>
         <button type="button" :disabled="loading" class="studio-audio" :aria-pressed="audioOn" @click="toggleSound">
           <svg viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3z"/><path v-if="audioOn" d="M16 8q4 4 0 8M19 5q7 7 0 14"/><path v-else d="m17 10 5 5m0-5-5 5"/></svg>{{ preparing?'准备中':audioOn?'静音':'开声' }}
@@ -1351,7 +1406,7 @@ onBeforeUnmount(()=>{
     </div>
     <div v-if="loading||error" class="studio-wait" role="status">
       <b>{{ onStage?'STARRY':title }} <i>★</i></b>
-      <p>{{ error||(inDive?'正在登上萤火号…':inReef?'正在下潜到海底回廊…':atSea?'正在登上星砂丸…':atCape?'正在走向白灯塔…':seaside?'正在走上海风站台…':outside?'正在走进下北泽…':atHome?'正在打开房门…':'正在布置舞台，连接乐器…') }}</p>
+      <p>{{ error||(inMoon?'正在登上星海列车…':inDive?'正在登上萤火号…':inReef?'正在下潜到海底回廊…':atSea?'正在登上星砂丸…':atCape?'正在走向白灯塔…':seaside?'正在走上海风站台…':outside?'正在走进下北泽…':atHome?'正在打开房门…':'正在布置舞台，连接乐器…') }}</p>
       <template v-if="error">
         <button type="button" @click="travel()">{{ onStage?'去一里的家':'回排练室' }}</button>
         <button type="button" @click="retry">重新进入</button>
@@ -1371,8 +1426,14 @@ onBeforeUnmount(()=>{
         <button v-if="atHome||seaside" type="button" class="studio-stroll coast-trip" @click="travel(seaside?'home':'coast')">
           {{ seaside?'回家':'海风站' }}<i v-if="seaside">↗</i><template v-else> ↗</template>
         </button>
-        <button v-if="marine" class="studio-stroll cape-trip" :class="{'coast-trip':offshore}" type="button" aria-keyshortcuts="B" @click="travel(inDive?'reef':inReef?'voyage':atCape?'coast':'cape')">
-          <kbd v-if="desktop">B</kbd>{{ inDive?'回廊':inReef?'回船':atCape?'海风站':'白灯塔' }}<i>↗</i>
+        <button v-if="marine" class="studio-stroll cape-trip" :class="{'coast-trip':offshore}" type="button" aria-keyshortcuts="B" @click="travel(inMoon?'dive':inDive?'reef':inReef?'voyage':atCape?'coast':'cape')">
+          <kbd v-if="desktop">B</kbd>{{ inMoon?'回艇':inDive?'回廊':inReef?'回船':atCape?'海风站':'白灯塔' }}<i>↗</i>
+        </button>
+        <button v-if="canBoardMoon" class="studio-stroll sail-trip moon-trip" type="button" aria-keyshortcuts="N" aria-label="登上星海列车" @click="travel('moon')">
+          <kbd v-if="desktop">N</kbd>上车<i>↗</i>
+        </button>
+        <button v-if="canRepeat" class="studio-stroll sail-trip moon-again" type="button" aria-keyshortcuts="N" aria-label="再乘一趟" @click="rideAgain">
+          <kbd v-if="desktop">N</kbd>重乘
         </button>
         <button v-if="inReef" class="studio-stroll sail-trip dive-trip" type="button" aria-keyshortcuts="N" aria-label="登上萤火号" @click="travel('dive')">
           <kbd v-if="desktop">N</kbd>登艇<i> ↓</i>
@@ -1390,13 +1451,14 @@ onBeforeUnmount(()=>{
           <svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg>
         </button>
         <button v-if="inReef" type="button" class="reef-book" aria-keyshortcuts="I" @click="show('guide')">图鉴 {{ book.count }}/4</button>
-        <button v-else-if="!inDive" type="button" class="studio-rain" :aria-pressed="raining" :aria-label="raining?'停雨':marine?'海上阵雨':outside?'夜雨':'窗外下雨'" @click="weather(!raining)">
+        <button v-else-if="!inDive&&!inMoon" type="button" class="studio-rain" :aria-pressed="raining" :aria-label="raining?'停雨':marine?'海上阵雨':outside?'夜雨':'窗外下雨'" @click="weather(!raining)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15a4.5 4.5 0 0 1 .8-9 6.7 6.7 0 0 1 12.5 2A4 4 0 0 1 20 15M9 13l-2 4m7-4-4 8m8-6-3 6"/></svg>
           <span>{{ raining?'停雨':marine?'阵雨':'夜雨' }}</span>
         </button>
       </div>
       <div class="studio-hints" role="status" aria-live="polite">
         <span v-if="note">{{ note }}</span>
+        <span v-else-if="inMoon&&!moved">{{ desktop?'F 发车 · V 去展望窗 · G 暂停':'点发车柄 · 去展望窗看星门' }}</span>
         <span v-else-if="inDive&&!moved">{{ desktop?'F 操纵杆 · V 去前窗 · G 暂停或继续':'点操纵杆下潜 · 去前窗看海' }}</span>
         <span v-else-if="inReef&&!moved">{{ desktop?'V 换观察点 · C 拍照 · I 图鉴':'拖动看海 · 点取景拍进图鉴' }}</span>
         <span v-else-if="atSea&&!moved&&!passage.position&&!passage.running">{{ desktop?'F 出港 · V 去船头 · G 暂停':'点船舵出港 · 拖动看海' }}</span>
@@ -1426,6 +1488,9 @@ onBeforeUnmount(()=>{
         <i v-for="t in tracks" :key="t.id" :class="{on:included(t.id)}" :style="{'--channel':t.color, '--level':levels[t.id]/100}"></i>
       </button>
       <div class="studio-side" :class="{'with-stars':atHome&&(projector||canLaunch)||seaside&&seated||offshore}">
+        <button v-if="inMoon&&focus!=='gate'" type="button" class="sky-view moon-view" aria-keyshortcuts="V" @click="jump(moonView)">
+          <kbd v-if="desktop">V</kbd>{{ moonView==='start'?'回车厢':moonView==='view'?'去站台':'去展望窗' }}
+        </button>
         <button v-if="inDive" type="button" class="sky-view dive-view" aria-keyshortcuts="V" @click="jump(nearGlass?'start':'glass')">
           <kbd v-if="desktop">V</kbd>{{ nearGlass?'回驾驶位':'去前窗' }}
         </button>
@@ -1459,7 +1524,7 @@ onBeforeUnmount(()=>{
       <div>
         <header><h2 id="studio-sheet-title">{{ panelTitle }}</h2><button type="button" aria-label="关闭面板" autofocus @click="sheet.close()">×</button></header>
         <ReefLog v-if="panel==='guide'" :book="book" @observe="observe"/>
-        <FloorGuide v-else-if="panel==='map'" :reef="inReef" :dive="inDive" :voyage="atSea" :cape="atCape" :seaside="seaside" :home="atHome" :outside="outside" :place="place" :position="position" :desktop="desktop" :sensitivity="sensitivity" @sensitivity="changeSensitivity" @jump="jump" />
+        <FloorGuide :arrived="arrived" v-else-if="panel==='map'" :reef="inReef" :moon="inMoon" :dive="inDive" :voyage="atSea" :cape="atCape" :seaside="seaside" :home="atHome" :outside="outside" :place="place" :position="position" :desktop="desktop" :sensitivity="sensitivity" @sensitivity="changeSensitivity" @jump="jump" />
         <SobaMenu v-else-if="panel==='soba'" :dish="draftOrder.dish" :seat="draftOrder.seat" :drink="drink"
           @order="serve" @drinks="addDrink" />
         <StreetDrinks v-else-if="panel==='drinks'" :drink="drink" :order="draftOrder"

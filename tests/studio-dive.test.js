@@ -11,7 +11,7 @@ test('pilot can walk to the front glass and use each instrument with the reticle
     assert.ok(validDivePose(x,z),id);
     const origin=new Vector3(x,1.51+dive.stageY(z),z);
     const look=new Vector3(0,0,-1).applyEuler(new Euler(pitch,yaw,0,'YXZ'));
-    assert.equal(pick(new Raycaster(origin,look)),({start:'ballast',glass:''})[id]??id,id);
+    assert.equal(pick(new Raycaster(origin,look)),({start:'ballast',glass:'trainDoor'})[id]??id,id);
   }
   const pos={x:0,z:1.12};
   move(pos,0,-8,dive);

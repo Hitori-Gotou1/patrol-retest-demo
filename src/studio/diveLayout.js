@@ -9,13 +9,14 @@ const stops=[.16,platform,.532,doors,.88,1];
 const consoleBlock=[0,-1.765,3.04,.82,1.025];
 export const dive={
   items:{
+    trainDoor:[-.69,-14.34,1.926,.38,2.774],
     ballast:[0,-1.54,.64,.49,1.35],scope:[-.93,-1.72,.62,.38,.58],
     depth:[.93,-1.72,.58,.38,.58],hatch:[0,3.38,2.04,.31,2.69],
     lights:[1.97,1.513,.23,.68,.85]
   },
   bottom:{ballast:0,scope:.71,depth:.71,lights:1.02},
   anchors:{ballast:[0,1.185,-1.51],scope:[-.93,1.056,-1.58],depth:[.93,1.056,-1.58],hatch:[0,1.41,3.23],lights:[1.89,1.43,1.513]},
-  labels:{ballast:'操纵杆',scope:'声呐屏',depth:'深度表',hatch:'回廊舱门',lights:'舱灯'},
+  labels:{trainDoor:'列车门',ballast:'操纵杆',scope:'声呐屏',depth:'深度表',hatch:'回廊舱门',lights:'舱灯'},
   bounds:[-1.65,1.65,-1.09,2.88],
   obstacles:[consoleBlock,[1.98,1.513,.32,.72]],
   stageY:z=>.293*ease(range(-z,.192,.961)),
