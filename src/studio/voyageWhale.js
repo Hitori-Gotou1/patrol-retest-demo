@@ -1,3 +1,4 @@
+import { loft } from './loft.js';
 import * as T from 'three';
 import { seeded } from './coastSky.js';
 import { batch } from './kit.js';
@@ -6,33 +7,6 @@ import { print } from './prints.js';
 const water=-1.72,tau=Math.PI*2;
 const clamp=t=>T.MathUtils.clamp(t,0,1);
 
-// Each section is [along, centre, height, width, lift]. The trunk runs
-// along X. For the flippers and flukes the same sections run across Z.
-function loft(sections,across=0){
-  const verts=[],uv=[],index=[];
-  const steps=sections.length*4,n=40;
-  const curves=[0,1,2,3,4].map(i=>new T.CatmullRomCurve3(
-    sections.map((p,j)=>new T.Vector3(p[i]??0,j,0)),false,'catmullrom',.42));
-  for(let i=0;i<=steps;i++){
-    const [x,offset,h,w,lift]=curves.map(c=>c.getPoint(i/steps).x);
-    for(let j=0;j<=n;j++){
-      const a=tau*(j/n-.25);
-      const y=Math.sin(a)*h,z=Math.cos(a)*w;
-      if(across)verts.push(offset+z,y+lift,x*across);
-      else verts.push(x,y+offset,z);
-      uv.push(i/steps,1-j/n);
-      if(!i||!j)continue;
-      const v=i*(n+1)+j;
-      if(across!==1)index.push(v,v-n-1,v-1,v-1,v-n-1,v-n-2);
-      else index.push(v,v-1,v-n-1,v-1,v-n-2,v-n-1);
-    }
-  }
-  const geometry=new T.BufferGeometry();
-  geometry.setAttribute('position',new T.Float32BufferAttribute(verts,3));
-  geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-  geometry.setIndex(index);geometry.computeVertexNormals();
-  return geometry;
-}
 function skin(c,w,h){
   const rand=seeded(22);
   const g=c.createLinearGradient(0,0,0,h);

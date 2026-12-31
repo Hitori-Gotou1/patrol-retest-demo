@@ -49,7 +49,7 @@ function release(scene) {
   }
 }
 
-export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onTrain, onCoast, onBoat, onPark, action, lost, onMove, onPosition, meters, inputChanged, sensitivity}) {
+export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onSighting, onTrain, onCoast, onBoat, onPark, action, lost, onMove, onPosition, meters, inputChanged, sensitivity}) {
   const context=canvas.getContext('webgl2',{alpha:false, antialias:true, powerPreference:'high-performance'});
   if (!context) throw new Error('WebGL 2 unavailable');
   const renderer=new T.WebGLRenderer({canvas,context});
@@ -229,6 +229,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
       previousView=null;
     }
     renderer.render(scene,camera);
+    if(composing&&room.sighting)onSighting?.(room.sighting(camera)?.id??'');
     if(!composing)projectTargets();
   }
   function projectTargets(){
@@ -453,6 +454,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     if(following)player.upper=true;
     const [,x,z,yaw,pitch]=layout.presets[name];
     Object.assign(player,{x,z,yaw,pitch,seated:false});
+    layout.frameView?.(name,player,width/height);
     // In portrait the lanterns sit closer than the glass. Back up enough
     // to keep both inside the frame when arriving via the map.
     if(name==='fish'&&width<height)player.x-=.47;
@@ -642,6 +644,11 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onT
     openBench:()=>openCloseup(room.bench),printBench:()=>printCloseup(1244,1418),
     leaveCloseup,
     ringBell(){room.ringBell(reduced);request();},
+    sighting(){
+      positionCamera();
+      camera.updateMatrixWorld();
+      return room.sighting?.(camera);
+    },
     get journey(){return room.journey;},
     get pilot(){return room.pilot;},
     get guitar(){return room.bench?.current;},

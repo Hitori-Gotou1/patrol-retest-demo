@@ -248,3 +248,18 @@ test('boat photos store a safe standing pose and a single passage time',async t=
   }
   assert.equal((await album.pin({...shot,journey:Infinity})).journey,0);
 });
+
+test('underwater prints keep the tide and animal without accepting land or ship poses',async t=>{
+  const album=privateAlbum(t);
+  const shot={...photo(),reef:true,home:false,rain:false,subject:'jelly',journey:.489,
+    pose:{x:1.55,z:-.81,yaw:-Math.PI/2,pitch:.132,seated:false}};
+  const entry=await album.pin(shot);
+  assert.equal(entry.reef,true);
+  assert.equal(entry.subject,'jelly');
+  assert.equal(entry.journey,.489);
+  for(const invalid of [{rain:true},{voyage:true},{pose:{...shot.pose,upper:true}},
+    {pose:{...shot.pose,seated:true}},{pose:{...shot.pose,x:-2.08,z:-7.19}}]){
+    assert.equal(await album.pin({...shot,...invalid}),null);
+  }
+  assert.equal((await album.pin({...shot,subject:'invented'})).subject,'');
+});
