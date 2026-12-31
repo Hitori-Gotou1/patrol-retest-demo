@@ -75,6 +75,24 @@ def dive(browser, phone):
     expect(root).to_have_attribute('data-focus', 'ballast')
     hold(0)
     shot('start')
+    if not phone:
+        # Exercise a tap and a reversal between two rendered frames. A
+        # multi-second software GPU stall must not swallow these inputs.
+        for burst in ('vs', 'vv'):
+            p.evaluate("""letters=>{
+                const canvas=document.querySelector('.studio-view canvas')
+                for(const key of letters){
+                    for(const type of ['keydown','keyup']){
+                        canvas.dispatchEvent(new KeyboardEvent(type,{
+                            key,code:'Key'+key.toUpperCase(),bubbles:true,cancelable:true
+                        }))
+                    }
+                }
+            }""", burst)
+            p.wait_for_timeout(970)
+            p.evaluate('()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())))')
+            expect(root).to_have_attribute('data-focus', 'ballast')
+            expect(loc('.dive-view')).to_contain_text('去前窗')
     use('.dive-view', 'v')
     if not phone:
         p.wait_for_timeout(960)

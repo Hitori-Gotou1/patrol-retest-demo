@@ -1248,8 +1248,8 @@ async function enter(room,lastRoom){
     walk??=createWalk({
       canvas:canvas.value,joystick:joystick.value,markers:markers.value,meters:sound.meters,
       action:act,hover,onTrain,onCoast,onSighting:id=>{sighting.value=id;},onBoat,onPark:state=>{park.value=state;},onZoom:value=>{zoom.value=value;},inputChanged,sensitivity:()=>sensitivity.value,focus:id=>{focus.value=id;},
-      onPosition:pose=>{
-        nearGlass.value=inDive.value&&pose.z<-.45;
+      onPosition:(pose,destination)=>{
+        nearGlass.value=inDive.value&&(destination?destination==='glass':pose.z<-.45);
         nearBow.value=atSea.value&&pose.z< -3.3;
         above.value=!!pose.upper;
         aboard.value=seaside.value&&inCar(pose);
