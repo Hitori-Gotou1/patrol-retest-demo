@@ -87,6 +87,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
     request();
   },turn(dx,dy){
     if(!(dx||dy)||drag)return;
+    cancelApproach();
     gaze=null;
     slide=null;
     const gain=.0026*sensitivity()/100/camera.zoom;
@@ -97,6 +98,13 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
     manualMove();
     request();
   }});
+  // A quick tap can begin and end before the next animation frame.
+  // Cancel on input, even if no held key or drag survives until tick().
+  function cancelApproach(){
+    if(!gaze?.destination)return;
+    gaze=null;
+    onPosition?.(player);
+  }
   function manualMove(){
     following=false;
     onMove();
@@ -240,7 +248,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
       return;
     }
     previousView={...player,docked:room.docked};
-    onPosition?.(player);
+    onPosition?.(player,gaze?.destination);
     canvasTarget=player.upper?'down':aim(width/2,height/2);
     // On desktop, only assist just outside a small target, in CSS pixels.
     // A ray stopped by a wall (null) must not search behind it.
@@ -264,6 +272,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
     if(pointer)highlight();
   }
   function lens(value,size){
+    cancelApproach();
     gaze=null;
     slide=null;
     composing=value>0;
@@ -491,6 +500,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
     if(!steps.includes(e.code)&&!arrows.includes(e.code))return;
     e.preventDefault();
     if(e.repeat)return;
+    cancelApproach();
     if(steps.includes(e.code))input.capture();
     held.add(e.code);
     request();
@@ -556,6 +566,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
       request();
       return;
     }
+    cancelApproach();
     player.yaw=drag.yaw-dx*sensitivity;
     player.pitch=clamp(drag.pitch-dy*sensitivity*.78,-1.32,1.17);
     manualMove();
@@ -598,6 +609,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
     const scale=Math.max(stick.radius,Math.hypot(dx,dz));
     stickX=dx/scale;stickZ=dz/scale;
     if(Math.hypot(stickX,stickZ)<.08)stickX=stickZ=0;
+    else cancelApproach();
     joystick.style.setProperty('--dx',stickX*stick.radius+'px');
     joystick.style.setProperty('--dy',stickZ*stick.radius+'px');
     request();
@@ -624,7 +636,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
     drag=pinch=null; tapped=''; held.clear();releaseStick();previous=0;
   }
   function pause(value) {
-    if(value){slide=null;gaze=null;}
+    if(value){cancelApproach();slide=null;gaze=null;}
     if(!value){ride?.resume();closeup?.resume();}
     paused=value;
     input.pause(value||!!closeup);
@@ -713,6 +725,17 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
     },
     weather(on){room.rain.set(on);request();},
     teleport(name) {
+      cancelApproach();
+      const route=!paused&&!reduced&&layout.approach?.(name,player);
+      if(route){
+        resetInput();
+        turnTo(route);
+        // A second press reverses the current journey from this pose.
+        gaze.route=route;
+        gaze.destination=name;
+        onPosition?.(player,name);
+        return;
+      }
       setPose(name);
       // Re-sample street motion after a view that was asleep or behind the map.
       room.animate(reduced?Infinity:performance.now());

@@ -111,3 +111,20 @@ test('only narrow shark presets back away from the glass for the near tail strok
     }
   }
 });
+
+test('both side panels fit the lift view while the centre reticle still returns to the ship',()=>{
+  const {pick}=createTargets(reef);
+  for(const aspect of [390/844,320/568,360/900,1440/900]){
+    const [,x,z,yaw,pitch]=reef.presets.hatch;
+    const p={x,z,yaw,pitch};
+    reef.frameView('hatch',p,aspect);
+    assert.ok(onWalkway(p.x,p.z));
+    const eye=new Vector3(p.x,1.51,p.z);
+    assert.equal(pick(new Raycaster(eye,new Vector3(0,Math.sin(p.pitch),Math.cos(p.pitch)))),'hatch');
+    for(const item of [reef.items.sub,reef.items.lights]){
+      const [cx,cz,w,d]=item;
+      const halfWidth=Math.min(aspect*Math.tan(103*Math.PI/360),Math.max(reef.minHalfWidth,aspect*Math.tan(27*Math.PI/180)));
+      assert.ok((cz-d/2-p.z)*halfWidth>Math.abs(cx)+w/2);
+    }
+  }
+});

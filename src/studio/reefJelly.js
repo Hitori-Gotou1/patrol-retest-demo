@@ -59,11 +59,11 @@ function medusa(){
   return geo;
 }
 
-export function jellyfish(scene){
+export function jellyfish(scene,formation){
   const clock={value:0},night={value:0},geo=medusa(),group=new T.Group();
   scene.add(group);
   // Far to near. Individual bells can sort correctly when walking past.
-  const swarm=[
+  const swarm=formation??[
     [11,3.04,-1.93,.59],[9.34,4.94,3.33,.81],[8,.56,1.68,.64],
     [8.6,2.65,-4.4,.49],[7.24,.92,-2.69,.59],[6.91,4.21,-2.32,.46],
     [6.71,3.25,1.24,.53],[5.91,2.32,-.81,1.04]
@@ -105,7 +105,7 @@ export function jellyfish(scene){
     bell.scale.setScalar(size);
     group.add(bell);return bell;
   });
-  return {jelly:bells.at(-1),swim(t,dark){
+  return {bells,jelly:bells.at(-1),swim(t,dark){
     clock.value=t;night.value=dark;
     bells.forEach((bell,i)=>{
       const [x,y,z]=swarm[i],a=t+i*2.19;

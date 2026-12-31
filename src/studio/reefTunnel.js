@@ -70,6 +70,14 @@ function airlock(k,bulb,mint){
     c.fillStyle=ink;c.fillRect(0,0,w,h);letter(c,'升 降 舱   ↑   星 砂 丸',w/2,74,55,shell);
     letter(c,'W H A L E   B A Y     /     S U R F A C E',w/2,132,23,'#64f7e4','monospace');
   }),Math.PI);
+  box(-1.818,1.44,7.574,.739,1.067,.19,ink);
+  panel(-1.818,1.44,7.472,.667,.99,enamel(340,512,(c,w,h)=>{
+    c.fillStyle='#ffcf69';c.fillRect(0,0,w,h);
+    c.strokeStyle=ink;c.lineWidth=9;c.strokeRect(13,13,w-26,h-26);
+    letter(c,'萤火号',w/2,116,84,ink,'serif');
+    letter(c,'↓',w/2,329,233,ink);
+    letter(c,'海月站',w/2,456,73,ink);
+  }),Math.PI);
   box(1.81,1.44,7.574,.554,.996,.19,ink);
   for(const [y,col] of [[1.69,bulb],[1.22,mint]])rod(1.81,y,7.421,.158,.13,col).rotation.x=turn;
 }

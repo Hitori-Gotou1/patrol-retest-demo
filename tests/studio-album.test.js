@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAlbum } from '../src/studio/album.js';
+import { createAlbum, photoScene } from '../src/studio/album.js';
 import { home } from '../src/studio/homeLayout.js';
 import { stage } from '../src/studio/layout.js';
 
@@ -262,4 +262,20 @@ test('underwater prints keep the tide and animal without accepting land or ship 
     assert.equal(await album.pin({...shot,...invalid}),null);
   }
   assert.equal((await album.pin({...shot,subject:'invented'})).subject,'');
+});
+
+test('submarine prints keep the signal, pose and direction and reject invalid combinations',async t=>{
+  const album=privateAlbum(t);
+  const shot={...photo(),home:false,rain:false,dive:true,journey:.76,rising:true,format:'16:9'};
+  const kept=await album.pin(shot);
+  assert.equal(photoScene(kept),'dive');
+  assert.equal(kept.journey,.76);
+  assert.equal(kept.rising,false);
+  assert.equal(kept.format,'16:9');
+  const up=await album.pin({...shot,journey:.29});
+  assert.equal(up.rising,true);
+  for(const patch of [{reef:true},{voyage:true},{rain:true},{pose:{...shot.pose,z:-1.6}},
+    {pose:{...shot.pose,upper:true}},{pose:{...shot.pose,seated:true}}]){
+    assert.equal(await album.pin({...shot,...patch}),null);
+  }
 });
