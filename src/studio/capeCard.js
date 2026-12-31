@@ -1,8 +1,10 @@
+import { voyageLabel } from './voyageLayout.js';
 import { letter } from './coastArt.js';
 
 // Only the paper adapts to the photograph. Keep the entire exposure, even
 // on portrait screens, and leave space for the message underneath the view.
 export async function printPostcard(shot,message){
+  const title=shot.voyage?'星 砂 丸':'白 灯 塔';
   const photo=new Image();
   photo.src=shot.url;
   await photo.decode();
@@ -28,13 +30,13 @@ export async function printPostcard(shot,message){
   rect(47,47,1106,view+6,blue);
   c.drawImage(photo,50,50,1100,view);
   c.save();c.translate(0,view+50);
-  letter(c,'白 灯 塔',165,104,56,blue,'serif');
-  letter(c,'SHIRO    /    LIGHTHOUSE',485,100,24,blue,'monospace');
+  letter(c,title,165,104,56,blue,'serif');
+  letter(c,shot.voyage?'HOSHIZUNA   /   WHALE BAY':'SHIRO    /    LIGHTHOUSE',485,100,24,blue,'monospace');
   rect(66,130,655,2,sand);
   rect(66,232,655,2,sand);
   c.fillStyle=blue;c.textAlign='left';c.font='600 38px serif';
-  c.fillText(message.trim()||'灯塔亮了，海上也回了一盏灯。',68,201,650);
-  letter(c,'一 里 小 屋     •     海 风 站',236,284,24,red);
+  c.fillText(message.trim()||(shot.voyage?'从鲸见湾，寄一片海给你。':'灯塔亮了，海上也回了一盏灯。'),68,201,650);
+  letter(c,shot.voyage?'一 里 小 屋     •     鲸 见 湾':'一 里 小 屋     •     海 风 站',236,284,24,red);
   letter(c,'A I R    M A I L',587,284,22,blue,'monospace');
 
   // A little perforated, two-colour version of the tower on the stamp.
@@ -48,10 +50,18 @@ export async function printPostcard(shot,message){
   circle(81,96,48,'#ffdf85');
   shape('M12 127L80 110 127 128 198 89V218H12Z','#216981');
   shape('M12 142L66 134 109 158 198 121V218H12Z',blue);
-  shape('M107 179L119 77H144L155 179Z',paper);
-  shape('M114 119L117 96H146L149 119Z',red);
-  rect(109,72,45,8,blue);rect(118,51,27,21,'#fff3a6');
-  shape('M109 51L131 29 154 51Z',red);
+  if(shot.voyage){
+    shape('M33 165Q49 113 87 72Q133 23 166 46Q170 88 95 128L74 172Z','#123450');
+    shape('M165 49Q161 96 66 145Q106 122 165 49Z',paper);
+    shape('M112 89Q66 74 31 122L108 99Z','#153c58');
+    circle(122,78,3.5,paper);
+    for(const [x,y] of [[45,142],[78,158],[29,133],[98,142],[113,131]])circle(x,y,2.5,paper);
+  }else{
+    shape('M107 179L119 77H144L155 179Z',paper);
+    shape('M114 119L117 96H146L149 119Z',red);
+    rect(109,72,45,8,blue);rect(118,51,27,21,'#fff3a6');
+    shape('M109 51L131 29 154 51Z',red);
+  }
   shape('M12 181L54 157 127 148 198 168V218H12Z','#142f46');
   letter(c,'海　風　郵　便',105,202,20,paper);
   c.restore();
@@ -61,9 +71,10 @@ export async function printPostcard(shot,message){
     c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.stroke();c.lineWidth=2;
   }
   for(const y of [-34,34])rect(-94,y,188,3,red);
-  letter(c,'白 灯 塔',0,-51,25,red,'serif');
-  const {at,out}=shot.boat;
-  letter(c,at===1?'靠岸':at===0?'外海':out?'离港':'进港',0,20,48,red,'serif');
+  letter(c,title,0,-51,25,red,'serif');
+  const {at,out}=shot.boat??{};
+  const stamp=shot.voyage?voyageLabel(shot.journey):at===1?'靠岸':at===0?'外海':out?'离港':'进港';
+  letter(c,stamp,0,20,Math.min(48,154/stamp.length),red,'serif');
   letter(c,shot.rain?'RAIN':shot.look?'NIGHT':'SUNSET',0,71,20,red,'monospace');
   for(const y of [-18,0,18])c.stroke(new Path2D('M112 '+y+'q17 -9 34 0t34 0t34 0t34 0'));
   c.restore();

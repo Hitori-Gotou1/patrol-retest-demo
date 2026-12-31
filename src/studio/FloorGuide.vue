@@ -2,19 +2,20 @@
 import { computed } from 'vue';
 
 const props=defineProps({
-  place:Object, home:Boolean, outside:Boolean, seaside:Boolean, cape:Boolean, position:Object,
+  place:Object, home:Boolean, outside:Boolean, seaside:Boolean, voyage:Boolean, cape:Boolean, position:Object,
   desktop:Boolean, sensitivity:{type:Number,default:100},
 });
 defineEmits(['jump','sensitivity']);
 const hint=computed(()=>{
-  if(props.cape)return props.desktop?'F 登塔或下楼，G 引船或定格，V 回到塔顶看船。C 取景，照片能印成明信片。B 返回海风站。':'点灯塔登高，点「引船进港」看星砂丸靠岸。拖动自由转头，点「看船」重新跟随。去邮筒写明信片。';
+  if(props.voyage)return props.desktop?'WASD 走动，F 操作船舵、船钟或海图。G 出港或暂停，到鲸见湾后再按 G 看鲸。V 换到船头，C 取景，B 回白灯塔。':'点船舵出港，可绕过船舵走到甲板。到鲸见湾后点「敲钟看鲸」。点「取景」可拖动时间轴回看。';
+  if(props.cape)return props.desktop?'F 登塔或下楼，G 引船或定格，V 回到塔顶看船。C 取景，照片能印成明信片。靠岸后 N 登船，B 返回海风站。':'点灯塔登高，点「引船进港」看星砂丸靠岸。拖动自由转头，靠岸后可登船。';
   if(props.seaside)return props.desktop?'从两扇车门走进车厢，G 坐窗边发车，V 切换沿途风景。站钟换昼夜，望远镜看海岛。':'点车头上车，点座位发车。站钟换昼夜，望远镜看海岛。沿途照片可以印成车票。';
   if(props.outside)return props.desktop?'金鱼屋按 F 投食、G 换灯、C 拍鱼。唱片店按 F 选碟。面摊按 G 点单。铁道口按 C 拍电车。':'金鱼屋点玻璃投食，点「拍金鱼」定格。唱片行点封套选碟。面摊点红凳入座。铁道口点「拍电车」。';
   if(props.home)return props.desktop?'吉他旁按 G 换漆、试弦。F 玩抓娃娃机。练习本 G 展开乐园。窗边 G 推窗、F 放花火。坐下 G 点星灯。':'去吉他工房换漆、试弦。门边抓娃娃，练习本展开乐园，推窗放花火，坐下点星灯。';
   return props.desktop?'对准音箱按 F 开合奏，对准招牌按 F 换灯光。':'点音箱开合奏，点招牌换灯光。沙发后面的街窗可以看雨。';
 });
-const viewBox=computed(()=>props.cape?'-12 -12 24 24':props.seaside?'-13 -12 24 24':props.outside?'-10 -7.5 20 20':props.home?'-3.1 -3 6.2 6':'-6 -4.7 12 9.4');
-const size=computed(()=>props.cape||props.seaside?[24,24]:props.outside?[20,20]:props.home?[6.2,6]:[12,9.4]);
+const viewBox=computed(()=>props.voyage?'-7 -7 14 14':props.cape?'-12 -12 24 24':props.seaside?'-13 -12 24 24':props.outside?'-10 -7.5 20 20':props.home?'-3.1 -3 6.2 6':'-6 -4.7 12 9.4');
+const size=computed(()=>props.voyage?[14,14]:props.cape||props.seaside?[24,24]:props.outside?[20,20]:props.home?[6.2,6]:[12,9.4]);
 const pointer=computed(()=>{
   const {x,z,yaw}=props.position;
   return 'translate('+x+' '+z+') rotate('+(-yaw*180/Math.PI)+') scale('+(props.home ? .62 : 1)+')';
@@ -30,7 +31,18 @@ function pin(id){
     <p class="guide-legend">点地名直接过去。<span>▲ 你的位置</span></p>
     <div class="studio-jumps" :style="{'aspect-ratio':size[0]+'/'+size[1]}">
       <svg class="studio-plan" :viewBox="viewBox" aria-hidden="true">
-        <g v-if="cape" fill="#976254" stroke="#ffdfac" stroke-width=".085">
+        <g v-if="voyage" fill="#a65c46" stroke="#ffe1ad" stroke-width=".07">
+          <path d="M-7 -7H7V7H-7Z" fill="#0d4656"/>
+          <path v-for="i in 8" :key="i" :d="'M-7 '+(i*1.57-7)+'q1 -.7 2 0t2 0m6 0q1 -.7 2 0t2 0'" fill="none" stroke="#488994"/>
+          <path d="M0 -6.81Q-2.4 -5.58 -2.4 -1V4.8L-1.7 6H1.7L2.4 4.8V-1Q2.4 -5.58 0 -6.81Z"/>
+          <path v-for="i in 9" :key="'board'+i" :d="'M'+(i*.437-2.18)+' -4.67v10'" stroke="#ca8967"/>
+          <path d="M-1.64 .2H1.64V4.1H-1.64Z" fill="#12485a"/>
+          <path d="M-.96 3.91H.96" stroke-width=".25"/>
+          <circle cy="1.1" r=".45" fill="#b76b3d"/>
+          <circle cx="-1.09" cy="-3.71" r=".29" fill="#ffb449"/>
+          <path d="M0 -5.54V-6.3L-.28 -6M0 -6.3L.28 -6" fill="none"/>
+        </g>
+        <g v-else-if="cape" fill="#976254" stroke="#ffdfac" stroke-width=".085">
           <path d="M-12 -12H12V12H-12Z" fill="#104661"/>
           <path v-for="i in 11" :key="i" :d="'M-12 '+(i*2-12)+'q1.5 -.7 3 0t3 0m12 0q1.5 -.7 3 0t3 0'" fill="none" stroke="#4898ad"/>
           <path d="M-2 12V-2.5H-3.8V-10.6H3.8V-2.5H2V12"/>

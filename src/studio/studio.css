@@ -441,15 +441,21 @@ html[data-motion=reduce] .studio-vu{visibility:hidden}
   .studio-shortcuts :is(i,kbd) {display:none}
 }
 @media(max-width:540px) {
-  .studio-view[data-scene=coast] .studio-shortcuts button {font-size:12px;padding-inline:5px}
+  .studio-view:is([data-scene=coast],:has(.sail-trip)) .studio-shortcuts button {font-size:12px;padding-inline:5px}
 }
 @media(max-width:435px) {
-  .studio-view[data-scene=coast] .studio-mix {width:62px;padding:5px}
-  .studio-view[data-scene=coast] .studio-mix span {font-size:0;gap:0}
-  .studio-view[data-scene=coast] .studio-mix svg {display:block;width:16px}
+  .studio-view:is([data-scene=coast],:has(.sail-trip)) .studio-mix {width:62px;padding:5px}
+  .studio-view:is([data-scene=coast],:has(.sail-trip)) .studio-mix span {font-size:0;gap:0}
+  .studio-view:is([data-scene=coast],:has(.sail-trip)) .studio-mix svg {display:block;width:16px}
 }
 @media(max-width:350px) {
-  .studio-view[data-scene=coast] .studio-mix {width:44px}
-  .studio-view[data-scene=coast] .studio-mix span {justify-content:center}
-  .studio-view[data-scene=coast] .studio-mix b {display:none}
+  .studio-view:is([data-scene=coast],:has(.sail-trip)) .studio-mix {width:44px}
+  .studio-view:is([data-scene=coast],:has(.sail-trip)) .studio-mix span {justify-content:center}
+  .studio-view:is([data-scene=coast],:has(.sail-trip)) .studio-mix b {display:none}
+}
+.studio-view[data-scene=voyage] {--accent:#ffdf95;--glass:#10273dea}
+.studio-view[data-scene=voyage] .house-brand em {text-shadow:2px 2px #127875}
+.studio-view .sail-trip {background:#ffe09c;color:#172a40;border-color:#fff0ca}
+@media(max-width:540px) {
+  .studio-view:is([data-scene=voyage],[data-scene=cape])[data-input=touch] .studio-side.with-stars {bottom:calc(var(--bottom) + 86px)}
 }
