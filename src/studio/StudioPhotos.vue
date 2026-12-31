@@ -2,10 +2,25 @@
 import { computed, ref, watch, onBeforeUnmount } from 'vue';
 import { dishes } from './sobaMenu.js';
 
-const props=defineProps({album:Object,shot:Object,slot:Number});
-const emit=defineEmits(['compose','wall']);
+const props=defineProps({album:Object,book:Object,shot:Object,slot:Number});
+const emit=defineEmits(['compose','wall','guide']);
 const {photos,temporary,busy,pin,remove}=props.album;
 const selected=ref(props.slot);
+const collected=ref(false),collecting=ref(false);
+async function collect(){
+  if(collected.value)return emit('guide');
+  const frame=current.value;
+  collecting.value=true;
+  try{
+    await props.book.add(frame);
+    if(current.value===frame){
+      collected.value=true;
+      notice.value=props.book.temporary?'已收录，本次离开页面前请下载观测卡。':'已收入图鉴 · 仅存本机，可下载观测卡。';
+    }
+  }catch{
+    notice.value='缩略图生成失败，仍可保存原片。';
+  }finally{collecting.value=false;}
+}
 const showingShot=ref(!!props.shot);
 const saved=ref('');
 const confirm=ref(false), notice=ref('');
@@ -25,6 +40,7 @@ function clearTicket(){
   printing.value=false;
 }
 watch(current,shot=>{
+  collected.value=false;
   clearTicket();
   greeting.value='';
   if(shot?.postcard)toggleTicket();
@@ -89,7 +105,7 @@ async function takeDown(){
     <template v-if="current">
       <figure :class="{souvenir:ticket}">
         <img class="snapshot" :src="ticket||current.url" :alt="ticket?ticketLabel:current.label+'的无界面照片'">
-        <figcaption v-if="!ticket"><b>{{ current.label }}</b><span>{{ current.voyage?'星砂丸':current.cape?'海岬':current.coast?'海风站':current.street?'夜街':current.home?'一里的家':'STARRY' }} · {{ current.format==='native'?'':current.format+' · ' }}{{ current.zoom.toFixed(1) }}×</span></figcaption>
+        <figcaption v-if="!ticket"><b>{{ current.label }}</b><span>{{ current.reef?'海底回廊':current.voyage?'星砂丸':current.cape?'海岬':current.coast?'海风站':current.street?'夜街':current.home?'一里的家':'STARRY' }} · {{ current.format==='native'?'':current.format+' · ' }}{{ current.zoom.toFixed(1) }}×</span></figcaption>
       </figure>
       <div class="print-tools">
         <template v-if="confirm">
@@ -105,6 +121,9 @@ async function takeDown(){
           <a class="studio-download" :aria-disabled="printing" :href="printing?null:ticket||current.url" :download="(ticket?ticketLabel+'-'+(postcard||current.coast||current.park?current.label:dishes[current.meal].name):current.label)+'.png'">
             {{ printing?'正在印制…':ticket?(postcard?'保存明信片':current.park?'保存票根':'保存纪念券'):'保存照片' }} ↓
           </a>
+          <button v-if="current.reef&&current.subject&&book" type="button" class="ticket-toggle add-species" :disabled="collecting" @click="collect">
+            {{ collecting?'收录中…':collected?'查看图鉴':book.slots[current.subject]?'替换图鉴照片':'收入图鉴' }}
+          </button>
           <button v-if="ticketLabel" class="ticket-toggle" type="button" :disabled="printing" :aria-pressed="!!ticket" @click="toggleTicket">
             {{ ticket?'返回原图':'印'+ticketLabel }}
           </button>
@@ -115,7 +134,7 @@ async function takeDown(){
           </template>
           <button v-else type="button" class="remove-print" @click="confirm=true">从墙上取下</button>
           <button type="button" class="view-album" @click="choose(-1)">相册 · {{ photos.length }}/6</button>
-          <p role="status">{{ notice || (postcard?(ticket?'请下载留存题字，照片墙只保留原图和机位。':mounted?'原片已挂在家里。回到机位时，船也会停在原处。':'题字只在本机印制，最多 18 字。'):ticket?'纪念券可单独保存，照片墙保留原图。':showingShot?(mounted?'已挂在房门旁 · 0'+(mounted.slot+1):photos.length===6?'墙已挂满，可去相册取下一张':'可长按保存，或挂到一里的房间。'):current.coast?'回到机位会停在这段海岸，退出取景后可继续漫游。':current.park?'回到机位会保留当时的八拍，不会改动现在的小样。':current.bay?.style?'回到机位，花火的位置和曝光方式会一起恢复。':current.meteor?'回到原机位，流星也会停在同一处。':current.projector?'回到原机位，星空灯会亮起拍照时的图案。':current.fish?'回到拍照的瞬间，保留鱼的位置和缸灯。':current.railway?'回到拍照时的机位，电车停在按下快门的那一刻。':'回到拍照时的位置、光线和天气。') }}</p>
+          <p role="status">{{ notice || (current.reef&&!current.subject?'取景时选一种动物，把它放在画面中央，就能收入图鉴。':postcard?(ticket?'请下载留存题字，照片墙只保留原图和机位。':mounted?'原片已挂在家里。回到机位时，船也会停在原处。':'题字只在本机印制，最多 18 字。'):ticket?'纪念券可单独保存，照片墙保留原图。':showingShot?(mounted?'已挂在房门旁 · 0'+(mounted.slot+1):photos.length===6?'墙已挂满，可去相册取下一张':'可长按保存，或挂到一里的房间。'):current.coast?'回到机位会停在这段海岸，退出取景后可继续漫游。':current.park?'回到机位会保留当时的八拍，不会改动现在的小样。':current.bay?.style?'回到机位，花火的位置和曝光方式会一起恢复。':current.meteor?'回到原机位，流星也会停在同一处。':current.projector?'回到原机位，星空灯会亮起拍照时的图案。':current.fish?'回到拍照的瞬间，保留鱼的位置和缸灯。':current.railway?'回到拍照时的机位，电车停在按下快门的那一刻。':'回到拍照时的位置、光线和天气。') }}</p>
         </template>
       </div>
     </template>

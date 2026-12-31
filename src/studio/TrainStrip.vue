@@ -1,30 +1,37 @@
 <script setup>
 import { computed, ref } from 'vue';
+import { species, reefSeconds } from './reefLayout.js';
 import { voyageSeconds, voyageFrames } from './voyageLayout.js';
 import { coastSeconds, coastStops } from './coastLayout.js';
 import { crossingSeconds, trainFrames } from './trainRide.js';
 
-const props=defineProps({train:Object,coast:Boolean,voyage:Boolean,desktop:Boolean,nextView:String});
+const props=defineProps({train:Object,coast:Boolean,reef:Boolean,subject:String,voyage:Boolean,desktop:Boolean,nextView:String});
 defineEmits(['seek','run','view']);
 const folded=ref(false);
 const action=computed(()=>props.train.reduced?'切换':props.train.running?'定格':
   props.train.position===1?'重播':props.train.position?'继续':'发车');
-const frames=computed(()=>props.voyage?voyageFrames:props.coast?coastStops:trainFrames);
-const seconds=computed(()=>(props.train.position*(props.voyage?voyageSeconds:props.coast?coastSeconds:crossingSeconds)).toFixed(2));
+const frames=computed(()=>props.reef?[]:props.voyage?voyageFrames:props.coast?coastStops:trainFrames);
+const seconds=computed(()=>(props.train.position*(props.reef?reefSeconds:props.voyage?voyageSeconds:props.coast?coastSeconds:crossingSeconds)).toFixed(2));
 </script>
 
 <template>
-  <div class="train-strip" :class="{folded,'coast-strip':coast}" role="group" :aria-label="voyage?'星砂丸航程取景':coast?'海风号沿途取景':'末班车取景'">
+  <div class="train-strip" :class="{folded,'coast-strip':coast}" role="group" :aria-label="reef?'海底回廊取景':voyage?'星砂丸航程取景':coast?'海风号沿途取景':'末班车取景'">
     <div class="rail-line">
       <button type="button" class="train-fold" :aria-expanded="!folded" @click="folded=!folded">
-        {{ voyage?'星砂丸':coast?'海风号':'末班车' }} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>
+        {{ reef?'潮汐':voyage?'星砂丸':coast?'海风号':'末班车' }} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>
       </button>
-      <input type="range" :aria-label="voyage?'航程位置':coast?'沿途位置':'电车位置'" min="0" max="1000" step="1"
+      <input type="range" :aria-label="reef?'潮汐位置':voyage?'航程位置':coast?'沿途位置':'电车位置'" min="0" max="1000" step="1"
         :value="Math.round(train.position*1000)" :aria-valuetext="seconds+' 秒'"
         :style="{'--pass':100*train.position+'%'}" @input="$emit('seek',+$event.target.value/1000)">
       <span>{{ seconds }} s</span>
     </div>
-    <button v-if="coast" type="button" class="train-view" aria-keyshortcuts="0" :aria-pressed="!train.position||(!voyage&&train.position===1)" @click="$emit('seek',0)"><kbd v-if="desktop">0</kbd>{{ voyage?'港口':'站台' }}</button>
+    <template v-if="reef">
+      <button v-for="({id,label},i) in species" :key="id" type="button" :data-subject="id"
+        :aria-keyshortcuts="String(i+1)" :aria-pressed="subject===id" @click="$emit('view',id)">
+        <kbd v-if="desktop">{{ i+1 }}</kbd>{{ label }}
+      </button>
+    </template>
+    <button v-else-if="coast" type="button" class="train-view" aria-keyshortcuts="0" :aria-pressed="!train.position||(!voyage&&train.position===1)" @click="$emit('seek',0)"><kbd v-if="desktop">0</kbd>{{ voyage?'港口':'站台' }}</button>
     <button v-else type="button" class="train-run" aria-keyshortcuts="F" @click="$emit('run')">
       <kbd v-if="desktop">F</kbd>
       <svg v-else viewBox="0 0 24 24" aria-hidden="true">
