@@ -292,3 +292,19 @@ test('a star train photo can only put the visitor on the platform after arrival'
     assert.equal(await album.pin({...shot,...patch}),null);
   }
 });
+
+test('a sky photo preserves flight, viewpoint and chimes, and rejects impossible combinations',async t=>{
+  const album=privateAlbum(t);
+  const pose={x:-12,z:6,yaw:2,pitch:-.05,seated:false,alt:24,beat:2.4,rings:5,front:true};
+  const shot={...photo(),home:false,rain:false,soar:true,pose};
+  const kept=await album.pin(shot);
+  assert.equal(photoScene(kept),'soar');
+  assert.deepEqual(kept.pose,pose);
+  for(const fields of [{alt:31},{alt:NaN},{beat:-1},{beat:2*Math.PI},{rings:8},{rings:1.5},
+    {front:1},{x:81,z:82},{upper:true},{seated:true}]){
+    assert.equal(await album.pin({...shot,pose:{...pose,...fields}}),null);
+  }
+  for(const patch of [{moon:true},{dive:true},{home:true},{rain:true}]){
+    assert.equal(await album.pin({...shot,...patch}),null);
+  }
+});

@@ -28,8 +28,8 @@ const clips=computed(()=>Array.from({length:6},(_,i)=>photos.value.find(item=>it
 const current=computed(()=>showingShot.value?props.shot:clips.value[selected.value]);
 const mounted=computed(()=>photos.value.find(item=>item.stamp===saved.value));
 const greeting=ref(''), ticket=ref(''), printing=ref(false);
-const postcard=computed(()=>current.value?.moon||current.value?.cape||current.value?.voyage);
-const ticketLabel=computed(()=>current.value?.moon?'星海明信片':current.value?.dive?'潜航纪念券':current.value?.voyage?'观鲸明信片':current.value?.cape?'海岬明信片':current.value?.coast?'沿海一日券':current.value?.park?'游乐园票根':
+const postcard=computed(()=>current.value?.soar||current.value?.moon||current.value?.cape||current.value?.voyage);
+const ticketLabel=computed(()=>current.value?.soar?'云海明信片':current.value?.moon?'星海明信片':current.value?.dive?'潜航纪念券':current.value?.voyage?'观鲸明信片':current.value?.cape?'海岬明信片':current.value?.coast?'沿海一日券':current.value?.park?'游乐园票根':
   current.value?.street&&current.value.pose.seated&&dishes[current.value.meal]?'夜食纪念券':'');
 let revision=0, refresh;
 function clearTicket(){
@@ -65,7 +65,7 @@ async function renderTicket(token){
   notice.value='';
   try{
     const render=shot.dive?(await import('./diveTicket.js')).printDiveTicket:
-      shot.moon||shot.cape||shot.voyage?(await import('./capeCard.js')).printPostcard:
+      shot.soar||shot.moon||shot.cape||shot.voyage?(await import('./capeCard.js')).printPostcard:
       shot.coast?(await import('./coastTicket.js')).printCoastTicket:shot.park?(await import('./parkTicket.js')).printParkTicket:
       (await import('./sobaTicket.js')).printSobaTicket;
     const blob=await render(shot,greeting.value);
@@ -106,7 +106,7 @@ async function takeDown(){
     <template v-if="current">
       <figure :class="{souvenir:ticket}">
         <img class="snapshot" :src="ticket||current.url" :alt="ticket?ticketLabel:current.label+'的无界面照片'">
-        <figcaption v-if="!ticket"><b>{{ current.label }}</b><span>{{ current.moon?'星海列车':current.dive?'萤火号':current.reef?'海底回廊':current.voyage?'星砂丸':current.cape?'海岬':current.coast?'海风站':current.street?'夜街':current.home?'一里的家':'STARRY' }} · {{ current.format==='native'?'':current.format+' · ' }}{{ current.zoom.toFixed(1) }}×</span></figcaption>
+        <figcaption v-if="!ticket"><b>{{ current.label }}</b><span>{{ current.soar?'风铃群岛':current.moon?'星海列车':current.dive?'萤火号':current.reef?'海底回廊':current.voyage?'星砂丸':current.cape?'海岬':current.coast?'海风站':current.street?'夜街':current.home?'一里的家':'STARRY' }} · {{ current.format==='native'?'':current.format+' · ' }}{{ current.zoom.toFixed(1) }}×</span></figcaption>
       </figure>
       <div class="print-tools">
         <template v-if="confirm">
@@ -117,7 +117,7 @@ async function takeDown(){
         <template v-else>
           <label v-if="postcard" class="cape-note">
             写一句话
-            <input v-model="greeting" maxlength="18" :placeholder="current.moon?'下一站是月亮，鲸在等你。':current.voyage?'从鲸见湾，寄一片海给你。':'灯塔亮了，海上也回了一盏灯。'" @keydown.enter="!$event.isComposing&&!printing&&!ticket&&toggleTicket()">
+            <input v-model="greeting" maxlength="18" :placeholder="current.soar?'风穿过云海，把铃声捎给你。':current.moon?'下一站是月亮，鲸在等你。':current.voyage?'从鲸见湾，寄一片海给你。':'灯塔亮了，海上也回了一盏灯。'" @keydown.enter="!$event.isComposing&&!printing&&!ticket&&toggleTicket()">
           </label>
           <a class="studio-download" :aria-disabled="printing" :href="printing?null:ticket||current.url" :download="(ticket?ticketLabel+'-'+(postcard||current.dive||current.coast||current.park?current.label:dishes[current.meal].name):current.label)+'.png'">
             {{ printing?'正在印制…':ticket?(postcard?'保存明信片':current.park?'保存票根':'保存纪念券'):'保存照片' }} ↓

@@ -101,7 +101,8 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
   // A quick tap can begin and end before the next animation frame.
   // Cancel on input, even if no held key or drag survives until tick().
   function cancelApproach(){
-    if(!gaze?.destination)return;
+    if(!gaze?.destination&&!room?.flight?.destination)return;
+    room?.flight?.cancel();
     gaze=null;
     onPosition?.(player);
   }
@@ -126,6 +127,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
     layout=next;
     ({all,pick}=createTargets(layout));
     markerNodes=new Map([...markers.children].map(el=>[el.dataset.id,el]));
+    for(const key of ['alt','beat','rings','front'])delete player[key];
     setPose(initialPoint);
     if (previousPose) Object.assign(player, previousPose);
     if(journey)room.journey?.seek(journey);
@@ -148,7 +150,9 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
     if(player.upper||room.journey&&player.seated)return '';
     cursor.set(x/width*2-1,1-y/height*2);
     raycaster.setFromCamera(cursor,camera);
+    if(room.flight)return room.flight.pick(raycaster.ray,player);
     const target=pick(raycaster);
+    if(target===''&&room.pickWhale?.(raycaster.ray))return 'whale';
     if(room.canPick&&!room.canPick(target))return '';
     return target===''&&room.pickBoat?.(raycaster.ray)?'ferry':target;
   }
@@ -168,6 +172,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
     hover(id,slotFor(id),pointer.x,pointer.y);
   }
   function positionCamera(){
+    if(room.flight)return room.flight.pose(camera,player);
     const seatHeight=layout.seats&&player.z===layout.seat.z ? 1.3 : layout.seatHeight??1.04;
     camera.position.set(player.x,(player.seated?seatHeight:1.51)+(player.upper?layout.gallery.height:layout.stageY(player.z)),player.z);
     camera.rotation.set(player.pitch,player.yaw,0,'YXZ');
@@ -243,13 +248,13 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
   }
   function projectTargets(){
     // Project the markers only if the camera moved, not on every audio pulse.
-    if(previousView && previousView.x===player.x && previousView.z===player.z &&
+    if(!room.flight&&previousView && previousView.whaleReady===room.whaleReady && previousView.x===player.x && previousView.z===player.z &&
        previousView.yaw===player.yaw && previousView.pitch===player.pitch &&
        previousView.docked===room.docked&&previousView.upper===player.upper&&previousView.seated===player.seated) {
       return;
     }
-    previousView={...player,docked:room.docked};
-    onPosition?.(player,gaze?.destination);
+    previousView={...player,docked:room.docked,whaleReady:room.whaleReady};
+    onPosition?.(player,room.flight?.destination||gaze?.destination);
     canvasTarget=player.upper?'down':aim(width/2,height/2);
     // On desktop, only assist just outside a small target, in CSS pixels.
     // A ray stopped by a wall (null) must not search behind it.
@@ -278,6 +283,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
     slide=null;
     composing=value>0;
     if(composing)following=false;
+    if(composing&&room.flight)room.animate(Infinity);
     room.rain.freeze?.(composing);
     if(!composing){room.crane?.decorate();room.bench?.decorate();}
     camera.zoom=composing?value:1;
@@ -356,7 +362,8 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
       if(animating||walking)request();
       return;
     }
-    if(walking||drag?.moved){slide=null;gaze=null;}
+    if(walking||drag?.moved){slide=null;gaze=null;room.flight?.cancel();}
+    const gliding=room.flight?.advance(player,now,reduced);
     if(gaze){
       const t=reduced?1:T.MathUtils.smootherstep(now-gaze.start,0,gaze.route?.duration??785);
       player.yaw=gaze.yaw+gaze.turn*t;
@@ -365,7 +372,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
       if(t===1)gaze=null;
     }
     const sliding=!!slide;
-    const active=walking||!!drag?.moved||!!turnTimer||sliding||!!gaze||!!room.journey?.running||!!room.pilot?.running;
+    const active=!!gliding||walking||!!drag?.moved||!!turnTimer||sliding||!!gaze||!!room.journey?.running||!!room.pilot?.running;
     if (walking) {
       player.yaw+=turn*dt*1.85;
       player.pitch=clamp(player.pitch+tilt*dt*1.22,-1.32,1.17);
@@ -374,7 +381,8 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
         const fast=key('ShiftLeft')||key('ShiftRight');
         const step=dt*(fast?4.15:2.56)/Math.max(1,Math.hypot(forward,side));
         const sin=Math.sin(player.yaw),cos=Math.cos(player.yaw);
-        move(player,(cos*side-sin*forward)*step,(-cos*forward-sin*side)*step,player.upper?layout.gallery:(room.footing??layout));
+        if(room.flight)room.flight.steer(player,side,forward,dt*(fast?39:22));
+        else move(player,(cos*side-sin*forward)*step,(-cos*forward-sin*side)*step,player.upper?layout.gallery:(room.footing??layout));
       }
       manualMove();
     }
@@ -384,7 +392,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
     const animating=room.animate(reduced?Infinity:now);
     room.react?.(audio);
     draw(now);
-    if(walking||animating||wet||sliding||gaze) request();
+    if(walking||animating||wet||sliding||gaze||gliding) request();
     else {
       previous=0;
       // Share a single nonblocking repaint budget. A window outside the
@@ -464,6 +472,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
     if(following)player.upper=true;
     const [,x,z,yaw,pitch]=layout.presets[name];
     Object.assign(player,{x,z,yaw,pitch,seated:false});
+    layout.arrive?.(name,player);
     layout.frameView?.(name,player,width/height);
     // In portrait the lanterns sit closer than the glass. Back up enough
     // to keep both inside the frame when arriving via the map.
@@ -631,6 +640,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
     listen(joystick,type,e=>{if(e.pointerId===stick?.id) releaseStick();});
   }
   function resetInput(){
+    if(room?.flight?.destination)cancelApproach();
     input.reset();
     finishTurn();
     clearHover();
@@ -656,6 +666,23 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
     openCatcher:()=>openCloseup(room.crane),printCatcher:()=>printCloseup(1200,1200),
     openBench:()=>openCloseup(room.bench),printBench:()=>printCloseup(1244,1418),
     leaveCloseup,
+    flyTo(id){
+      if(room.flight.destination)room.flight.cancel();
+      else room.flight.go(player,id,reduced);
+      onPosition?.(player,room.flight.destination);
+      request();
+    },
+    switchView(){
+      player.front=!player.front;
+      onPosition?.(player,room.flight.destination);
+      request();
+    },
+    chime(){
+      const item=room.flight.strike(player,performance.now(),reduced);
+      onPosition?.(player,room.flight.destination);
+      request();
+      return item;
+    },
     ringBell(){room.ringBell(reduced);request();},
     sighting(){
       positionCamera();
@@ -750,7 +777,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
       try {
         // Hold a reproducible exposure if the shutter is pressed during dusk.
         if(room.journey||room.pilot)room.rain.advance(Infinity,true);
-        room.animate(reduced||room.journey||room.pilot?Infinity:performance.now());
+        room.animate(reduced||room.journey||room.pilot||room.flight?Infinity:performance.now());
         draw();
         return new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
       } finally {

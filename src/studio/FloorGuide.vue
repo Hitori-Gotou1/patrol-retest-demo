@@ -1,14 +1,16 @@
 <script setup>
+import { byId } from './soarLayout.js';
 import { pierPoints } from './moonLayout.js';
 import { computed } from 'vue';
 
 const props=defineProps({
-  place:Object, home:Boolean, outside:Boolean, seaside:Boolean, moon:Boolean, arrived:Boolean, dive:Boolean, reef:Boolean, voyage:Boolean, cape:Boolean, position:Object,
+  place:Object, home:Boolean, outside:Boolean, seaside:Boolean, soar:Boolean, moon:Boolean, arrived:Boolean, dive:Boolean, reef:Boolean, voyage:Boolean, cape:Boolean, position:Object,
   desktop:Boolean, sensitivity:{type:Number,default:100},
 });
 defineEmits(['jump','sensitivity']);
 const hint=computed(()=>{
-  if(props.moon)return props.desktop?'G 发车或暂停，V 去展望窗。到站后 V 去站台，G 唤鲸，再按 G 送行。C 取景，0 至 3 选景。车内 N 重乘，B 回萤火号。':'点发车柄，去展望窗看星门。到站后从右侧下车，点钟唤鲸。星鲸停下时取景，可印明信片。回车厢后可以重乘。';
+  if(props.soar)return props.desktop?'W 前飞，抬头爬升，低头下降。G 领航或停下，V 换视角，F 敲铃。集齐三铃后去望虹湾，B 回站。':'左手推摇杆前飞，右手上划抬头爬升，下划低头下降。点「飞往」领航，转向即可接手。点亮三枚风铃，再去望虹湾。';
+  if(props.moon)return props.desktop?'G 发车或暂停，V 去展望窗。到站后 V 去站台，G 唤鲸，N 乘鲸或 G 送行。C 取景，0 至 3 选景。车内 N 重乘，B 回萤火号。':'点发车柄，去展望窗看星门。到站后从右侧下车，点钟唤鲸。星鲸停下时点它乘鲸，或取景印明信片。回车厢后可以重乘。';
   if(props.dive)return props.desktop?'F 操纵杆下潜，V 在前窗和驾驶位之间切换，G 随时暂停或继续。到站 G 接车，开门后 N 上车或 G 送行，再按 G 上浮。C 取景，0 至 3 选景。B 回回廊。':'点操纵杆下潜，点「去前窗」看海。到海月站后接车，等水母下车后上车或送行。点深度表选景拍照，后舱门通往回廊。';
   if(props.reef)return props.desktop?'F 对准观察牌拍照，V 换观察点。G 流动或定格，C 取景时按 1 至 4 换动物，空格拍照。I 看图鉴，N 登艇，B 回船。':'点观察牌拍照，点「取景」后选动物，拖动潮汐条，拍照后可收入图鉴。升降舱回船，点「登艇」去萤火号。';
   if(props.voyage)return props.desktop?'WASD 走动，F 操作船舵、船钟或海图。G 出港或暂停，到鲸见湾后 G 看鲸，N 下潜。V 换到船头，C 取景，B 回白灯塔。':'点船舵出港，可绕过船舵走到甲板。到鲸见湾后可敲钟看鲸或下潜。点「取景」可拖动时间轴回看。';
@@ -21,11 +23,11 @@ const hint=computed(()=>{
 const points=computed(()=>props.moon&&!props.arrived
   ?Object.fromEntries(Object.entries(props.place.presets).filter(([id])=>!pierPoints.includes(id)))
   :props.place.presets);
-const viewBox=computed(()=>props.moon?'-5 -7 16 14':props.dive?'-4.5 -4.5 9 9':props.reef?'-9 -9 18 18':props.voyage?'-7 -7 14 14':props.cape?'-12 -12 24 24':props.seaside?'-13 -12 24 24':props.outside?'-10 -7.5 20 20':props.home?'-3.1 -3 6.2 6':'-6 -4.7 12 9.4');
-const size=computed(()=>props.moon?[16,14]:props.dive?[9,9]:props.reef?[18,18]:props.voyage?[14,14]:props.cape||props.seaside?[24,24]:props.outside?[20,20]:props.home?[6.2,6]:[12,9.4]);
+const viewBox=computed(()=>props.soar?'-105 -105 210 210':props.moon?'-5 -7 16 14':props.dive?'-4.5 -4.5 9 9':props.reef?'-9 -9 18 18':props.voyage?'-7 -7 14 14':props.cape?'-12 -12 24 24':props.seaside?'-13 -12 24 24':props.outside?'-10 -7.5 20 20':props.home?'-3.1 -3 6.2 6':'-6 -4.7 12 9.4');
+const size=computed(()=>props.soar?[210,210]:props.moon?[16,14]:props.dive?[9,9]:props.reef?[18,18]:props.voyage?[14,14]:props.cape||props.seaside?[24,24]:props.outside?[20,20]:props.home?[6.2,6]:[12,9.4]);
 const pointer=computed(()=>{
   const {x,z,yaw}=props.position;
-  return 'translate('+x+' '+z+') rotate('+(-yaw*180/Math.PI)+') scale('+(props.home ? .62 : 1)+')';
+  return 'translate('+x+' '+z+') rotate('+(-yaw*180/Math.PI)+') scale('+(props.soar ? 22 : props.home ? .62 : 1)+')';
 });
 function pin(id){
   const [x,z]=props.place.landmarks[id];
@@ -38,7 +40,14 @@ function pin(id){
     <p class="guide-legend">点地名直接过去。<span>▲ 你的位置</span></p>
     <div class="studio-jumps" :style="{'aspect-ratio':size[0]+'/'+size[1]}">
       <svg class="studio-plan" :viewBox="viewBox" aria-hidden="true">
-        <g v-if="moon" fill="#15444b" stroke="#ffda92" stroke-width=".089">
+        <g v-if="soar" stroke="#ffdfaa" stroke-width="1.1">
+          <circle r="83" fill="#234167"/>
+          <circle r="50" fill="none" stroke-dasharray="3 3" opacity=".55"/>
+          <path d="M-37 -63L40 -60L53 48L0 69Z" fill="none" stroke-dasharray="5 3"/>
+          <path d="M-34 -18A34 34 0 0 1 34 -18" stroke="#ff9492" stroke-width="4" fill="none"/>
+          <path d="M-29 -18A29 29 0 0 1 29 -18" stroke="#91ffeb" stroke-width="4" fill="none"/>
+        </g>
+        <g v-else-if="moon" fill="#15444b" stroke="#ffda92" stroke-width=".089">
           <g :opacity="arrived?1:.27">
             <rect x="1.55" y="-6.1" width="7.55" height="12.2" fill="#695064" rx=".18"/>
             <path d="M2 -5.8H8.8V5.7H2M2.1 5.7V-5.8" fill="none"/>
@@ -156,13 +165,13 @@ function pin(id){
           <rect x="-.8" y="4.23" width="1.6" height=".24" fill="#85d9b4"/>
         </g>
       </svg>
-      <svg class="studio-plan heading" :viewBox="viewBox" aria-hidden="true">
+      <svg class="studio-plan heading" :class="{airborne:soar}" :viewBox="viewBox" aria-hidden="true">
         <g v-if="position">
-          <circle :cx="position.x" :cy="position.z" :r="home ? .25 : .45" fill="#fff58922" stroke="#ffde77" stroke-width=".03"/>
+          <circle :cx="position.x" :cy="position.z" :r="soar ? 10 : home ? .25 : .45" fill="#fff58922" stroke="#ffde77" stroke-width=".03"/>
           <path :transform="pointer" d="M0-.38 .25.26 0 .14 -.25.26Z" fill="#ffdd68" stroke="#20142b" stroke-width=".05"/>
         </g>
       </svg>
-      <button v-for="(point,id) in points" :key="id" type="button" :style="pin(id)" :data-point="id" @click="$emit('jump',id)"><span>{{ point[0] }}</span></button>
+      <button v-for="(point,id) in points" :key="id" type="button" :style="pin(id)" :data-point="id" @click="$emit('jump',id)"><span><i v-if="soar && (position?.rings & byId(id)?.bit)" aria-label="已敲响">✓ </i>{{ point[0] }}</span></button>
     </div>
     <p>{{ hint }}<template v-if="!desktop">点「取景」可变焦、换比例。</template></p>
     <section v-if="desktop" class="guide-keys" aria-label="键鼠操作">
@@ -200,6 +209,7 @@ function pin(id){
   background:linear-gradient(#ffe2a90c 1px,transparent 1px),linear-gradient(90deg,#ffe2a90c 1px,transparent 1px),#32253d;
   background-size:17px 17px;border:1px solid #76566a;border-radius:4px}
 .studio-plan.heading{position:absolute;inset:0;z-index:1;pointer-events:none}
+.studio-plan.airborne{z-index:0}
 .studio-plan{display:block;width:100%;height:auto}
 /* Keep centering independent of the shared button press transform. */
 .studio-view .studio-jumps button{background:transparent;border:none;padding:0;position:absolute;translate:-50% -50%;color:#fff3d8}

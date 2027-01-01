@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { moon, closedCoach, createMoonRide, railFrame, arrival } from './moonLayout.js';
+import { moon, closedCoach, createMoonRide, railFrame, arrival, crossing, onPier } from './moonLayout.js';
 import { buildLine } from './moonLine.js';
 import { skyDome } from './moonSky.js';
 import { starWhale } from './moonWhale.js';
@@ -19,9 +19,12 @@ export function buildRoom(scene,_onTrain,report){
   let t=0,distance=0,prev=null,look=0,goal=0,last=0;
   const journey=createMoonRide(value=>{t=value;},report);
   journey.seek(0);
+  const whaleTarget=new T.Box3(new T.Vector3(-1.47,2.54,-22.3),new T.Vector3(11.28,6.74,-17.6));
   return {
     rain,journey,
     get docked(){return t>=arrival;},
+    get whaleReady(){return t===crossing&&!journey.running;},
+    pickWhale(ray){return this.whaleReady&&onPier(ray.origin)&&ray.intersectsBox(whaleTarget);},
     canPick(id){return this.docked||!(id==='bell'||id==='post');},
     get footing(){return t>=arrival?moon:closedCoach;},
     update(value){goal=value;last=performance.now();},

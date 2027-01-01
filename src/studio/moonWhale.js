@@ -90,11 +90,15 @@ function stardust(group){
   wake.frustumCulled=false;group.add(wake);
   return t=>{time.value=t;};
 }
-export function starWhale(scene){
+export function celestialWhale(scene){
   const {body,tail,fins}=whaleRig(scene,{
     navy:silk('#26518a'),ivory:silk('#a5fff4'),blue:silk('#ffc467'),black:new T.MeshBasicMaterial({color:'#080f29'}),
     coat:silk(0xffffff,print(1536,768,atlas))
   });
+  return {body,tail,fins};
+}
+export function starWhale(scene){
+  const {body,tail,fins}=celestialWhale(scene);
   const wake=stardust(body);
   body.scale.setScalar(1.065);
   return t=>{
