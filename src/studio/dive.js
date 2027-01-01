@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { diveSea } from './diveSea.js';
-import { createDive, depthAt } from './diveLayout.js';
+import { createDive, depthAt, doors } from './diveLayout.js';
 import { ocean } from './reefOcean.js';
 import { cabin } from './diveCabin.js';
 import { station } from './diveStation.js';
@@ -18,6 +18,8 @@ export function buildRoom(scene,_onTrain,report){
   journey.seek(0);
   return {
     rain,journey,
+    get docked(){return at===doors&&!journey.running;},
+    canPick(id){return id!=='trainDoor'||this.docked;},
     update(look){goal=look;last=performance.now();},
     animate(now){
       if(!Number.isFinite(now))mode=goal;

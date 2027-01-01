@@ -8,6 +8,7 @@ import { trainPosition } from './trainRide.js';
 import { printSize } from './framing.js';
 import { stage } from './layout.js';
 import { home, validSlide } from './homeLayout.js';
+import { moon, validMoonPose } from './moonLayout.js';
 import { dive, platform, validDivePose } from './diveLayout.js';
 import { reef, onWalkway, specimen } from './reefLayout.js';
 import { voyage } from './voyageLayout.js';
@@ -15,7 +16,7 @@ import { cape, clearFooting, passageFrame } from './capeLayout.js';
 import { coast, coastPosition } from './coastLayout.js';
 import { street } from './streetLayout.js';
 
-export const photoScene = record => record.dive ? 'dive' : record.reef ? 'reef' : record.voyage ? 'voyage' : record.cape ? 'cape' : record.coast ? 'coast' : record.street ? 'street' : record.home ? 'home' : 'stage';
+export const photoScene = record => record.moon ? 'moon' : record.dive ? 'dive' : record.reef ? 'reef' : record.voyage ? 'voyage' : record.cape ? 'cape' : record.coast ? 'coast' : record.street ? 'street' : record.home ? 'home' : 'stage';
 
 const slots = [0,1,2,3,4,5];
 const table = 'photos';
@@ -32,14 +33,16 @@ function snapshot(record) {
   const headland = record.cape === true;
   const sailing = record.voyage === true;
   const underwater = record.reef === true;
+  const riding = record.moon === true;
+  if (riding && (seated!==false || pose.upper || rain || !validMoonPose(pose,coastPosition(record.journey)))) return null;
   const diving = record.dive === true;
   if (diving && (seated!==false || pose.upper || rain || !validDivePose(x,z))) return null;
   if (underwater && (seated!==false || pose.upper || rain || !onWalkway(x,z))) return null;
-  if ([diving,underwater,sailing,headland,seaside,outside,atHome].filter(Boolean).length>1) return null;
+  if ([riding,diving,underwater,sailing,headland,seaside,outside,atHome].filter(Boolean).length>1) return null;
   if (headland && (seated!==false || !clearFooting(x,z,pose.upper===true))) return null;
   if (sailing && (seated!==false || pose.upper || voyage.obstacles.some(([a,c,w,d])=>
     Math.abs(x-a)<w/2+.22 && Math.abs(z-c)<d/2+.22))) return null;
-  const layout = diving ? dive : underwater ? reef : sailing ? voyage : headland ? cape : seaside ? coast : outside ? street : atHome ? home : stage;
+  const layout = riding ? moon : diving ? dive : underwater ? reef : sailing ? voyage : headland ? cape : seaside ? coast : outside ? street : atHome ? home : stage;
   const [left, right, back, front] = layout.bounds;
   if (![atHome,rain,open].every(v => typeof v === 'boolean') ||
       !Number.isInteger(look) || !layout.modes[look] ||
@@ -70,10 +73,10 @@ function snapshot(record) {
   const park=atHome&&!seated?parkFrame(record.park):null;
   const plush=atHome&&validToy(record.plush)?record.plush:-1;
   const guitar=atHome?validSpec(record.guitar):0;
-  const journey=diving||underwater||sailing||(seaside&&seated)?coastPosition(record.journey):0;
+  const journey=riding||diving||underwater||sailing||(seaside&&seated)?coastPosition(record.journey):0;
   const savedPose={x,z,yaw,pitch,seated};
   if(headland&&pose.upper===true)savedPose.upper=true;
-  const wildlife=diving?{dive:true,rising:record.rising===true&&journey>0&&journey<=platform}:
+  const wildlife=riding?{moon:true}:diving?{dive:true,rising:record.rising===true&&journey>0&&journey<=platform}:
     underwater?{reef:true,subject:specimen(record.subject)?.id??''}:{};
   return {...wildlife,home:atHome,voyage:sailing,cape:headland,boat:headland?passageFrame(record.boat):null,coast:seaside,journey,guitar,plush,projector,meteor,bay,park,street:outside,train,railway,fish,format,drink,disc,meal,stool,look,rain,open,zoom,pose:savedPose,label,blob};
 }

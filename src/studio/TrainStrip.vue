@@ -1,29 +1,31 @@
 <script setup>
 import { computed, ref } from 'vue';
+import { lineFrames, skyFrames, moonSeconds, arrival } from './moonLayout.js';
 import { diveFrames, diveSeconds } from './diveLayout.js';
 import { species, reefSeconds } from './reefLayout.js';
 import { voyageSeconds, voyageFrames } from './voyageLayout.js';
 import { coastSeconds, coastStops } from './coastLayout.js';
 import { crossingSeconds, trainFrames } from './trainRide.js';
 
-const props=defineProps({train:Object,coast:Boolean,dive:Boolean,reef:Boolean,subject:String,voyage:Boolean,desktop:Boolean,nextView:String});
+const props=defineProps({train:Object,coast:Boolean,moon:Boolean,pier:Boolean,dive:Boolean,reef:Boolean,subject:String,voyage:Boolean,desktop:Boolean,nextView:String});
 defineEmits(['seek','run','view']);
 const folded=ref(false);
 const action=computed(()=>props.train.reduced?'切换':props.train.running?'定格':
   props.train.position===1?'重播':props.train.position?'继续':'发车');
-const frames=computed(()=>props.dive?diveFrames:props.reef?[]:props.voyage?voyageFrames:props.coast?coastStops:trainFrames);
-const seconds=computed(()=>(props.train.position*(props.dive?diveSeconds:props.reef?reefSeconds:props.voyage?voyageSeconds:props.coast?coastSeconds:crossingSeconds)).toFixed(2));
+const origin=computed(()=>props.moon&&props.pier?arrival:0);
+const frames=computed(()=>props.moon?(props.pier?skyFrames:lineFrames):props.dive?diveFrames:props.reef?[]:props.voyage?voyageFrames:props.coast?coastStops:trainFrames);
+const seconds=computed(()=>(props.train.position*(props.moon?moonSeconds:props.dive?diveSeconds:props.reef?reefSeconds:props.voyage?voyageSeconds:props.coast?coastSeconds:crossingSeconds)).toFixed(2));
 </script>
 
 <template>
-  <div class="train-strip" :class="{folded,'coast-strip':coast}" role="group" :aria-label="dive?'萤火号取景':reef?'海底回廊取景':voyage?'星砂丸航程取景':coast?'海风号沿途取景':'末班车取景'">
+  <div class="train-strip" :class="{folded,'coast-strip':coast}" role="group" :aria-label="moon?(pier?'星见台取景':'星海列车取景'):dive?'萤火号取景':reef?'海底回廊取景':voyage?'星砂丸航程取景':coast?'海风号沿途取景':'末班车取景'">
     <div class="rail-line">
       <button type="button" class="train-fold" :aria-expanded="!folded" @click="folded=!folded">
-        {{ dive?'潜航':reef?'潮汐':voyage?'星砂丸':coast?'海风号':'末班车' }} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>
+        {{ moon?(pier?'星见台':'星海'):dive?'潜航':reef?'潮汐':voyage?'星砂丸':coast?'海风号':'末班车' }} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>
       </button>
-      <input type="range" :aria-label="dive?'潜航位置':reef?'潮汐位置':voyage?'航程位置':coast?'沿途位置':'电车位置'" min="0" max="1000" step="1"
+      <input type="range" :aria-label="moon?(pier?'星鲸位置':'列车位置'):dive?'潜航位置':reef?'潮汐位置':voyage?'航程位置':coast?'沿途位置':'电车位置'" :min="origin*1000" max="1000" step="1"
         :value="Math.round(train.position*1000)" :aria-valuetext="seconds+' 秒'"
-        :style="{'--pass':100*train.position+'%'}" @input="$emit('seek',+$event.target.value/1000)">
+        :style="{'--pass':100*(train.position-origin)/(1-origin)+'%'}" @input="$emit('seek',+$event.target.value/1000)">
       <span>{{ seconds }} s</span>
     </div>
     <template v-if="reef">
@@ -32,7 +34,7 @@ const seconds=computed(()=>(props.train.position*(props.dive?diveSeconds:props.r
         <kbd v-if="desktop">{{ i+1 }}</kbd>{{ label }}
       </button>
     </template>
-    <button v-else-if="coast" type="button" class="train-view" aria-keyshortcuts="0" :aria-pressed="!train.position||(!dive&&!voyage&&train.position===1)" @click="$emit('seek',0)"><kbd v-if="desktop">0</kbd>{{ dive?'海龟':voyage?'港口':'站台' }}</button>
+    <button v-else-if="coast" type="button" class="train-view" aria-keyshortcuts="0" :aria-pressed="train.position===origin||(!moon&&!dive&&!voyage&&train.position===1)" @click="$emit('seek',origin)"><kbd v-if="desktop">0</kbd>{{ moon?(pier?'月下':'海月'):dive?'海龟':voyage?'港口':'站台' }}</button>
     <button v-else type="button" class="train-run" aria-keyshortcuts="F" @click="$emit('run')">
       <kbd v-if="desktop">F</kbd>
       <svg v-else viewBox="0 0 24 24" aria-hidden="true">

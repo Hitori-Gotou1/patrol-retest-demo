@@ -149,6 +149,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
     cursor.set(x/width*2-1,1-y/height*2);
     raycaster.setFromCamera(cursor,camera);
     const target=pick(raycaster);
+    if(room.canPick&&!room.canPick(target))return '';
     return target===''&&room.pickBoat?.(raycaster.ray)?'ferry':target;
   }
   function slotFor(id){
@@ -373,7 +374,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
         const fast=key('ShiftLeft')||key('ShiftRight');
         const step=dt*(fast?4.15:2.56)/Math.max(1,Math.hypot(forward,side));
         const sin=Math.sin(player.yaw),cos=Math.cos(player.yaw);
-        move(player,(cos*side-sin*forward)*step,(-cos*forward-sin*side)*step,player.upper?layout.gallery:layout);
+        move(player,(cos*side-sin*forward)*step,(-cos*forward-sin*side)*step,player.upper?layout.gallery:(room.footing??layout));
       }
       manualMove();
     }
