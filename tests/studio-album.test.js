@@ -308,3 +308,20 @@ test('a sky photo preserves flight, viewpoint and chimes, and rejects impossible
     assert.equal(await album.pin({...shot,...patch}),null);
   }
 });
+
+test('a clock port print stores the painted scene and cast separately from the live mixer',async t=>{
+  const album=privateAlbum(t);
+  const shot={...photo(),home:false,rain:false,open:true,port:{set:1,band:13}};
+  const saved=await album.pin(shot);
+  assert.equal(photoScene(saved),'port');
+  assert.equal(saved.open,true);
+  shot.port.set=2;
+  assert.deepEqual(saved.port,{set:1,band:13});
+  for(const port of [false,{}, {set:3,band:0},{set:1.3,band:5},{set:0,band:-1},{set:0,band:16},{set:1,band:NaN}]){
+    assert.equal(await album.pin({...shot,port}),null);
+  }
+  for(const patch of [{rain:true},{moon:true},{soar:true},{home:true},
+    {pose:{...shot.pose,x:-5.46,z:-.79}},{pose:{...shot.pose,seated:true}},{pose:{...shot.pose,upper:true}}]){
+    assert.equal(await album.pin({...shot,...patch}),null);
+  }
+});
