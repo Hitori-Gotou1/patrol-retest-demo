@@ -4,12 +4,13 @@ import { pierPoints } from './moonLayout.js';
 import { computed } from 'vue';
 
 const props=defineProps({
-  place:Object, home:Boolean, outside:Boolean, seaside:Boolean, soar:Boolean, moon:Boolean, arrived:Boolean, dive:Boolean, reef:Boolean, voyage:Boolean, cape:Boolean, position:Object,
+  place:Object, home:Boolean, outside:Boolean, seaside:Boolean, port:Boolean, soar:Boolean, moon:Boolean, arrived:Boolean, dive:Boolean, reef:Boolean, voyage:Boolean, cape:Boolean, position:Object,
   desktop:Boolean, sensitivity:{type:Number,default:100},
 });
 defineEmits(['jump','sensitivity']);
 const hint=computed(()=>{
-  if(props.soar)return props.desktop?'W 前飞，抬头爬升，低头下降。G 领航或停下，V 换视角，F 敲铃。集齐三铃后去望虹湾，B 回站。':'左手推摇杆前飞，右手上划抬头爬升，下划低头下降。点「飞往」领航，转向即可接手。点亮三枚风铃，再去望虹湾。';
+  if(props.port)return props.desktop?'F 转动发条，开幕后对准乐手按 F 切换声部。G 开幕或谢幕，V 去前排或合奏。R 换景，C 取景，B 返航。':'点钟面开幕，点乐手切换声部。用换景机选背景，点照相馆门口的相机拍合照。走到鲸渡口或点返航回到鲸背。';
+  if(props.soar)return props.desktop?'W 前飞，抬头爬升，低头下降。G 领航或停下，V 换视角，F 敲铃。时钟港敲铃后 N 登岛。集齐三铃后去望虹湾，B 回站。':'左手推摇杆前飞，右手上划抬头爬升，下划低头下降。点「飞往」领航，转向即可接手。在时钟港敲铃后可登岛。三铃齐后去望虹湾。';
   if(props.moon)return props.desktop?'G 发车或暂停，V 去展望窗。到站后 V 去站台，G 唤鲸，N 乘鲸或 G 送行。C 取景，0 至 3 选景。车内 N 重乘，B 回萤火号。':'点发车柄，去展望窗看星门。到站后从右侧下车，点钟唤鲸。星鲸停下时点它乘鲸，或取景印明信片。回车厢后可以重乘。';
   if(props.dive)return props.desktop?'F 操纵杆下潜，V 在前窗和驾驶位之间切换，G 随时暂停或继续。到站 G 接车，开门后 N 上车或 G 送行，再按 G 上浮。C 取景，0 至 3 选景。B 回回廊。':'点操纵杆下潜，点「去前窗」看海。到海月站后接车，等水母下车后上车或送行。点深度表选景拍照，后舱门通往回廊。';
   if(props.reef)return props.desktop?'F 对准观察牌拍照，V 换观察点。G 流动或定格，C 取景时按 1 至 4 换动物，空格拍照。I 看图鉴，N 登艇，B 回船。':'点观察牌拍照，点「取景」后选动物，拖动潮汐条，拍照后可收入图鉴。升降舱回船，点「登艇」去萤火号。';
@@ -23,11 +24,11 @@ const hint=computed(()=>{
 const points=computed(()=>props.moon&&!props.arrived
   ?Object.fromEntries(Object.entries(props.place.presets).filter(([id])=>!pierPoints.includes(id)))
   :props.place.presets);
-const viewBox=computed(()=>props.soar?'-105 -105 210 210':props.moon?'-5 -7 16 14':props.dive?'-4.5 -4.5 9 9':props.reef?'-9 -9 18 18':props.voyage?'-7 -7 14 14':props.cape?'-12 -12 24 24':props.seaside?'-13 -12 24 24':props.outside?'-10 -7.5 20 20':props.home?'-3.1 -3 6.2 6':'-6 -4.7 12 9.4');
-const size=computed(()=>props.soar?[210,210]:props.moon?[16,14]:props.dive?[9,9]:props.reef?[18,18]:props.voyage?[14,14]:props.cape||props.seaside?[24,24]:props.outside?[20,20]:props.home?[6.2,6]:[12,9.4]);
+const viewBox=computed(()=>props.port?'-10 -10 20 20':props.soar?'-105 -105 210 210':props.moon?'-5 -7 16 14':props.dive?'-4.5 -4.5 9 9':props.reef?'-9 -9 18 18':props.voyage?'-7 -7 14 14':props.cape?'-12 -12 24 24':props.seaside?'-13 -12 24 24':props.outside?'-10 -7.5 20 20':props.home?'-3.1 -3 6.2 6':'-6 -4.7 12 9.4');
+const size=computed(()=>props.port?[20,20]:props.soar?[210,210]:props.moon?[16,14]:props.dive?[9,9]:props.reef?[18,18]:props.voyage?[14,14]:props.cape||props.seaside?[24,24]:props.outside?[20,20]:props.home?[6.2,6]:[12,9.4]);
 const pointer=computed(()=>{
   const {x,z,yaw}=props.position;
-  return 'translate('+x+' '+z+') rotate('+(-yaw*180/Math.PI)+') scale('+(props.soar ? 22 : props.home ? .62 : 1)+')';
+  return 'translate('+x+' '+z+') rotate('+(-yaw*180/Math.PI)+') scale('+(props.port ? 1.73 : props.soar ? 22 : props.home ? .62 : 1)+')';
 });
 function pin(id){
   const [x,z]=props.place.landmarks[id];
@@ -40,7 +41,21 @@ function pin(id){
     <p class="guide-legend">点地名直接过去。<span>▲ 你的位置</span></p>
     <div class="studio-jumps" :style="{'aspect-ratio':size[0]+'/'+size[1]}">
       <svg class="studio-plan" :viewBox="viewBox" aria-hidden="true">
-        <g v-if="soar" stroke="#ffdfaa" stroke-width="1.1">
+        <g v-if="port" stroke="#ffdfaa" stroke-width=".086" fill="#8e4238">
+          <rect x="-6.71" y="-6.151" width="13.42" height="14.42" rx=".32" fill="#61384a"/>
+          <rect x="-4.5" y="-8.88" width="9" height="2.73"/>
+          <circle cy="-7.57" r="1.22" fill="#152341"/>
+          <path d="M-.63-8.14 0-7.58 .92-8.21" fill="none"/>
+          <circle r="3.49" cy="1" fill="#356369"/>
+          <path d="M0-1.71 .6.36 2.6 1 .6 1.63 0 3.72-.6 1.63-2.6 1-.6.36Z" fill="#fbbc69"/>
+          <g v-for="s in [-1,1]" :key="s" :transform="'scale('+s+' 1)'">
+            <rect x="5.95" y="-5.31" width="2.78" height="11.027" :fill="s===1?'#b25139':'#12585e'"/>
+            <circle cx="4.62" cy="5.68" r=".25" fill="#ffed94"/>
+            <circle cx="4.55" cy="-4.45" r=".25" fill="#ffed94"/>
+          </g>
+          <rect x="-1.7" y="8.26" width="3.4" height="1.71" fill="#96523c"/>
+        </g>
+        <g v-else-if="soar" stroke="#ffdfaa" stroke-width="1.1">
           <circle r="83" fill="#234167"/>
           <circle r="50" fill="none" stroke-dasharray="3 3" opacity=".55"/>
           <path d="M-37 -63L40 -60L53 48L0 69Z" fill="none" stroke-dasharray="5 3"/>
@@ -165,7 +180,7 @@ function pin(id){
           <rect x="-.8" y="4.23" width="1.6" height=".24" fill="#85d9b4"/>
         </g>
       </svg>
-      <svg class="studio-plan heading" :class="{airborne:soar}" :viewBox="viewBox" aria-hidden="true">
+      <svg class="studio-plan heading" :class="{airborne:soar||port}" :viewBox="viewBox" aria-hidden="true">
         <g v-if="position">
           <circle :cx="position.x" :cy="position.z" :r="soar ? 10 : home ? .25 : .45" fill="#fff58922" stroke="#ffde77" stroke-width=".03"/>
           <path :transform="pointer" d="M0-.38 .25.26 0 .14 -.25.26Z" fill="#ffdd68" stroke="#20142b" stroke-width=".05"/>

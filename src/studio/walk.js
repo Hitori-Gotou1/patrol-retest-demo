@@ -152,6 +152,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
     raycaster.setFromCamera(cursor,camera);
     if(room.flight)return room.flight.pick(raycaster.ray,player);
     const target=pick(raycaster);
+    if(target==='dial'&&room.theatre)return room.theatre.target(raycaster.ray);
     if(target===''&&room.pickWhale?.(raycaster.ray))return 'whale';
     if(room.canPick&&!room.canPick(target))return '';
     return target===''&&room.pickBoat?.(raycaster.ray)?'ferry':target;
@@ -248,12 +249,13 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
   }
   function projectTargets(){
     // Project the markers only if the camera moved, not on every audio pulse.
-    if(!room.flight&&previousView && previousView.whaleReady===room.whaleReady && previousView.x===player.x && previousView.z===player.z &&
+    if(!room.flight&&previousView && previousView.revealed===room.theatre?.revealed &&
+       previousView.whaleReady===room.whaleReady && previousView.x===player.x && previousView.z===player.z &&
        previousView.yaw===player.yaw && previousView.pitch===player.pitch &&
        previousView.docked===room.docked&&previousView.upper===player.upper&&previousView.seated===player.seated) {
       return;
     }
-    previousView={...player,docked:room.docked,whaleReady:room.whaleReady};
+    previousView={...player,docked:room.docked,whaleReady:room.whaleReady,revealed:room.theatre?.revealed};
     onPosition?.(player,room.flight?.destination||gaze?.destination);
     canvasTarget=player.upper?'down':aim(width/2,height/2);
     // On desktop, only assist just outside a small target, in CSS pixels.
@@ -283,7 +285,8 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
     slide=null;
     composing=value>0;
     if(composing)following=false;
-    if(composing&&room.flight)room.animate(Infinity);
+    room.theatre?.expose(composing);
+    if(composing&&(room.flight||room.theatre))room.animate(Infinity);
     room.rain.freeze?.(composing);
     if(!composing){room.crane?.decorate();room.bench?.decorate();}
     camera.zoom=composing?value:1;
@@ -386,10 +389,14 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
       }
       manualMove();
     }
-    if(active!==moving) setResolution(active);
-    const audio=room.react && !reduced ? meters() : null;
     const wet=room.rain.advance(now,reduced);
     const animating=room.animate(reduced?Infinity:now);
+    // Reuse the movement resolution while the clock opens. Once it shuts
+    // the track mix may keep playing, but it no longer needs video frames.
+    const sweeping=active||!!(room.theatre&&animating);
+    if(sweeping!==moving)setResolution(sweeping);
+    const live=!room.theatre||(room.theatre.revealed&&!composing);
+    const audio=room.react && !reduced && live ? meters() : null;
     room.react?.(audio);
     draw(now);
     if(walking||animating||wet||sliding||gaze||gliding) request();
@@ -689,6 +696,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
       camera.updateMatrixWorld();
       return room.sighting?.(camera);
     },
+    get theatre(){return room.theatre;},
     get journey(){return room.journey;},
     get pilot(){return room.pilot;},
     get guitar(){return room.bench?.current;},
@@ -716,6 +724,7 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
       room.rain.advance(Infinity,reduced);
       room.update(look,open,playing,player.seated,projector,bay);
       room.animate(Infinity);
+      if(room.theatre)room.react(null);
       draw();
     },
     feedFish(point){
@@ -777,7 +786,8 @@ export function createWalk({canvas, joystick, markers, focus, hover, onZoom, onS
       try {
         // Hold a reproducible exposure if the shutter is pressed during dusk.
         if(room.journey||room.pilot)room.rain.advance(Infinity,true);
-        room.animate(reduced||room.journey||room.pilot||room.flight?Infinity:performance.now());
+        room.animate(reduced||room.journey||room.pilot||room.flight||room.theatre?Infinity:performance.now());
+        if(room.theatre)room.react(null);
         draw();
         return new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
       } finally {

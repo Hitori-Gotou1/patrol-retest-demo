@@ -29,7 +29,7 @@ const current=computed(()=>showingShot.value?props.shot:clips.value[selected.val
 const mounted=computed(()=>photos.value.find(item=>item.stamp===saved.value));
 const greeting=ref(''), ticket=ref(''), printing=ref(false);
 const postcard=computed(()=>current.value?.soar||current.value?.moon||current.value?.cape||current.value?.voyage);
-const ticketLabel=computed(()=>current.value?.soar?'云海明信片':current.value?.moon?'星海明信片':current.value?.dive?'潜航纪念券':current.value?.voyage?'观鲸明信片':current.value?.cape?'海岬明信片':current.value?.coast?'沿海一日券':current.value?.park?'游乐园票根':
+const ticketLabel=computed(()=>current.value?.port?'剧场票根':current.value?.soar?'云海明信片':current.value?.moon?'星海明信片':current.value?.dive?'潜航纪念券':current.value?.voyage?'观鲸明信片':current.value?.cape?'海岬明信片':current.value?.coast?'沿海一日券':current.value?.park?'游乐园票根':
   current.value?.street&&current.value.pose.seated&&dishes[current.value.meal]?'夜食纪念券':'');
 let revision=0, refresh;
 function clearTicket(){
@@ -64,7 +64,8 @@ async function renderTicket(token){
   printing.value=true;
   notice.value='';
   try{
-    const render=shot.dive?(await import('./diveTicket.js')).printDiveTicket:
+    const render=shot.port?(await import('./portTicket.js')).printPortTicket:
+      shot.dive?(await import('./diveTicket.js')).printDiveTicket:
       shot.soar||shot.moon||shot.cape||shot.voyage?(await import('./capeCard.js')).printPostcard:
       shot.coast?(await import('./coastTicket.js')).printCoastTicket:shot.park?(await import('./parkTicket.js')).printParkTicket:
       (await import('./sobaTicket.js')).printSobaTicket;
@@ -106,7 +107,7 @@ async function takeDown(){
     <template v-if="current">
       <figure :class="{souvenir:ticket}">
         <img class="snapshot" :src="ticket||current.url" :alt="ticket?ticketLabel:current.label+'的无界面照片'">
-        <figcaption v-if="!ticket"><b>{{ current.label }}</b><span>{{ current.soar?'风铃群岛':current.moon?'星海列车':current.dive?'萤火号':current.reef?'海底回廊':current.voyage?'星砂丸':current.cape?'海岬':current.coast?'海风站':current.street?'夜街':current.home?'一里的家':'STARRY' }} · {{ current.format==='native'?'':current.format+' · ' }}{{ current.zoom.toFixed(1) }}×</span></figcaption>
+        <figcaption v-if="!ticket"><b>{{ current.label }}</b><span>{{ current.port?'时钟港':current.soar?'风铃群岛':current.moon?'星海列车':current.dive?'萤火号':current.reef?'海底回廊':current.voyage?'星砂丸':current.cape?'海岬':current.coast?'海风站':current.street?'夜街':current.home?'一里的家':'STARRY' }} · {{ current.format==='native'?'':current.format+' · ' }}{{ current.zoom.toFixed(1) }}×</span></figcaption>
       </figure>
       <div class="print-tools">
         <template v-if="confirm">
@@ -119,8 +120,8 @@ async function takeDown(){
             写一句话
             <input v-model="greeting" maxlength="18" :placeholder="current.soar?'风穿过云海，把铃声捎给你。':current.moon?'下一站是月亮，鲸在等你。':current.voyage?'从鲸见湾，寄一片海给你。':'灯塔亮了，海上也回了一盏灯。'" @keydown.enter="!$event.isComposing&&!printing&&!ticket&&toggleTicket()">
           </label>
-          <a class="studio-download" :aria-disabled="printing" :href="printing?null:ticket||current.url" :download="(ticket?ticketLabel+'-'+(postcard||current.dive||current.coast||current.park?current.label:dishes[current.meal].name):current.label)+'.png'">
-            {{ printing?'正在印制…':ticket?(postcard?'保存明信片':current.park?'保存票根':'保存纪念券'):'保存照片' }} ↓
+          <a class="studio-download" :aria-disabled="printing" :href="printing?null:ticket||current.url" :download="(ticket?ticketLabel+'-'+(postcard||current.port||current.dive||current.coast||current.park?current.label:dishes[current.meal].name):current.label)+'.png'">
+            {{ printing?'正在印制…':ticket?(postcard?'保存明信片':current.port||current.park?'保存票根':'保存纪念券'):'保存照片' }} ↓
           </a>
           <button v-if="current.reef&&current.subject&&book" type="button" class="ticket-toggle add-species" :disabled="collecting" @click="collect">
             {{ collecting?'收录中…':collected?'查看图鉴':book.slots[current.subject]?'替换图鉴照片':'收入图鉴' }}
@@ -135,7 +136,7 @@ async function takeDown(){
           </template>
           <button v-else type="button" class="remove-print" @click="confirm=true">从墙上取下</button>
           <button type="button" class="view-album" @click="choose(-1)">相册 · {{ photos.length }}/6</button>
-          <p role="status">{{ notice || (current.reef&&!current.subject?'取景时选一种动物，把它放在画面中央，就能收入图鉴。':postcard?(ticket?'请下载留存题字，照片墙只保留原图和机位。':mounted?(current.moon?'原片已挂在家里。回到机位时，列车和星鲸会停在拍照的那一刻。':'原片已挂在家里。回到机位时，船也会停在原处。'):'题字只在本机印制，最多 18 字。'):ticket?'纪念券可单独保存，照片墙保留原图。':showingShot?(mounted?'已挂在房门旁 · 0'+(mounted.slot+1):photos.length===6?'墙已挂满，可去相册取下一张':'可长按保存，或挂到一里的房间。'):current.dive?'回到机位，舱灯和窗外都会停在拍照的那一刻。':current.coast?'回到机位会停在这段海岸，退出取景后可继续漫游。':current.park?'回到机位会保留当时的八拍，不会改动现在的小样。':current.bay?.style?'回到机位，花火的位置和曝光方式会一起恢复。':current.meteor?'回到原机位，流星也会停在同一处。':current.projector?'回到原机位，星空灯会亮起拍照时的图案。':current.fish?'回到拍照的瞬间，保留鱼的位置和缸灯。':current.railway?'回到拍照时的机位，电车停在按下快门的那一刻。':'回到拍照时的位置、光线和天气。') }}</p>
+          <p role="status">{{ notice || (current.reef&&!current.subject?'取景时选一种动物，把它放在画面中央，就能收入图鉴。':postcard?(ticket?'请下载留存题字，照片墙只保留原图和机位。':mounted?(current.soar?'原片已挂在家里。回访时会恢复飞行机位与风铃。':current.moon?'原片已挂在家里。回到机位时，列车和星鲸会停在拍照的那一刻。':'原片已挂在家里。回到机位时，船也会停在原处。'):'题字只在本机印制，最多 18 字。'):current.port?(ticket?'票根可单独保存，照片墙保留原图。':'回到机位会恢复布景和乐手灯光，保留你现在的混音。'):ticket?'纪念券可单独保存，照片墙保留原图。':showingShot?(mounted?'已挂在房门旁 · 0'+(mounted.slot+1):photos.length===6?'墙已挂满，可去相册取下一张':'可长按保存，或挂到一里的房间。'):current.dive?'回到机位，舱灯和窗外都会停在拍照的那一刻。':current.coast?'回到机位会停在这段海岸，退出取景后可继续漫游。':current.park?'回到机位会保留当时的八拍，不会改动现在的小样。':current.bay?.style?'回到机位，花火的位置和曝光方式会一起恢复。':current.meteor?'回到原机位，流星也会停在同一处。':current.projector?'回到原机位，星空灯会亮起拍照时的图案。':current.fish?'回到拍照的瞬间，保留鱼的位置和缸灯。':current.railway?'回到拍照时的机位，电车停在按下快门的那一刻。':'回到拍照时的位置、光线和天气。') }}</p>
         </template>
       </div>
     </template>
