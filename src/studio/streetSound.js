@@ -21,8 +21,9 @@ export function recordSide(pattern){
 let wheelNoise;
 export function streetCue(id){
   if(id==='coast')return wheelNoise??=coastCue();
+  const glass={'glass-mill':941,'glass-clock':693,'glass-bloom':1169}[id];
   const train=id==='train';
-  const out=new Float32Array(Math.round(rate*(train?crossingSeconds:.86)));
+  const out=new Float32Array(Math.round(rate*(train?crossingSeconds:glass?1.49:.86)));
   let low=0, rumble=0;
   for(let i=0;i<out.length;i++){
     const t=i/rate, progress=i/out.length;
@@ -30,7 +31,12 @@ export function streetCue(id){
     low+=.17*(noise-low);
     rumble+=.08*(low-rumble);
     let sample;
-    if(id==='shipBell'){
+    if(glass){
+      // A clapper excites the rim and the upper inharmonic modes decay first.
+      const a=turn*glass*t;
+      sample=.093*Math.exp(-3.92*t)*(Math.sin(a)+.314*Math.sin(1.006*a))
+        +.046*Math.exp(-7.67*t)*Math.sin(2.553*a)+.078*noise*Math.exp(-216*t);
+    }else if(id==='shipBell'){
       // A single metal strike. The upper partials fade before the rim.
       sample=.094*Math.exp(-4.6*t)*(Math.sin(turn*684*t)+.41*Math.sin(turn*1012*t))
         +.071*Math.exp(-11.8*t)*Math.sin(turn*1729*t)+.14*noise*Math.exp(-156*t);
